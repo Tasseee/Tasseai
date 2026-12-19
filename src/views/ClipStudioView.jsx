@@ -43,7 +43,9 @@ export default function ClipStudioView({ health }) {
   const [analysisRunning, setAnalysisRunning] = useState(false);
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
-  const [visualEnabled, setVisualEnabled] = useState(true);
+  const [visualEnabled, setVisualEnabled] = useState(() => (health?.models || []).some(item => item.name === 'qwen2.5vl:3b'));
+  const [simpleMode, setSimpleMode] = useState(true);
+  const [showToolSetup, setShowToolSetup] = useState(false);
   const [visionModel, setVisionModel] = useState('qwen2.5vl:3b');
   const [frameInterval, setFrameInterval] = useState('5');
   const [burnSubtitles, setBurnSubtitles] = useState(true);
@@ -183,41 +185,58 @@ export default function ClipStudioView({ health }) {
     catch (e) { setError(e.message || 'Exportordner konnte nicht geöffnet werden.'); }
   };
 
+  const openTikTok = async () => {
+    try { await window.tasse.openTikTokUpload(); }
+    catch (e) { setError(e.message || 'TikTok konnte nicht geöffnet werden.'); }
+  };
+
   return <section className="clip-page">
-    <header className="page-topbar">
-      <div><div className="eyebrow">LOCAL VIDEO WORKFLOW</div><h1>Clip Studio</h1><p className="topbar-subtitle">Highlights erkennen, Clips schneiden und TikTok-Posts vorbereiten.</p></div>
-      <button className="secondary-button" onClick={refreshTools} disabled={busy}><RefreshCw size={13}/> Werkzeuge prüfen</button>
+    <header className="page-topbar clip-page-topbar">
+      <div><div className="eyebrow">VIDEO-ASSISTENT</div><h1>Video-Clips</h1><p className="topbar-subtitle">Wähle ein Video. Tasse AI findet spannende Stellen und macht fertige Kurzvideos daraus.</p></div>
+      <div className="clip-header-actions">
+        <button className="secondary-button" onClick={() => setSimpleMode(value => !value)}>{simpleMode ? <Settings2 size={13}/> : <CheckCircle2 size={13}/>} {simpleMode ? 'Mehr Einstellungen' : 'Einfache Ansicht'}</button>
+        {!simpleMode && <button className="secondary-button" onClick={refreshTools} disabled={busy}><RefreshCw size={13}/> Werkzeuge prüfen</button>}
+      </div>
     </header>
 
     <div className="clip-content">
       <section className="clip-card clip-setup">
-        <div className="clip-card-heading"><div className="clip-heading-icon"><Clapperboard size={18}/></div><div><h2>1. Video und Werkzeuge</h2><p>Die Videoanalyse und Transkription laufen lokal auf diesem PC.</p></div></div>
+        <div className="clip-card-heading"><div className="clip-heading-icon"><Clapperboard size={18}/></div><div><h2>Schritt 1 · Video auswählen</h2><p>Du brauchst nur dein Video. Den Rest erledigt Tasse AI.</p></div></div>
         <div className="clip-source-row">
-          <div className="clip-source-info"><Video size={20}/><div><strong>{video ? video.name : 'Noch kein Video ausgewählt'}</strong><small>{video ? formatDuration(video.duration) + ' · ' + video.width + ' × ' + video.height : 'MP4, MOV, MKV, WebM und weitere Formate'}</small></div></div>
-          <button className="secondary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={13}/> Video wählen</button>
+          <div className="clip-source-info"><Video size={20}/><div><strong>{video ? video.name : 'Welches Video sollen wir bearbeiten?'}</strong><small>{video ? formatDuration(video.duration) + ' · ' + video.width + ' × ' + video.height : 'Unterstützt MP4, MOV, MKV, WebM und weitere Formate.'}</small></div></div>
+          <button className="primary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> {video ? 'Anderes Video wählen' : 'Video auswählen'}</button>
         </div>
-        <div className="clip-tools-grid">
-          {TOOL_OPTIONS.map(tool => {
-            const item = tools?.tools?.[tool.id];
-            return <div className="clip-tool" key={tool.id}>
-              <div><span className={item?.available ? 'clip-tool-dot ok' : 'clip-tool-dot'}/><strong>{tool.label}</strong><small>{item?.available ? (item.path || 'Gefunden') : tool.help}</small></div>
-              <button className="quiet-button" onClick={() => configureTool(tool.id)} disabled={busy}>{item?.available ? 'Ändern' : 'Auswählen'}</button>
-            </div>;
-          })}
+        <div className={`clip-ready-line ${tools?.ready ? 'ready' : 'needs-setup'}`}>
+          <span className="clip-ready-dot"/>
+          <span>{tools?.ready ? 'Video-Werkzeuge sind startklar.' : 'Einmalige Einrichtung nötig, bevor du Clips erstellen kannst.'}</span>
+          {!tools?.ready && <button className="quiet-button" onClick={() => setShowToolSetup(value => !value)}>{showToolSetup ? 'Einrichtung schließen' : 'Jetzt einrichten'}</button>}
         </div>
-        <p className="clip-footnote">Benötigt FFmpeg/FFprobe sowie whisper.cpp (whisper-cli.exe) und ein passendes GGML-Whisper-Modell. Tasse AI lädt diese ausführbaren Dateien nicht ungeprüft nach.</p>
+        {(showToolSetup || !simpleMode) && <div className="clip-tool-setup">
+          <p>Diese Programme werden nur einmal ausgewählt. Falls du nicht weißt, wo sie liegen, frag jemanden, der dir beim Einrichten hilft.</p>
+          <div className="clip-tools-grid">
+            {TOOL_OPTIONS.map(tool => {
+              const item = tools?.tools?.[tool.id];
+              return <div className="clip-tool" key={tool.id}>
+                <div><span className={item?.available ? 'clip-tool-dot ok' : 'clip-tool-dot'}/><strong>{tool.label}</strong><small>{item?.available ? 'Bereits eingerichtet' : tool.help}</small></div>
+                <button className="quiet-button" onClick={() => configureTool(tool.id)} disabled={busy}>{item?.available ? 'Ändern' : 'Datei auswählen'}</button>
+              </div>;
+            })}
+          </div>
+          <p className="clip-footnote">Clip Studio benötigt FFmpeg/FFprobe und whisper.cpp (whisper-cli.exe) mit einem Whisper-Modell. Die Programme werden aus Sicherheitsgründen nicht automatisch von unbekannten Quellen installiert.</p>
+        </div>}
       </section>
 
       <section className="clip-card">
-        <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>2. Highlights finden</h2><p>Die lokale KI wertet Transkript und ausgewählte Videobilder aus. Schnelle Ereignisse zwischen Stichproben können übersehen werden.</p></div></div>
-        <div className="clip-options">
+        <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>Schritt 2 · Highlights finden</h2><p>Die KI sucht automatisch spannende Momente. Du kannst die Ergebnisse danach selbst auswählen.</p></div></div>
+        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>5 Clips · Hochformat für TikTok und Shorts · Untertitel eingeschaltet</span></div>}
+        {!simpleMode && <div className="clip-options">
           <label><span>Profil</span><select value={profile} onChange={e => setProfile(e.target.value)}>{PROFILE_OPTIONS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
           <label><span>Anzahl der Clips</span><select value={clipCount} onChange={e => setClipCount(e.target.value)}>{['3', '5', '8', '12', '20'].map(x => <option key={x} value={x}>{x} Highlights</option>)}</select></label>
           <label><span>Minimale Länge</span><select value={minDuration} onChange={e => setMinDuration(e.target.value)}>{['15', '20', '30'].map(x => <option key={x} value={x}>{x} Sekunden</option>)}</select></label>
           <label><span>Maximale Länge</span><select value={maxDuration} onChange={e => setMaxDuration(e.target.value)}>{['45', '60', '75', '90'].map(x => <option key={x} value={x}>{x} Sekunden</option>)}</select></label>
           <label><span>Exportformat</span><select value={format} onChange={e => setFormat(e.target.value)}><option value="vertical">9:16 · 1080 × 1920</option><option value="original">Originalformat</option></select></label>
-        </div>
-        <div className="clip-enhanced-options">
+        </div>}
+        {!simpleMode && <div className="clip-enhanced-options">
           <label className="clip-check-option">
             <input type="checkbox" checked={visualEnabled} onChange={e => setVisualEnabled(e.target.checked)}/>
             <span><Eye size={14}/><strong>Visuelle Highlights erkennen</strong><small>Bildinhalte, Spielereignisse und sichtbare Wendungen lokal analysieren</small></span>
@@ -242,12 +261,12 @@ export default function ClipStudioView({ health }) {
             </button>}
             {visionPullStatus && <small className="clip-vision-progress">{visionPullStatus}</small>}
           </div>}
-        </div>
+        </div>}
         <div className="clip-action-row">
-          <span className="clip-model-note">Lokales Modell: {model}{visualEnabled ? ' · Vision: ' + visionModel : ''}</span>{!modelReady && <span className="clip-model-note">Ollama oder das ausgewählte Modell ist nicht verfügbar.</span>}
+          <span className="clip-model-note">{modelReady ? 'KI bereit' : 'Die lokale KI ist gerade nicht verbunden.'}{visualEnabled ? ' · Bildanalyse aktiv' : ' · Sprach- und Untertitelanalyse'}</span>{!modelReady && <span className="clip-model-note">Starte Ollama oder prüfe die Einstellungen.</span>}
           {analysisRunning && jobId
             ? <button className="stop-agent" onClick={cancelAnalysis}><Square size={12}/> Analyse stoppen</button>
-            : <button className="primary-button" disabled={!video || !tools?.ready || !modelReady || (visualEnabled && !visionModelReady) || busy} onClick={startAnalysis}><Play size={13}/> Highlights erkennen</button>}
+            : <button className="primary-button clip-main-action" disabled={!video || !tools?.ready || !modelReady || (visualEnabled && !visionModelReady) || busy} onClick={startAnalysis}><Play size={14}/> {busy ? 'Bitte kurz warten …' : 'Highlights für mich finden'}</button>}
         </div>
         {progress && <div className="clip-progress clip-generating"><Generating label={progress} /></div>}
         {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
@@ -264,13 +283,13 @@ export default function ClipStudioView({ health }) {
           </label>)}
           <div className="clip-export-row">
             <span>{selected.length} von {candidates.length} ausgewählt</span>
-            <button className="primary-button" disabled={!selected.length || busy} onClick={exportSelected}><Upload size={13}/> Ausgewählte Clips exportieren</button>
+            <button className="primary-button" disabled={!selected.length || busy} onClick={exportSelected}><Download size={13}/> {selected.length} Clips erstellen und speichern</button>
           </div>
         </div>}
       </section>
 
       {exports.length > 0 && <section className="clip-card">
-        <div className="clip-card-heading"><div className="clip-heading-icon"><CheckCircle2 size={18}/></div><div><h2>3. Fertige Clips</h2><p>Videodateien, Cover, Untertitel und Beschreibung liegen im Exportordner.</p></div><button className="secondary-button" onClick={openOutput}><FolderOpen size={13}/> Ordner öffnen</button></div>
+        <div className="clip-card-heading"><div className="clip-heading-icon"><CheckCircle2 size={18}/></div><div><h2>3. Fertige Clips</h2><p>Videodateien, Cover, Untertitel und Beschreibung liegen im Exportordner.</p></div><div className="clip-header-actions"><button className="secondary-button" onClick={openOutput}><FolderOpen size={13}/> Clips ansehen</button><button className="primary-button" onClick={openTikTok}><Upload size={13}/> TikTok öffnen</button></div></div>
         <div className="clip-export-grid">
           {exports.map(item => <article className="clip-export-item" key={item.id}>
             <div className="clip-export-cover"><Film size={24}/><span>Cover gespeichert</span></div>
@@ -282,7 +301,7 @@ export default function ClipStudioView({ health }) {
         </div>
       </section>}
 
-      <div className="clip-disclaimer"><AlertCircle size={15}/><p><strong>Wichtige Grenzen:</strong> Die erste Version erkennt Highlights anhand von Sprache und Zeitstempeln. Sie erkennt noch keine visuellen Spielereignisse oder Kamerabewegungen. Die Bewertung ist keine Viralitätsgarantie. TikTok-Upload ist nicht aktiviert; du prüfst und veröffentlichst selbst. Verwende nur Material, das du bearbeiten und veröffentlichen darfst.</p></div>
+      <details className="clip-help-details"><summary><AlertCircle size={14}/> Noch Fragen? Was macht Tasse AI mit meinem Video?</summary><p>Dein Video wird lokal auf diesem Computer analysiert. Die KI findet mögliche Höhepunkte, aber garantiert keine Aufrufe. Prüfe jeden Clip vor dem Veröffentlichen und verwende nur Videos, die du bearbeiten und hochladen darfst. TikTok wird nur geöffnet – du entscheidest selbst, ob du etwas veröffentlichst.</p></details>
       {error && <div className="inline-error"><AlertCircle size={14}/>{error}</div>}
     </div>
   </section>;
