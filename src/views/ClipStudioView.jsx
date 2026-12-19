@@ -712,7 +712,7 @@ export default function ClipStudioView({ health }) {
           <label><span>Profil</span><select value={profile} onChange={e => setProfile(e.target.value)}>{PROFILE_OPTIONS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
           <label><span>Minimale Länge</span><select value={minDuration} onChange={e => setMinDuration(e.target.value)}>{['15', '20', '30'].map(x => <option key={x} value={x}>{x} Sekunden</option>)}</select></label>
           <label><span>Maximale Länge</span><select value={maxDuration} onChange={e => setMaxDuration(e.target.value)}>{['45', '60', '75', '90'].map(x => <option key={x} value={x}>{x} Sekunden</option>)}</select></label>
-          <label><span>Exportformat</span><select value={format} onChange={e => setFormat(e.target.value)}><option value="vertical">9:16 · 1080 × 1920</option><option value="original">Originalformat</option></select></label>
+          <label><span>Exportformat</span><select value={format} onChange={e => setFormat(e.target.value)}><option value="vertical">9:16 · TikTok / Reels / Shorts</option><option value="square">1:1 · Instagram</option><option value="landscape">16:9 · YouTube</option><option value="original">Originalformat</option></select></label>
         </div>}
         {!simpleMode && <div className="clip-enhanced-options">
           <label className="clip-check-option">
@@ -789,6 +789,88 @@ export default function ClipStudioView({ health }) {
         {candidates.length > 0 && <div className="clip-results">
           <div className="clip-results-heading"><strong>{candidates.length} beste Highlights</strong><span>Nach Eignung sortiert · beste zuerst</span></div>
           {candidateStats && <p className="clip-candidate-summary">{candidateStats.scored} Kandidaten bewertet · {candidateStats.reranked || 0} davon im Gesamtvergleich nachbewertet · {candidateStats.qualified} erreichten mindestens 60/100 · {candidateStats.selected} beste Clips ausgewählt.{candidateStats.audioSecondsAnalysed ? ` · Audio-Dynamik lokal für ${candidateStats.audioSecondsAnalysed} Sekunden ausgewertet.` : ''}{candidateStats.selected < candidateStats.requested ? ' Es gab nicht genug ausreichend starke Momente für die gewünschte Anzahl.' : ''}</p>}
+          {editorCandidate && video?.previewUrl && <section className="clip-edit-workspace">
+            <div className="clip-edit-workspace-heading">
+              <div><strong><Scissors size={15}/> Schnittplatz</strong><small>Spiele das Original ab, setze In-/Out-Punkte und kontrolliere das Coverbild. Deine Änderungen werden erst beim Export gerendert.</small></div>
+              <select aria-label="Clip im Schnittplatz wählen" value={editorCandidate.id} onChange={event => {
+                const item = candidates.find(candidate => candidate.id === event.target.value);
+                if (item) openInEditor(item);
+              }}>
+                {candidates.map((item, index) => <option key={item.id} value={item.id}>{index + 1}. {candidateValue(item, 'title')}</option>)}
+              </select>
+            </div>
+            <div className="clip-edit-workspace-grid">
+              <div className="clip-edit-preview-column">
+                <div className="clip-video-preview">
+                  <video ref={previewRef} src={video.previewUrl} controls preload="metadata"
+                    onLoadedMetadata={() => seekPreview(editorStart)}
+                    onTimeUpdate={handlePreviewTime}
+                    aria-label="Lokale Videovorschau"/>
+                </div>
+                <div className="clip-preview-meta"><span>Originalvorschau</span><strong>{formatDuration(previewPosition)} / {formatDuration(video.duration)}</strong></div>
+                <small className="clip-preview-note">Die Vorschau zeigt das Quellvideo. Hochformat, Effekte und eingebrannte Untertitel werden beim Export in voller Qualität angewendet.</small>
+              </div>
+              <div className="clip-trim-panel">
+                <div className="clip-trim-title"><strong>{candidateValue(editorCandidate, 'title')}</strong><span>{formatDuration(Math.max(0, editorEnd - editorStart))} Schnittlänge</span></div>
+                <div className="clip-trim-ruler"><span>00:00</span><span>{formatDuration(video.duration / 2)}</span><span>{formatDuration(video.duration)}</span></div>
+                <div className="clip-trim-controls">
+                  <label><span>IN · Start</span><input type="number" min="0" max={Math.max(0, editorEnd - 3)} step="0.1" value={Number(editorStart.toFixed(1))} onChange={event => updateEditorTrim('start', event.target.value)}/></label>
+                  <label><span>OUT · Ende</span><input type="number" min={Math.min(video.duration, editorStart + 3)} max={video.duration} step="0.1" value={Number(editorEnd.toFixed(1))} onChange={event => updateEditorTrim('end', event.target.value)}/></label>
+                  <label><span>Coverbild</span><input type="number" min={editorStart} max={editorEnd} step="0.1" value={Number(editorCoverTime.toFixed(1))} onChange={event => updateCandidate(editorCandidate.id, 'coverTime', event.target.value)}/></label>
+                </div>
+                <div className="clip-trim-sliders">
+                  <label><span>Schnittstart feinjustieren</span><input type="range" min="0" max={Math.max(0, editorEnd - 3)} step="0.1" value={Math.min(editorStart, Math.max(0, editorEnd - 3))} onChange={event => updateEditorTrim('start', event.target.value)}/></label>
+                  <label><span>Schnittende feinjustieren</span><input type="range" min={Math.min(video.duration, editorStart + 3)} max={video.duration} step="0.1" value={Math.min(editorEnd, video.duration)} onChange={event => updateEditorTrim('end', event.target.value)}/></label>
+                </div>
+                <div className="clip-trim-actions">
+                  <button type="button" className="secondary-button" onClick={() => seekPreview(editorStart)}>Zum IN-Punkt</button>
+                  <button type="button" className="secondary-button" onClick={() => seekPreview(editorEnd)}>Zum OUT-Punkt</button>
+                </div>
+                <div className="clip-trim-actions">
+                  <button type="button" className="quiet-button" onClick={() => capturePreviewMark('start')}>Abspielkopf als IN setzen</button>
+                  <button type="button" className="quiet-button" onClick={() => capturePreviewMark('end')}>Abspielkopf als OUT setzen</button>
+                </div>
+              </div>
+            </div>
+            <div className="clip-export-settings">
+              <div className="clip-export-settings-heading"><strong>Export & Look</strong><small>Plattformformat, Bildausschnitt, Untertitel und Renderqualität</small></div>
+              <label><span>Zielformat</span><select value={format} onChange={event => setFormat(event.target.value)}>
+                <option value="vertical">9:16 · TikTok / Reels / Shorts</option>
+                <option value="square">1:1 · Instagram Quadrat</option>
+                <option value="landscape">16:9 · YouTube</option>
+                <option value="original">Originalformat</option>
+              </select></label>
+              <label><span>Bildausschnitt</span><select value={framing} onChange={event => setFraming(event.target.value)} disabled={format === 'original'}>
+                <option value="blur">Auto-Fit mit weichem Hintergrund</option>
+                <option value="crop">Bild formatfüllend beschneiden</option>
+                <option value="fit">Ganzes Bild mit Balken zeigen</option>
+              </select></label>
+              <label><span>Untertitel-Design</span><select value={subtitleStyle} onChange={event => setSubtitleStyle(event.target.value)} disabled={!burnSubtitles}>
+                <option value="tiktok">Creator Bold · groß & deutlich</option>
+                <option value="clean">Clean · dezent und klar</option>
+                <option value="boxed">Boxed · dunkler Textbalken</option>
+              </select></label>
+              <label><span>Renderqualität</span><select value={renderQuality} onChange={event => setRenderQuality(event.target.value)}>
+                <option value="draft">Schnell · kleinere Datei</option>
+                <option value="balanced">Ausgewogen · empfohlen</option>
+                <option value="high">Maximal · langsam, beste Details</option>
+              </select></label>
+              <label><span>Bildrate</span><select value={exportFps} onChange={event => setExportFps(event.target.value)}>
+                <option value="source">Quelle beibehalten</option>
+                <option value="30">30 FPS</option>
+                <option value="60">60 FPS</option>
+              </select></label>
+              <label><span>Farblook</span><select value={effectPreset} onChange={event => setEffectPreset(event.target.value)}>
+                <option value="auto">Automatisch passend</option>
+                <option value="gaming">Gaming</option><option value="podcast">Podcast / Stream</option>
+                <option value="reaction">Reaction</option><option value="tutorial">Tutorial</option>
+                <option value="vlog">Vlog</option><option value="none">Ohne Farb-Effekte</option>
+              </select></label>
+              <label className="clip-export-toggle"><input type="checkbox" checked={burnSubtitles} onChange={event => setBurnSubtitles(event.target.checked)}/><span><strong>Untertitel einbrennen</strong><small>Immer sichtbar, zusätzlich als SRT exportiert</small></span></label>
+              <label className="clip-export-toggle"><input type="checkbox" checked={normalizeAudio} onChange={event => setNormalizeAudio(event.target.checked)}/><span><strong>Sprachlautstärke angleichen</strong><small>Verhindert starke Lautstärkesprünge zwischen Clips</small></span></label>
+              <label className="clip-export-toggle"><input type="checkbox" checked={includeStreamerCam} onChange={event => setIncludeStreamerCam(event.target.checked)} disabled={format !== 'vertical' || framing !== 'blur' || !videoAnalysis?.cameraDetected}/><span><strong>Facecam extra platzieren</strong><small>{videoAnalysis?.cameraDetected ? 'Erkannte Webcam wird als eigenes Feld im Hochformat platziert.' : 'Nur bei sicher erkannter Streamer-Kamera verfügbar.'}</small></span></label>
+            </div>
+          </section>}
           {candidates.map((item, index) => <article className="clip-candidate" key={item.id}>
             <input aria-label={`Clip ${index + 1} auswählen`} type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleSelected(item.id)}/>
             <div className="clip-candidate-main">
@@ -821,6 +903,7 @@ export default function ClipStudioView({ health }) {
               <p>{item.reason}</p>{item.source === 'visual' && <small className="clip-visual-label">{simpleMode ? 'Auch anhand des Bildes erkannt' : 'Visuell erkannt' + (item.eventType ? ' · ' + item.eventType : '')}</small>}
               <div className="clip-caption-preview">{candidateValue(item, 'caption')} {String(candidateValue(item, 'hashtags')).split(/[\s,]+/).filter(Boolean).map(tag => '#' + tag.replace(/^#+/, '')).join(' ')}</div>
               <div className="clip-feedback-actions">
+                <button type="button" className="quiet-button clip-open-editor" onClick={() => openInEditor(item)}><Scissors size={12}/> Im Schnittplatz öffnen</button>
                 {feedbackVotes[item.id]
                   ? <small>{feedbackVotes[item.id] === 'kept' ? 'Als guter Vorschlag lokal gemerkt.' : 'Als unpassend lokal gemerkt.'}</small>
                   : <><button type="button" className="quiet-button" onClick={() => rateCandidate(item, true)}>Guter Vorschlag</button><button type="button" className="quiet-button" onClick={() => rateCandidate(item, false)}>Nicht interessant</button></>}
@@ -833,6 +916,7 @@ export default function ClipStudioView({ health }) {
                   <label className="clip-editor-wide"><span>Titel</span><input type="text" maxLength="100" value={candidateValue(item, 'title')} onChange={event => updateCandidate(item.id, 'title', event.target.value)}/></label>
                   <label className="clip-editor-wide"><span>Beschreibung</span><textarea rows="2" maxLength="500" value={candidateValue(item, 'caption')} onChange={event => updateCandidate(item.id, 'caption', event.target.value)}/></label>
                   <label className="clip-editor-wide"><span>Hashtags (mit Leerzeichen trennen)</span><input type="text" value={candidateValue(item, 'hashtags')} onChange={event => updateCandidate(item.id, 'hashtags', event.target.value)}/></label>
+                  <label className="clip-editor-wide"><span>Cover-Bildzeitpunkt (Sekunden)</span><input type="number" min={candidateValue(item, 'start')} max={candidateValue(item, 'end')} step="0.1" value={Number.isFinite(Number(candidateValue(item, 'coverTime'))) ? candidateValue(item, 'coverTime') : Number(((Number(candidateValue(item, 'start')) + Number(candidateValue(item, 'end'))) / 2).toFixed(1))} onChange={event => updateCandidate(item.id, 'coverTime', event.target.value)}/></label>
                 </div>
                 <small>Die Änderungen werden erst beim Export verwendet. Ungültige Zeitbereiche werden abgelehnt.</small>
               </details>
@@ -855,7 +939,7 @@ export default function ClipStudioView({ health }) {
             <p>{item.caption}</p>
             <small>{item.hashtags.map(tag => '#' + tag).join(' ')}</small>
             <div className="clip-post-actions"><button type="button" className="quiet-button clip-copy-post" onClick={() => copyPostDetails(item)}><Copy size={12}/> Caption + Hashtags kopieren</button><button type="button" className="secondary-button clip-prepare-post" onClick={() => prepareTikTokUpload(item)}><Upload size={12}/> TikTok-Upload vorbereiten</button></div>
-            <div className="clip-file-links"><span>MP4</span><span>Cover JPG</span>{item.srtUrl && <span>SRT</span>}<span>Beschreibung TXT</span>{item.cameraOverlayApplied && <span>Streamer-Cam</span>}<span>Effekte: {item.effectPreset === 'auto' ? item.effectCategory : item.effectPreset}</span></div>
+            <div className="clip-file-links"><span>MP4</span><span>{item.outputLabel || 'Originalformat'}</span><span>Cover JPG</span>{item.srtUrl && <span>SRT</span>}{item.burnedInSubtitles && <span>Untertitel eingebrannt</span>}{item.cameraOverlayApplied && <span>Streamer-Cam</span>}<span>{item.renderQuality === 'high' ? 'High Quality' : item.renderQuality === 'draft' ? 'Schnell-Export' : 'Balanced'}</span></div>
           </article>)}
         </div>
       </section>}
