@@ -3,7 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName
+  parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
+  visualSampleInterval, createVisualCandidates
 } = require('../electron/clip-studio.cjs');
 
 test('parseSrt liest Zeitstempel, Text und Komma-/Punktformat', () => {
@@ -74,4 +75,29 @@ test('clipSrt schneidet Untertitel auf Clipgrenzen und verschiebt Zeiten', () =>
 test('cleanName entfernt ungültige Dateinamenzeichen', () => {
   assert.equal(cleanName('../mein:clip?'), '..-mein-clip');
   assert.equal(cleanName(''), 'clip');
+});
+
+
+test('visualSampleInterval respects the requested cadence and caps long recordings', () => {
+  assert.equal(visualSampleInterval(60, 2, 180), 2);
+  assert.equal(visualSampleInterval(3600, 2, 180), 20);
+  assert.equal(visualSampleInterval(60, 99, 180), 20);
+});
+
+test('createVisualCandidates maps actual frame timestamps into bounded clips', () => {
+  const candidates = createVisualCandidates([
+    { frame_index: 2, title: 'Unerwarteter Fund', reason: 'Ein seltener Gegenstand erscheint.', event_type: 'discovery', score: 88 },
+    { frame_index: 99, title: 'Nicht existierendes Bild', reason: 'Ungültiger Index.', event_type: 'other', score: 99 },
+    { frame_index: 1, title: 'Zu schwach', reason: 'Nichts klar Erkennbares.', event_type: 'other', score: 20 },
+  ], [
+    { index: 1, time: 5 },
+    { index: 2, time: 35 },
+  ], 120, 15, 45, 'gaming');
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].source, 'visual');
+  assert.equal(candidates[0].eventType, 'discovery');
+  assert.equal(candidates[0].score, 88);
+  assert.equal(candidates[0].start, 17);
+  assert.equal(candidates[0].end, 57);
+  assert.deepEqual(candidates[0].hashtags, ['Gaming', 'Minecraft']);
 });

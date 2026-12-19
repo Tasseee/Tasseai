@@ -6,6 +6,7 @@ const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS } = requ
 const { AgentService } = require('./agent.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
 const { ClipStudioService } = require('./clip-studio.cjs');
+const { saveAssistantArtifact } = require('./artifacts.cjs');
 
 let mainWindow;
 let disposeIpc = () => {};
@@ -120,6 +121,7 @@ function registerIpc() {
     'tasse:preview:start', 'tasse:preview:update', 'tasse:preview:stop', 'tasse:system:hardware',
     'tasse:clip:status', 'tasse:clip:set-tool', 'tasse:clip:pick-video', 'tasse:clip:pick-output',
     'tasse:clip:analyze', 'tasse:clip:cancel', 'tasse:clip:export', 'tasse:clip:open-output',
+    'tasse:file:save',
   ];
   for (const channel of channels) ipcMain.removeHandler(channel);
 
@@ -222,6 +224,7 @@ function registerIpc() {
   handle('tasse:preview:start', async (workspaceId, relativePath, content) => previewService.start(requireText(workspaceId, 'Workspace-ID', 100), requireText(relativePath, 'HTML-Dateipfad', 1024), typeof content === 'string' ? content : null));
   handle('tasse:preview:update', async (workspaceId, relativePath, content) => previewService.update(requireText(workspaceId, 'Workspace-ID', 100), requireText(relativePath, 'HTML-Dateipfad', 1024), content));
   handle('tasse:preview:stop', async workspaceId => previewService.stop(requireText(workspaceId, 'Workspace-ID', 100)));
+  handle('tasse:file:save', async input => saveAssistantArtifact(input, dialog, mainWindow, app.getPath('downloads')));
   handle('tasse:clip:status', async () => clipStudio.status());
   handle('tasse:clip:set-tool', async key => {
     const allowed = ['ffmpeg', 'ffprobe', 'whisperCli', 'whisperModel'];

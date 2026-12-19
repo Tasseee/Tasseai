@@ -30,6 +30,25 @@ const SCHEMA = {
   }}},
   required: ['highlights'], additionalProperties: false
 };
+const VISUAL_SCHEMA = {
+  type: 'object',
+  properties: {
+    events: { type: 'array', maxItems: 5, items: {
+      type: 'object',
+      properties: {
+        frame_index: { type: 'integer', minimum: 1 },
+        title: { type: 'string', maxLength: 90 },
+        reason: { type: 'string', maxLength: 240 },
+        event_type: { type: 'string', enum: ['action', 'surprise', 'win', 'fail', 'build', 'discovery', 'social', 'other'] },
+        score: { type: 'integer', minimum: 0, maximum: 100 }
+      },
+      required: ['frame_index', 'title', 'reason', 'event_type', 'score'],
+      additionalProperties: false
+    }}
+  },
+  required: ['events'],
+  additionalProperties: false
+};
 
 function clamp(value, min, max, fallback) {
   const n = Number(value);
@@ -101,7 +120,8 @@ function normaliseRows(rows, chunk, duration, minSeconds, maxSeconds) {
       reason: String(row.reason || '').replace(/[\u0000-\u001F]/g, ' ').slice(0, 240),
       score: Math.round(clamp(row.score, 0, 100, 50)),
       caption: String(row.caption || row.title || '').replace(/[\u0000-\u001F]/g, ' ').slice(0, 180),
-      hashtags: [...new Set(tags)]
+      hashtags: [...new Set(tags)],
+      source: 'transcript',
     });
   }
   return output;
@@ -116,6 +136,43 @@ function removeOverlaps(rows) {
     if (!duplicate) kept.push(row);
   }
   return kept;
+}
+function visualSampleInterval(duration, requestedInterval = 5, maxFrames = 180) {
+  const safeDuration = clamp(duration, 0.1, 60 * 60 * 24, 1);
+  const preferred = clamp(requestedInterval, 2, 20, 5);
+  const cap = Math.floor(clamp(maxFrames, 24, 240, 180));
+  return Math.max(preferred, safeDuration / cap);
+}
+function createVisualCandidates(events, frames, duration, minSeconds, maxSeconds, profile = 'universal') {
+  if (!Array.isArray(events) || !Array.isArray(frames)) return [];
+  const clipLength = clamp(Math.min(40, maxSeconds), minSeconds, maxSeconds, 30);
+  const output = [];
+  for (const event of events) {
+    const frameIndex = Number(event && event.frame_index);
+    const frame = frames.find(item => item.index === frameIndex);
+    if (!frame || !Number.isFinite(frame.time) || frame.time < 0 || frame.time >= duration) continue;
+    const score = Math.round(clamp(event.score, 0, 100, 50));
+    if (score < 45) continue;
+    const start = Math.max(0, Math.min(Math.max(0, duration - clipLength), frame.time - clipLength * 0.45));
+    const end = Math.min(duration, start + clipLength);
+    if (end <= start) continue;
+    const title = String(event.title || 'Visuelles Highlight').replace(/[\\u0000-\\u001F]/g, ' ').trim().slice(0, 90);
+    const reason = String(event.reason || 'Visuell auffälliger Moment.').replace(/[\\u0000-\\u001F]/g, ' ').trim().slice(0, 240);
+    const tags = profile === 'gaming' ? ['Gaming', 'Minecraft'] : [];
+    output.push({
+      id: crypto.randomUUID(),
+      start: Math.round(start * 1000) / 1000,
+      end: Math.round(end * 1000) / 1000,
+      title: title || 'Visuelles Highlight',
+      reason: 'Visuell erkannt: ' + reason,
+      score,
+      caption: title || 'Visuelles Highlight',
+      hashtags: tags,
+      source: 'visual',
+      eventType: ['action', 'surprise', 'win', 'fail', 'build', 'discovery', 'social', 'other'].includes(event.event_type) ? event.event_type : 'other',
+    });
+  }
+  return output;
 }
 function clipSrt(segments, start, end) {
   const out = [];
@@ -134,7 +191,7 @@ function cleanName(value) {
 function run(exe, args, options = {}) {
   return new Promise((resolve, reject) => {
     if (options.signal && options.signal.aborted) return reject(new Error('Abgebrochen.'));
-    const child = spawn(exe, args, { windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(exe, args, { cwd: options.cwd, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '', done = false;
     const finish = (error, value) => {
       if (done) return;
@@ -234,6 +291,15 @@ class ClipStudioService {
     if (!tools.ready) throw new Error('Bitte FFmpeg, FFprobe, whisper-cli und ein GGML-Whisper-Modell konfigurieren.');
     const model = String(input.model || 'qwen3:4b');
     if (!/^[a-zA-Z0-9._:-]{1,120}$/.test(model) || /cloud/i.test(model)) throw new Error('Nur lokale Ollama-Modelle sind erlaubt.');
+    const visualEnabled = input.visual !== false;
+    const visionModel = visualEnabled ? String(input.visionModel || 'qwen2.5vl:3b') : null;
+    if (visualEnabled) {
+      if (!/^[a-zA-Z0-9._:-]{1,120}$/.test(visionModel) || /cloud/i.test(visionModel)) throw new Error('Nur lokale Vision-Modelle sind erlaubt.');
+      const installed = await this.ollama.health();
+      if (!installed.ok || !installed.models.some(item => item.name === visionModel)) {
+        throw new Error('Das lokale Vision-Modell ' + visionModel + ' ist nicht installiert. Installiere qwen2.5vl:3b im Modellmanager oder schalte die visuelle Analyse aus.');
+      }
+    }
     while (this.jobs.size >= 3) {
       const oldest = [...this.jobs.values()].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))[0];
       if (!oldest) break;
@@ -241,7 +307,7 @@ class ClipStudioService {
       await fs.rm(oldest.directory, { recursive: true, force: true }).catch(() => undefined);
     }
     const id = crypto.randomUUID(), controller = new AbortController();
-    const job = { id, video, status: 'running', segments: [], candidates: [], controller, createdAt: Date.now(),
+    const job = { id, video, status: 'running', segments: [], candidates: [], controller, createdAt: Date.now(), visionModel,
       directory: path.join(this.root, 'jobs', id) };
     this.jobs.set(id, job); this.active.set(id, controller);
     const send = x => { try { emit(Object.assign({ jobId: id }, x)); } catch {} };
@@ -289,6 +355,18 @@ class ClipStudioService {
     if (!segments.length) throw new Error('Whisper hat keine lesbaren Zeitstempel erzeugt. Prüfe Modell und Audio.');
     job.segments = segments;
     const profile = PROFILES[input.profile] ? input.profile : 'universal';
+    let visualCandidates = [];
+    let visualWarning = null;
+    if (input.visual !== false) {
+      try {
+        visualCandidates = await this.detectVisualHighlights(job, input, tools, profile, emit);
+        if (!visualCandidates.length) visualWarning = 'Die Bildanalyse hat keine ausreichend klaren visuellen Highlights gefunden.';
+      } catch (error) {
+        if (job.controller.signal.aborted) throw error;
+        visualWarning = 'Visuelle Analyse war nicht vollständig verfügbar: ' + error.message;
+        emit({ type: 'warning', message: visualWarning });
+      }
+    }
     const chunks = chunksOf(segments), found = [];
     let failed = 0;
     for (let i = 0; i < chunks.length; i++) {
@@ -316,12 +394,71 @@ class ClipStudioService {
         emit({ type: 'warning', message: 'Abschnitt ' + (i + 1) + ' übersprungen: ' + e.message });
       }
     }
-    job.candidates = removeOverlaps(found).slice(0, clamp(input.clipCount, 1, 30, 8));
+    job.candidates = removeOverlaps([...found, ...visualCandidates]).slice(0, clamp(input.clipCount, 1, 30, 8));
     if (!job.candidates.length) throw new Error('Keine gültigen Highlights erkannt. Wähle ein anderes Modell oder Profil.');
     await fs.writeFile(path.join(job.directory, 'analysis.json'), JSON.stringify({
-      video: { name: job.video.name, duration: job.video.duration }, profile, segments, candidates: job.candidates
+      video: { name: job.video.name, duration: job.video.duration }, profile, segments, visualModel: job.visionModel || null, candidates: job.candidates
     }, null, 2), 'utf8');
-    return failed ? failed + ' Transkriptabschnitte konnten nicht ausgewertet werden.' : null;
+    const warnings = [failed ? failed + ' Transkriptabschnitte konnten nicht ausgewertet werden.' : null, visualWarning].filter(Boolean);
+    return warnings.join(' ') || null;
+  }
+  async detectVisualHighlights(job, input, tools, profile, emit) {
+    const model = job.visionModel;
+    if (!model) return [];
+    const frameDirectory = path.join(job.directory, 'visual-frames');
+    await fs.mkdir(frameDirectory, { recursive: true });
+    const requestedInterval = clamp(input.frameInterval, 2, 20, 5);
+    const interval = visualSampleInterval(job.video.duration, requestedInterval, 180);
+    const maxFrames = Math.floor(clamp(180, 24, 240, 180));
+    const pattern = path.join(frameDirectory, 'frame-%04d.jpg');
+    emit({ type: 'progress', stage: 'vision', message: 'Visuelle Analyse: Schlüsselbilder werden lokal aus dem Video entnommen …' });
+    try {
+      await run(tools.tools.ffmpeg.path, [
+        '-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
+        '-vf', 'fps=1/' + interval.toFixed(3) + ',scale=640:-2:force_divisible_by=2',
+        '-frames:v', String(maxFrames), '-q:v', '5', pattern,
+      ], { signal: job.controller.signal, timeout: 90 * 60 * 1000 });
+      const names = (await fs.readdir(frameDirectory))
+        .filter(name => /^frame-\d{4}\.jpg$/i.test(name))
+        .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
+      if (!names.length) throw new Error('FFmpeg konnte keine Videobilder extrahieren.');
+      const frames = names.map((name, index) => ({ index: index + 1, path: path.join(frameDirectory, name), time: index * interval }));
+      const candidates = [];
+      const batchSize = 6;
+      for (let offset = 0; offset < frames.length; offset += batchSize) {
+        if (job.controller.signal.aborted) throw new Error('Abgebrochen.');
+        const batch = frames.slice(offset, offset + batchSize);
+        const images = await Promise.all(batch.map(frame => fs.readFile(frame.path, { encoding: 'base64' })));
+        const frameList = batch.map((frame, index) => 'Bild ' + (index + 1) + ' entspricht Quellzeit ' + frame.time.toFixed(2) + ' Sekunden.').join('\n');
+        const system = [
+          'Du bist ein sorgfältiger Video-Highlight-Analyst. Du erhältst mehrere echte Einzelbilder aus einem Videostream.',
+          PROFILES[profile],
+          'Erkenne nur sichtbare Ereignisse, die aus den Bildern tatsächlich hervorgehen: klare Wendungen, Spiel-Erfolge oder -Fehler, überraschende Situationen, sichtbare Aktionen, neue Orte/Entdeckungen oder interessante Szenen.',
+          'Erfinde keine Bewegungen zwischen zwei Bildern, keine Spielereignisse und keine Reaktionen, die nicht sichtbar sind. Wenn ein Bild nur ein gewöhnlicher Spielbildschirm ohne erkennbaren Höhepunkt ist, gib dafür kein Ereignis aus.',
+          'frame_index ist die lokale Bildnummer in der aktuellen Anfrage (1-basiert). Gib höchstens 5 Ereignisse mit hoher Highlight-Relevanz zurück. Score 0–100 ist eine redaktionelle Einschätzung, keine Viralitätsvorhersage.',
+          'Antwort ausschließlich im vorgegebenen JSON-Schema.',
+        ].join('\\n');
+        const user = 'Video: ' + job.video.name + '\\nProfil: ' + profile + '\\nDie Bilder folgen exakt in dieser Reihenfolge:\\n' + frameList;
+        emit({ type: 'progress', stage: 'vision', message: 'Visuelle Highlight-Erkennung ' + Math.min(offset + batch.length, frames.length) + '/' + frames.length + ' Bildern …' });
+        try {
+          const raw = await this.ollama.completeJson(model, [
+            { role: 'system', content: system },
+            { role: 'user', content: user, images },
+          ], 4096, job.controller.signal, VISUAL_SCHEMA, { keepAlive: '4m', maxTokens: 1200 });
+          const parsed = JSON.parse(String(raw).replace(/^\\x60{3}(?:json)?\\s*/i, '').replace(/\\s*\\x60{3}$/, ''));
+          const localFrames = batch.map((frame, index) => ({ index: index + 1, time: frame.time }));
+          candidates.push(...createVisualCandidates(parsed.events, localFrames, job.video.duration,
+            clamp(input.minDuration, 15, 90, 20), clamp(input.maxDuration, 15, 90, 60), profile));
+        } catch (error) {
+          if (job.controller.signal.aborted) throw error;
+          emit({ type: 'warning', message: 'Bildgruppe ' + (Math.floor(offset / batchSize) + 1) + ' konnte nicht ausgewertet werden: ' + error.message });
+        }
+      }
+      return removeOverlaps(candidates).slice(0, 30);
+    } finally {
+      await this.ollama.unloadModel(model);
+      await fs.rm(frameDirectory, { recursive: true, force: true }).catch(() => undefined);
+    }
   }
   async cancel(jobId) {
     const controller = this.active.get(jobId);
@@ -344,8 +481,10 @@ class ClipStudioService {
     for (let i = 0; i < selected.length; i++) {
       const item = selected[i], name = String(i + 1).padStart(2, '0') + '-' + cleanName(item.title);
       const videoPath = path.join(folder, name + '.mp4');
+      const workingPath = path.join(folder, name + '-working.mp4');
       const coverPath = path.join(folder, name + '-cover.jpg');
       const srtPath = path.join(folder, name + '.srt');
+      const burnSubtitles = input.burnSubtitles !== false;
       emit({ type: 'export-progress', message: 'Clip ' + (i + 1) + '/' + selected.length + ' wird gerendert …' });
       const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
         '-ss', item.start.toFixed(3), '-t', (item.end - item.start).toFixed(3)];
@@ -354,10 +493,35 @@ class ClipStudioService {
         '-map', '[v]');
       else args.push('-map', '0:v:0');
       args.push('-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', videoPath);
+        '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', workingPath);
       await run(tools.tools.ffmpeg.path, args, { timeout: 3600000 });
       const subtitles = clipSrt(job.segments, item.start, item.end);
       if (subtitles) await fs.writeFile(srtPath, subtitles, 'utf8');
+      let burnedInSubtitles = false;
+      let subtitleWarning = null;
+      if (burnSubtitles && subtitles) {
+        const subtitleFilter = "subtitles=filename='" + path.basename(srtPath) +
+          "':force_style='FontName=Arial,FontSize=20,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=100'";
+        try {
+          await run(tools.tools.ffmpeg.path, [
+            '-hide_banner', '-loglevel', 'error', '-y', '-i', path.basename(workingPath),
+            '-vf', subtitleFilter, '-map', '0:v:0', '-map', '0:a?',
+            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p',
+            '-c:a', 'copy', '-movflags', '+faststart', path.basename(videoPath),
+          ], { cwd: folder, timeout: 3600000 });
+          burnedInSubtitles = true;
+        } catch (error) {
+          if (/No such filter|Unknown filter|subtitles.*not found/i.test(error.message)) {
+            subtitleWarning = 'Diese FFmpeg-Version enthält keinen libass-Untertitelfilter. Der Clip wurde ohne eingebrannte Untertitel exportiert; die SRT-Datei liegt separat bei.';
+            await fs.rename(workingPath, videoPath);
+          } else {
+            throw new Error('Untertitel konnten nicht ins Video eingebrannt werden: ' + error.message);
+          }
+        }
+        await fs.rm(workingPath, { force: true }).catch(() => undefined);
+      } else {
+        await fs.rename(workingPath, videoPath);
+      }
       await run(tools.tools.ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-ss',
         String(Math.min(2, (item.end - item.start) / 3)), '-i', videoPath, '-frames:v', '1', '-q:v', '2', coverPath], { timeout: 120000 });
       const description = [item.title, '', item.caption, '', item.hashtags.map(x => '#' + x).join(' '),
@@ -365,16 +529,16 @@ class ClipStudioService {
       const txtPath = path.join(folder, name + '-beschreibung.txt');
       await fs.writeFile(txtPath, description, 'utf8');
       result.push({ id: item.id, title: item.title, caption: item.caption, hashtags: item.hashtags, score: item.score,
-        start: item.start, end: item.end, videoUrl: pathToFileURL(videoPath).href,
+        start: item.start, end: item.end, source: item.source || 'transcript', eventType: item.eventType || null, burnedInSubtitles, subtitleWarning, videoUrl: pathToFileURL(videoPath).href,
         coverUrl: pathToFileURL(coverPath).href, srtUrl: subtitles ? pathToFileURL(srtPath).href : null,
         descriptionUrl: pathToFileURL(txtPath).href });
     }
     await fs.writeFile(path.join(folder, 'export.json'), JSON.stringify({
       source: job.video.name, format: input.format === 'original' ? 'original' : 'vertical-1080x1920-blurred-background',
-      exportedAt: new Date().toISOString(), clips: result, directTikTokUpload: false
+      exportedAt: new Date().toISOString(), clips: result, burnSubtitlesRequested: input.burnSubtitles !== false, directTikTokUpload: false
     }, null, 2), 'utf8');
     emit({ type: 'export-complete', outputDirectory: folder, count: result.length });
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName };
+module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName, visualSampleInterval, createVisualCandidates };

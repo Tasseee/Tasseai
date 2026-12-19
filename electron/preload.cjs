@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   startChat: (input) => ipcRenderer.invoke('tasse:chat:start', input),
   cancelChat: (id) => ipcRenderer.invoke('tasse:chat:cancel', id),
   onChatEvent: (callback) => subscribe('tasse:chat:event', callback),
+  saveAssistantFile: (input) => ipcRenderer.invoke('tasse:file:save', input),
   listConversations: () => ipcRenderer.invoke('tasse:history:list'),
   getConversation: (id) => ipcRenderer.invoke('tasse:history:get', id),
   saveConversation: (input) => ipcRenderer.invoke('tasse:history:save', input),

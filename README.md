@@ -1,4 +1,4 @@
-# Tasse AI 0.4.0 Alpha Preview – Local AI Workspace
+# Tasse AI 0.4.0 Alpha 2 Preview – Local AI Workspace
 
 Tasse AI ist eine Windows-Desktop-Anwendung auf Basis von **Node.js, Electron, React und Vite**. Chat, Coding-Agent und Multi-Agent verwenden lokale Modelle über Ollama unter `http://127.0.0.1:11434`. Es sind keine OpenAI-, ChatGPT-, DeepSeek- oder sonstigen Cloud-LLM-API-Schlüssel erforderlich.
 
@@ -25,6 +25,7 @@ Deep Research ist keine LLM-Cloud-API, benötigt jedoch normales Internet und se
 ## Bestehende Funktionen aus 0.3.0 Alpha
 
 ### Chat, Verlauf und Gedächtnis
+- Antworten mit einem Codeblock können über **Als Datei speichern** direkt als HTML, CSS, JS/TS, JSON, Markdown, Python, Lua/Luau und weitere unterstützte Formate über den Windows-Speicherdialog exportiert werden. Antworten ohne einzelnen erkennbaren Codeblock werden als Markdown gespeichert.
 - Streaming-Chat mit Markdown- und Codeblockdarstellung.
 - Vier Modusschalter: Schnell, Nachdenken, Deep Research und Coding.
 - Lokaler Gesprächsverlauf mit Laden, Löschen und neuem Chat.
@@ -152,10 +153,10 @@ Clip Studio erkennt redaktionell interessante Stellen in langen Videos und berei
 1. FFprobe liest Videolänge und Streams.
 2. FFmpeg extrahiert Mono-Audio mit 16 kHz.
 3. whisper.cpp erstellt ein Transkript mit Zeitstempeln.
-4. Das lokale Ollama-Modell bewertet die Transkriptabschnitte anhand eines Profils: Universal, Gaming/Minecraft, Podcast/Stream, Reaction oder Tutorial/Wissen.
-5. FFmpeg rendert die ausgewählten Clips. Der Export enthält MP4, Cover-Bilder, zeitlich passende SRT-Untertitel, einen Beschreibungstext mit Hashtags und eine Exportübersicht.
+4. Ein lokales Vision-Modell (`qwen2.5vl:3b`, optional) wertet bis zu 180 ausgewählte Videobilder in Zeitstempelgruppen aus. Zusätzlich bewertet ein lokales Ollama-Textmodell Transkriptabschnitte anhand eines Profils: Universal, Gaming/Minecraft, Podcast/Stream, Reaction oder Tutorial/Wissen.
+5. Visuelle und transkriptbasierte Kandidaten werden zusammengeführt und stark überlappende Vorschläge entfernt. FFmpeg rendert die ausgewählten Clips. Untertitel werden als SRT gespeichert und können zusätzlich direkt in die MP4 eingebrannt werden. Der Export enthält außerdem Cover-Bilder, Beschreibung/Hashtags und eine Exportübersicht.
 
-Der Highlight-Score ist eine redaktionelle Einschätzung aus Transkript und Kontext, keine Vorhersage von Aufrufen oder Viralität. Diese Alpha analysiert noch keine visuellen Spielereignisse, Kamerabewegungen oder Gesichtsausdrücke. Das 9:16-Layout nutzt einen weichgezeichneten Hintergrund und setzt das vollständige Ausgangsbild davor, damit beim Gameplay nicht einfach große Teile des Bildes abgeschnitten werden.
+Der Highlight-Score ist eine redaktionelle Einschätzung, keine Vorhersage von Aufrufen oder Viralität. Die visuelle Analyse arbeitet mit ausgewählten Einzelbildern (Standardabstand 5 Sekunden, maximal 180 Bilder pro Video). Sie erkennt erkennbare Bildinhalte und sichtbare Zustandsänderungen, analysiert aber keine lückenlose Bewegung. Sehr kurze Minecraft-Aktionen zwischen zwei Stichproben können übersehen werden; Kamera-/Gesichtserkennung oder kontinuierliches Action-Tracking sind nicht enthalten. Das 9:16-Layout nutzt einen weichgezeichneten Hintergrund und setzt das vollständige Ausgangsbild davor, damit beim Gameplay nicht einfach große Teile des Bildes abgeschnitten werden.
 
 ### Clip-Werkzeuge einrichten
 
@@ -172,7 +173,9 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 
 ### Grenzen dieser Preview
 
-- Untertitel werden als SRT-Datei exportiert; sie sind in dieser Alpha noch nicht fest ins Bild eingebrannt.
+- Die Bildanalyse ist stichprobenbasiert und kann schnelle Ereignisse zwischen zwei analysierten Frames verpassen. Für längere Aufnahmen wird der zeitliche Abstand automatisch vergrößert, um die Bildmenge zu begrenzen.
+- Das Vision-Modell benötigt zusätzlichen RAM/VRAM. Auf GPUs mit 6 GB VRAM kann die Analyse langsam sein oder teilweise auf die CPU ausweichen.
+- Untertitel werden als SRT gespeichert und können optional eingebrannt werden. Dafür muss die lokale FFmpeg-Version den `subtitles`-/libass-Filter enthalten; fehlt er, wird der Clip ohne Einblendung exportiert und eine Warnung angezeigt.
 - Das Cover ist ein automatisch gewählter Frame aus dem Clip; eine manuelle Cover-Auswahl folgt später.
 - Whisper.cpp wird vom Nutzer bereitgestellt; Tasse AI lädt keine unbekannten EXE-Dateien oder Modellgewichte ungeprüft herunter.
 - Die Windows-Electron-Oberfläche, Medienwerkzeuge, tatsächliche Clipqualität und lokale GPU-/CPU-Leistung müssen auf Windows 11 getestet werden.

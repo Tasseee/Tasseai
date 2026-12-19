@@ -292,11 +292,31 @@ class OllamaService {
       buffer += decoder.decode(); if (buffer.trim()) { const item = JSON.parse(buffer.trim()); if (item.error) throw new Error(item.error); const piece=item.message?.content||''; if(piece) onDelta(piece); }
     } finally { reader.releaseLock(); }
   }
-  async completeJson(model, messages, contextLength, signal, schema) {
-    const response = await this.request('/api/chat', { model: safeModel(model), messages, format: schema || 'json', stream: false, think: false, options: { num_ctx: clamp(contextLength, 4096, 65536, 4096), temperature: 0.12, top_p: 0.9, repeat_penalty: 1.03, num_predict: 4096 } }, signal);
+  async completeJson(model, messages, contextLength, signal, schema, requestOptions = {}) {
+    const response = await this.request('/api/chat', {
+      model: safeModel(model),
+      messages,
+      format: schema || 'json',
+      stream: false,
+      think: false,
+      keep_alive: requestOptions.keepAlive ?? '10m',
+      options: {
+        num_ctx: clamp(contextLength, 4096, 65536, 4096),
+        temperature: 0.12,
+        top_p: 0.9,
+        repeat_penalty: 1.03,
+        num_predict: clamp(requestOptions.maxTokens, 256, 4096, 4096),
+      },
+    }, signal);
     const payload = await response.json(); const text = payload.message?.content;
     if (typeof text !== 'string' || !text.trim()) throw new Error('Das Modell lieferte keine strukturierte Antwort.');
     return text.trim();
+  }
+  async unloadModel(model) {
+    const safe = safeModel(model);
+    try {
+      await this.request('/api/generate', { model: safe, prompt: '', stream: false, keep_alive: 0 }, AbortSignal.timeout(12000));
+    } catch { /* Model unloading is a best-effort VRAM optimisation. */ }
   }
   async deepResearch(prompt, opts, onProgress, onDelta, signal) {
     const { searchDuckDuckGo, fetchPublicResearchPage } = require('./features.cjs');

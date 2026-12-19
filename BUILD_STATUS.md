@@ -1,10 +1,12 @@
-# Build-Status Tasse AI 0.4.0 Alpha Preview
+# Build-Status Tasse AI 0.4.0 Alpha 2 Preview
 
 ## GitHub Actions – aktueller Branch-Stand
 
-Geprüfter Branch-Commit: 408268b40bef9a9901357e4d72606fee5f747d2b
+Vorheriger geprüfter Commit: 408268b40bef9a9901357e4d72606fee5f747d2b
 
-- Automatisierte Node-Tests: **48/48 bestanden**.
+Alpha 2 enthält neue Änderungen; die erneute GitHub-Actions-Prüfung läuft nach dem Commit.
+
+- Automatisierte Node-Tests: **48/48 im vorherigen Stand bestanden; Alpha-2-Tests müssen erneut laufen**.
 - npm-Installation der Abhängigkeiten: erfolgreich.
 - Vite-Produktionsbuild: erfolgreich.
 - Node-Syntaxchecks für Electron-, Script- und Testdateien: erfolgreich.
@@ -23,16 +25,25 @@ Der Renderer-Build meldet eine große Monaco-/Editor-Bundle-Datei als Größenwa
 - whisper.cpp-Transkription mit einem lokal ausgewählten GGML-Modell.
 - Vollständiger Clip-Export mit echter Videodatei und Prüfung von Bild, Ton, Untertiteln und Cover.
 
-## Clip Studio – aktueller Funktionsumfang
+## Clip Studio – Alpha-2-Funktionsumfang
 
 - Videoauswahl und Metadatenprüfung über FFprobe.
 - Lokale Audioextraktion und whisper.cpp-Transkription.
 - Transkriptbasierte Highlight-Bewertung durch ein lokales Ollama-Modell.
+- Optionale visuelle Bildstichprobenanalyse über ein lokales Vision-Modell (Standard: bis 180 Frames; kurze Ereignisse zwischen Stichproben können fehlen).
+- Zusammenführen und Deduplizieren visueller und transkriptbasierter Kandidaten.
+- Optionales Einbrennen der SRT-Untertitel in die MP4; falls FFmpeg den libass-Filter nicht hat, gibt es einen Warnhinweis und die SRT bleibt separat.
 - Profile: Universal, Gaming/Minecraft, Podcast/Stream, Reaction und Tutorial/Wissen.
 - Manuelle Auswahl der Highlight-Vorschläge und lokaler MP4-Export in 9:16 oder Originalformat.
 - Separater Export von Cover-JPG, SRT, Beschreibung/Hashtags und Exportübersicht.
 - Keine automatische TikTok-Veröffentlichung.
-- Keine visuelle Spielereignis-Erkennung und keine fest eingebrannten Untertitel in dieser Preview.
+- Keine kontinuierliche frame-by-frame Bewegungsanalyse; Bildstichproben können schnelle Aktionen übersehen.
+
+## Chat-Dateiexport
+
+- Einzelne Codeblöcke können über den nativen Speicherdialog in unterstützte Dateiformate exportiert werden.
+- Sonstige Chat-Antworten werden als Markdown gespeichert.
+- Dateigröße ist auf 2 MB begrenzt; ausführbare Dateien und nicht freigegebene Dateitypen werden abgewiesen.
 
 ## Sicherheits- und Betriebsgrenzen
 

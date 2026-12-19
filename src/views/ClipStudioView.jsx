@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clapperboard, Film, FolderOpen, Play, RefreshCw, Scissors, Settings2, Square, Upload, Video } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clapperboard, Film, FolderOpen, Play, RefreshCw, Scissors, Settings2, Square, Upload, Video, Eye, Captions, Download } from 'lucide-react';
 
 const PROFILE_OPTIONS = [
   { id: 'universal', label: 'Universal' },
@@ -42,6 +42,15 @@ export default function ClipStudioView({ health }) {
   const [analysisRunning, setAnalysisRunning] = useState(false);
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
+  const [visualEnabled, setVisualEnabled] = useState(true);
+  const [visionModel, setVisionModel] = useState('qwen2.5vl:3b');
+  const [frameInterval, setFrameInterval] = useState('5');
+  const [burnSubtitles, setBurnSubtitles] = useState(true);
+  const [visionPullId, setVisionPullId] = useState('');
+  const [visionPullStatus, setVisionPullStatus] = useState('');
+  const [knownModels, setKnownModels] = useState(() => (health?.models || []).map(item => item.name));
+  const visionModels = useMemo(() => knownModels.filter(name => /vision|\bvl\b|moondream|llava|gemma4/i.test(name)), [knownModels]);
+  const visionModelReady = knownModels.includes(visionModel);
   const model = useMemo(() => {
     const models = (health && health.models) || [];
     return models.find(item => item.name === 'qwen3:4b')?.name || models[0]?.name || 'qwen3:4b';
@@ -54,6 +63,26 @@ export default function ClipStudioView({ health }) {
   }, []);
 
   useEffect(() => { refreshTools(); }, [refreshTools]);
+  useEffect(() => setKnownModels((health?.models || []).map(item => item.name)), [health?.models]);
+  useEffect(() => window.tasse.onModelEvent(event => {
+    if (!visionPullId || event.id !== visionPullId) return;
+    if (event.type === 'progress') {
+      const progressValue = event.progress || {};
+      setVisionPullStatus(progressValue.status || progressValue.digest || 'Vision-Modell wird geladen …');
+    }
+    if (event.type === 'complete') {
+      setVisionPullId('');
+      setVisionPullStatus('');
+      window.tasse.health().then(result => {
+        if (result?.models) setKnownModels(result.models.map(item => item.name));
+      }).catch(() => undefined);
+    }
+    if (event.type === 'error' || event.type === 'cancelled') {
+      setVisionPullId('');
+      setVisionPullStatus('');
+      if (event.type === 'error') setError((event.message || 'Vision-Modell konnte nicht installiert werden.') + ' Du kannst ein passendes Vision-GGUF auch über Einstellungen → Modellmanager importieren.');
+    }
+  }), [visionPullId]);
   useEffect(() => window.tasse.onClipEvent(event => {
     if (jobId && event.jobId && event.jobId !== jobId) return;
     if (event.type === 'progress' || event.type === 'export-progress') setProgress(event.message || 'Verarbeitung läuft …');
@@ -70,6 +99,20 @@ export default function ClipStudioView({ health }) {
     if (event.type === 'cancelled') { setBusy(false); setAnalysisRunning(false); setProgress('Analyse abgebrochen.'); }
     if (event.type === 'export-complete') setOutputDirectory(event.outputDirectory || '');
   }), [jobId]);
+
+
+  const installVisionModel = async () => {
+    if (visionPullId) return;
+    setError('');
+    setVisionPullStatus('Vision-Modell-Download wird gestartet …');
+    try {
+      const result = await window.tasse.pullModel(visionModel);
+      setVisionPullId(result.id);
+    } catch (e) {
+      setVisionPullStatus('');
+      setError((e.message || 'Vision-Modell konnte nicht installiert werden.') + ' Du kannst ein passendes Vision-GGUF auch über Einstellungen → Modellmanager importieren.');
+    }
+  };
 
   const configureTool = async key => {
     setError(''); setWarning('');
@@ -100,6 +143,9 @@ export default function ClipStudioView({ health }) {
         minDuration: Number(minDuration),
         maxDuration: Number(maxDuration),
         contextLength: 4096,
+        visual: visualEnabled,
+        visionModel,
+        frameInterval: Number(frameInterval),
       });
       setJobId(result.jobId);
     } catch (e) { setError(e.message || 'Analyse konnte nicht gestartet werden.'); setBusy(false); setAnalysisRunning(false); setProgress(''); }
@@ -118,10 +164,12 @@ export default function ClipStudioView({ health }) {
     if (!jobId || !selected.length || busy) return;
     setBusy(true); setError(''); setProgress('Export wird vorbereitet …'); setOutputDirectory('');
     try {
-      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format });
+      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, burnSubtitles });
       if (result) {
         setExports(result.clips || []);
         setOutputDirectory(result.outputDirectory || '');
+        const subtitleWarnings = [...new Set((result.clips || []).map(item => item.subtitleWarning).filter(Boolean))];
+        if (subtitleWarnings.length) setWarning(subtitleWarnings.join(' '));
         setProgress((result.clips || []).length + ' Clips wurden exportiert.');
       } else setProgress('Export abgebrochen.');
     } catch (e) { setError(e.message || 'Clip-Export fehlgeschlagen.'); }
@@ -160,7 +208,7 @@ export default function ClipStudioView({ health }) {
       </section>
 
       <section className="clip-card">
-        <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>2. Highlights finden</h2><p>Die KI analysiert die Transkription und sucht nach sinnvollen Ausschnitten.</p></div></div>
+        <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>2. Highlights finden</h2><p>Die lokale KI wertet Transkript und ausgewählte Videobilder aus. Schnelle Ereignisse zwischen Stichproben können übersehen werden.</p></div></div>
         <div className="clip-options">
           <label><span>Profil</span><select value={profile} onChange={e => setProfile(e.target.value)}>{PROFILE_OPTIONS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
           <label><span>Anzahl der Clips</span><select value={clipCount} onChange={e => setClipCount(e.target.value)}>{['3', '5', '8', '12', '20'].map(x => <option key={x} value={x}>{x} Highlights</option>)}</select></label>
@@ -168,11 +216,36 @@ export default function ClipStudioView({ health }) {
           <label><span>Maximale Länge</span><select value={maxDuration} onChange={e => setMaxDuration(e.target.value)}>{['45', '60', '75', '90'].map(x => <option key={x} value={x}>{x} Sekunden</option>)}</select></label>
           <label><span>Exportformat</span><select value={format} onChange={e => setFormat(e.target.value)}><option value="vertical">9:16 · 1080 × 1920</option><option value="original">Originalformat</option></select></label>
         </div>
+        <div className="clip-enhanced-options">
+          <label className="clip-check-option">
+            <input type="checkbox" checked={visualEnabled} onChange={e => setVisualEnabled(e.target.checked)}/>
+            <span><Eye size={14}/><strong>Visuelle Highlights erkennen</strong><small>Bildinhalte, Spielereignisse und sichtbare Wendungen lokal analysieren</small></span>
+          </label>
+          <label className="clip-check-option">
+            <input type="checkbox" checked={burnSubtitles} onChange={e => setBurnSubtitles(e.target.checked)}/>
+            <span><Captions size={14}/><strong>Untertitel ins Video einbrennen</strong><small>Untertitel bleiben direkt sichtbar; SRT wird zusätzlich gespeichert</small></span>
+          </label>
+          {visualEnabled && <div className="clip-vision-settings">
+            <label><span>Lokales Vision-Modell</span><select value={visionModel} onChange={e => setVisionModel(e.target.value)}>
+              {[...new Set([visionModel, ...visionModels, 'qwen2.5vl:3b'])].map(name => <option key={name} value={name}>{name}{knownModels.includes(name) ? ' · installiert' : ' · nicht installiert'}</option>)}
+            </select></label>
+            <label><span>Bildabstand</span><select value={frameInterval} onChange={e => setFrameInterval(e.target.value)}>
+              <option value="2">2 Sekunden · genauer, langsamer</option>
+              <option value="5">5 Sekunden · empfohlen</option>
+              <option value="8">8 Sekunden · schneller</option>
+              <option value="12">12 Sekunden · grob</option>
+            </select></label>
+            {!visionModelReady && <button className="secondary-button" onClick={installVisionModel} disabled={Boolean(visionPullId) || busy}>
+              <Download size={13}/>{visionPullId ? 'Vision-Modell wird geladen …' : 'Vision-Modell installieren · ca. 3,2 GB'}
+            </button>}
+            {visionPullStatus && <small className="clip-vision-progress">{visionPullStatus}</small>}
+          </div>}
+        </div>
         <div className="clip-action-row">
-          <span className="clip-model-note">Lokales Modell: {model}</span>{!modelReady && <span className="clip-model-note">Ollama oder das ausgewählte Modell ist nicht verfügbar.</span>}
+          <span className="clip-model-note">Lokales Modell: {model}{visualEnabled ? ' · Vision: ' + visionModel : ''}</span>{!modelReady && <span className="clip-model-note">Ollama oder das ausgewählte Modell ist nicht verfügbar.</span>}
           {analysisRunning && jobId
             ? <button className="stop-agent" onClick={cancelAnalysis}><Square size={12}/> Analyse stoppen</button>
-            : <button className="primary-button" disabled={!video || !tools?.ready || !modelReady || busy} onClick={startAnalysis}><Play size={13}/> Highlights erkennen</button>}
+            : <button className="primary-button" disabled={!video || !tools?.ready || !modelReady || (visualEnabled && !visionModelReady) || busy} onClick={startAnalysis}><Play size={13}/> Highlights erkennen</button>}
         </div>
         {progress && <div className="clip-progress"><span className="spinner"/>{progress}</div>}
         {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
@@ -181,9 +254,9 @@ export default function ClipStudioView({ health }) {
           {candidates.map((item, index) => <label className="clip-candidate" key={item.id}>
             <input type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleSelected(item.id)}/>
             <div className="clip-candidate-main">
-              <div className="clip-candidate-title"><strong>{index + 1}. {item.title}</strong><span>{item.score}/100</span></div>
+              <div className="clip-candidate-title"><strong>{index + 1}. {item.title}</strong><span>{item.score}/100 · {item.source === 'visual' ? 'Bild' : 'Sprache'}</span></div>
               <small>{formatDuration(item.start)} – {formatDuration(item.end)} · {formatDuration(item.end - item.start)}</small>
-              <p>{item.reason}</p>
+              <p>{item.reason}</p>{item.source === 'visual' && <small className="clip-visual-label">Visuell erkannt{item.eventType ? ' · ' + item.eventType : ''}</small>}
               <div className="clip-caption-preview">{item.caption} {item.hashtags.map(tag => '#' + tag).join(' ')}</div>
             </div>
           </label>)}
