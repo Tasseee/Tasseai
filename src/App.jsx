@@ -61,7 +61,7 @@ export default function App() {
         </div>
         <div className="sidebar-footer">
           <div className="user-avatar">T</div>
-          <div><strong>Tasse AI</strong><small>Version 0.4.0 Alpha Preview · Local-first</small></div>
+          <div><strong>Tasse AI</strong><small>Version 0.5.0 Alpha Preview · Local-first</small></div>
           <span className="local-only-tag">LOCAL</span>
         </div>
       </aside>
