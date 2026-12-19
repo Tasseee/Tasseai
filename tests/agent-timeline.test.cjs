@@ -25,8 +25,8 @@ test('agent timeline is driven by actual read, plan, proposal, review and termin
 test('agent timeline reports test outcomes only after an actual result is available', () => {
   const events = [{ type: 'plan', steps: ['a', 'b', 'c'] }];
   const pending = buildAgentTimeline(events, [], false);
-  const success = buildAgentTimeline(events, [{ exitCode: 0 }], false);
-  const failure = buildAgentTimeline(events, [{ exitCode: 1 }], false);
+  const success = buildAgentTimeline(events, [{ command: 'npm test', exitCode: 0 }], false);
+  const failure = buildAgentTimeline(events, [{ command: 'npm test', exitCode: 1 }], false);
   assert.equal(pending.find(item => item.id === 'tests').status, 'pending');
   assert.equal(success.find(item => item.id === 'tests').status, 'done');
   assert.equal(failure.find(item => item.id === 'tests').status, 'error');

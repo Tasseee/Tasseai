@@ -38,7 +38,9 @@ test('greetings and explicit list requests are not mistaken for topic explanatio
 test('ChatView attaches deterministic request guidance to the local system prompt', () => {
   const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
   assert.match(chat, /buildChatIntentGuidance\(prompt\)/);
-  assert.match(chat, /systemPrompt\(mode, savedMemory, buildChatIntentGuidance\(prompt\)\)/);
+  assert.match(chat, /systemPrompt\(mode, buildChatIntentGuidance\(prompt\)\)/);
+  assert.match(chat, /NUTZERGEDÄCHTNIS/);
+  assert.match(chat, /role: 'user',[\s\S]*content: 'NUTZERGEDÄCHTNIS/);
   assert.match(chat, /pcActionsRequested/);
   assert.match(chat, /toggleVoiceMode/);
   assert.match(chat, /startVoiceInputRef/);

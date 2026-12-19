@@ -99,7 +99,7 @@ test('Git commit and terminal execution require native main-process approval', (
   const main = read('electron/main.cjs');
   assert.match(main, /title: 'Projektbefehl ausführen\?'/);
   assert.match(main, /title: 'Git-Commit erstellen\?'/);
-  assert.match(main, /title: 'Projektdatei ändern\?'/);
+  assert.match(main, /proposal\.isNewFile \? 'Neue Projektdatei erstellen\?' : 'Projektdatei ändern\?'/);
 });
 
 
