@@ -26,6 +26,13 @@
 - Keine Installation beliebiger oder unbekannter Programme. Die Clip-Werkzeuge werden über festgelegte offizielle Quellen heruntergeladen, SHA-256-geprüft und lokal entpackt.
 - Keine frei bewegliche Video-Timeline; der Editor ändert Schnittzeiten per Zahlenfeld.
 
+## FFmpeg-Setup-Reparatur
+- Der FFmpeg-Starttest liest nun die vollständige Ausgabe ein, bevor er den nativen Exit-Code prüft. Das vermeidet einen möglichen vorzeitigen Abbruch durch `Select-Object -First 1` in Windows PowerShell 5.1.
+- FFmpeg, FFprobe und whisper-cli verwenden denselben Diagnosehelfer. Bei einem echten Startfehler werden Exit-Code und gekürzte Programmausgabe protokolliert.
+- Bereits vorhandene, nicht startbare FFmpeg-Dateien werden erkannt und repariert.
+- Regressionstest für vollständige Ausgabeerfassung und Exit-Code-Prüfung ergänzt.
+- Der Fehler wurde anhand eines Nutzer-Logs eingegrenzt; ein erneuter realer Starttest auf dem betroffenen Windows-PC steht noch aus.
+
 ## Tests und noch offene Prüfungen
 - Neue Tests prüfen Clip-Metadaten, Schnittzeit-Grenzen, Setup-Assistent, Vorlagen und lokalen Verlauf.
 - Windows-11-Desktopstart, GPU-Verhalten sowie reale FFmpeg-/Whisper-Verarbeitung müssen auf dem Ziel-PC ausgeführt werden.
