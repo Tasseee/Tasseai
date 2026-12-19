@@ -456,6 +456,13 @@ export default function ClipStudioView({ health }) {
     }
   };
 
+  const prepareTikTokUpload = async item => {
+    await copyPostDetails(item);
+    await openOutput();
+    await openTikTok();
+    setProgress('TikTok ist geöffnet. Wähle die MP4 aus dem geöffneten Ausgabeordner und prüfe vor dem Upload die Privatsphäre-Einstellung.');
+  };
+
   return <section className="clip-page">
     <header className="page-topbar clip-page-topbar">
       <div><div className="eyebrow">VIDEO-ASSISTENT</div><h1>Video-Clips</h1><p className="topbar-subtitle">Wähle ein Video. Tasse AI findet spannende Stellen und macht fertige Kurzvideos daraus.</p></div>
@@ -690,7 +697,7 @@ export default function ClipStudioView({ health }) {
             <strong>{item.title}</strong>
             <p>{item.caption}</p>
             <small>{item.hashtags.map(tag => '#' + tag).join(' ')}</small>
-            <button type="button" className="quiet-button clip-copy-post" onClick={() => copyPostDetails(item)}><Copy size={12}/> Caption + Hashtags kopieren</button>
+            <div className="clip-post-actions"><button type="button" className="quiet-button clip-copy-post" onClick={() => copyPostDetails(item)}><Copy size={12}/> Caption + Hashtags kopieren</button><button type="button" className="secondary-button clip-prepare-post" onClick={() => prepareTikTokUpload(item)}><Upload size={12}/> TikTok-Upload vorbereiten</button></div>
             <div className="clip-file-links"><span>MP4</span><span>Cover JPG</span>{item.srtUrl && <span>SRT</span>}<span>Beschreibung TXT</span>{item.cameraOverlayApplied && <span>Streamer-Cam</span>}<span>Effekte: {item.effectPreset === 'auto' ? item.effectCategory : item.effectPreset}</span></div>
           </article>)}
         </div>
