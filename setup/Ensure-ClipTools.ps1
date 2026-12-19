@@ -36,6 +36,30 @@ function Get-ExpectedChecksum([string]$ChecksumFile, [string]$FileName) {
   if (!$line -or $line -notmatch '^\s*([a-fA-F0-9]{64})') { throw ('SHA-256-Prüfsumme für ' + $FileName + ' fehlt.') }
   return $Matches[1].ToUpperInvariant()
 }
+function Invoke-NativeVersionCheck([string]$Executable, [string[]]$Arguments, [string]$Label) {
+  $captured = @()
+  try {
+    # Capture the COMPLETE process output. Piping native FFmpeg output into
+    # Select-Object -First 1 can close its stdout early and cause a false
+    # non-zero exit code on Windows PowerShell 5.1.
+    $captured = @(& $Executable @Arguments 2>&1)
+    $exitCode = $LASTEXITCODE
+  } catch {
+    throw ("{0} konnte nicht gestartet werden: {1}" -f $Label, $_.Exception.Message)
+  }
+
+  $outputText = ($captured | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+  if ($exitCode -ne 0) {
+    $detail = $outputText.Trim()
+    if ($detail.Length -gt 1800) { $detail = $detail.Substring(0, 1800) + ' …' }
+    if (!$detail) { $detail = 'Das Programm hat keine Fehlermeldung ausgegeben.' }
+    throw ("{0} konnte nicht erfolgreich ausgeführt werden (Exit-Code {1}). Ausgabe: {2}" -f $Label, $exitCode, $detail)
+  }
+
+  $lines = @($outputText -split "`r?`n" | Where-Object { $_.Trim() })
+  $firstLine = if ($lines.Count -gt 0) { [string]$lines[0] } else { $Label + ' wurde gestartet.' }
+  return [pscustomobject]@{ ExitCode = $exitCode; Output = $outputText; FirstLine = $firstLine }
+}
 function Download-Checked([string]$Url, [string]$Destination, [string]$ExpectedSha, [string]$Label) {
   if (Test-Hash $Destination $ExpectedSha) { Write-Host ('  ' + $Label + ' ist bereits vollständig vorhanden.') -ForegroundColor Green; return }
   Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
@@ -47,7 +71,16 @@ function Download-Checked([string]$Url, [string]$Destination, [string]$ExpectedS
 $FfmpegExe = Join-Path $FfmpegHome 'ffmpeg.exe'
 $FfprobeExe = Join-Path $FfmpegHome 'ffprobe.exe'
 $FfmpegReady = $false
-if ((Test-Path $FfmpegExe) -and (Test-Path $FfprobeExe)) { try { $null = & $FfmpegExe -version 2>&1; $FfmpegReady = ($LASTEXITCODE -eq 0) } catch { $FfmpegReady = $false } }
+if ((Test-Path $FfmpegExe) -and (Test-Path $FfprobeExe)) {
+  try {
+    $null = Invoke-NativeVersionCheck $FfmpegExe @('-version') 'Vorhandenes FFmpeg'
+    $null = Invoke-NativeVersionCheck $FfprobeExe @('-version') 'Vorhandenes FFprobe'
+    $FfmpegReady = $true
+  } catch {
+    $FfmpegReady = $false
+    Write-Host ('  Vorhandene FFmpeg-Dateien sind nicht startbar und werden repariert: ' + $_.Exception.Message) -ForegroundColor Yellow
+  }
+}
 if (!$FfmpegReady) {
   Write-Step 'Installiere FFmpeg und FFprobe (einmalig) …'
   $release = Invoke-RestMethod -Uri $FfmpegApi -Headers @{ 'User-Agent' = 'TasseAI-Setup'; 'Accept' = 'application/vnd.github+json' } -TimeoutSec 30
@@ -76,14 +109,21 @@ if (!$FfmpegReady) {
   } finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue }
 }
 if (!(Test-Path $FfmpegExe) -or !(Test-Path $FfprobeExe)) { throw 'FFmpeg/FFprobe konnten nicht bereitgestellt werden.' }
-$ffmpegVersion = (& $FfmpegExe -version 2>&1 | Select-Object -First 1)
-if ($LASTEXITCODE -ne 0) { throw 'FFmpeg konnte nach der Installation nicht gestartet werden.' }
-$null = & $FfprobeExe -version 2>&1
-if ($LASTEXITCODE -ne 0) { throw 'FFprobe konnte nach der Installation nicht gestartet werden.' }
-Write-Host ('  ' + $ffmpegVersion) -ForegroundColor Green
+$ffmpegCheck = Invoke-NativeVersionCheck $FfmpegExe @('-version') 'FFmpeg'
+$ffprobeCheck = Invoke-NativeVersionCheck $FfprobeExe @('-version') 'FFprobe'
+Write-Host ('  ' + $ffmpegCheck.FirstLine) -ForegroundColor Green
+Write-Host '  FFprobe ist startbereit.' -ForegroundColor Green
 $WhisperExe = Join-Path $WhisperHome 'whisper-cli.exe'
 $WhisperReady = $false
-if (Test-Path $WhisperExe) { try { $null = & $WhisperExe --help 2>&1; $WhisperReady = ($LASTEXITCODE -eq 0) } catch { $WhisperReady = $false } }
+if (Test-Path $WhisperExe) {
+  try {
+    $null = Invoke-NativeVersionCheck $WhisperExe @('--help') 'Vorhandenes whisper-cli'
+    $WhisperReady = $true
+  } catch {
+    $WhisperReady = $false
+    Write-Host ('  Vorhandenes whisper-cli ist nicht startbar und wird repariert: ' + $_.Exception.Message) -ForegroundColor Yellow
+  }
+}
 if (!$WhisperReady) {
   Write-Step 'Installiere whisper.cpp …'
   $zipPath = Join-Path $Downloads $WhisperArchiveName
@@ -103,8 +143,7 @@ if (!$WhisperReady) {
   } finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue }
 }
 if (!(Test-Path $WhisperExe)) { throw 'whisper-cli.exe wurde nicht korrekt installiert.' }
-$null = & $WhisperExe --help 2>&1
-if ($LASTEXITCODE -ne 0) { throw 'whisper-cli.exe konnte nach der Installation nicht gestartet werden.' }
+$null = Invoke-NativeVersionCheck $WhisperExe @('--help') 'whisper-cli.exe'
 $ModelPath = Join-Path $Models $WhisperModelName
 Download-Checked $WhisperModelUrl $ModelPath $WhisperModelSha256 'Whisper-Sprachmodell (klein, mehrsprachig)'
 $manifest = [ordered]@{
