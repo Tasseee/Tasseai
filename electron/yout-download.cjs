@@ -192,14 +192,12 @@ class YoutApiClient {
     });
 
     if (!response?.ok) {
-      const details = typeof response?.text === 'function' ? safeMessage(await response.text()) : '';
-      throw new Error('Yout API antwortet mit HTTP ' + (response?.status || 'unbekannt') + (details ? ': ' + details : ''));
+      throw new Error('Yout API antwortet mit HTTP ' + (response?.status || 'unbekannt') + '. Prüfe API-Schlüssel, Credits und Videolink.');
     }
     if (!response.body) throw new Error('Yout API hat keine Videodaten zurückgegeben.');
     const contentType = String(response.headers?.get?.('content-type') || '').toLowerCase();
     if (/text\/html|application\/json|text\/plain/.test(contentType)) {
-      const details = typeof response.text === 'function' ? safeMessage(await response.text()) : 'unerwartete Textantwort';
-      throw new Error('Yout API hat keine MP4-Datei zurückgegeben: ' + details);
+      throw new Error('Yout API hat statt einer MP4-Datei eine Textantwort zurückgegeben.');
     }
     const declaredLength = Number(response.headers?.get?.('content-length'));
     if (Number.isFinite(declaredLength) && declaredLength > this.maxBytes) {
