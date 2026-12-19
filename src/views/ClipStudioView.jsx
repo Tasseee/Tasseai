@@ -137,7 +137,7 @@ export default function ClipStudioView({ health }) {
   return <section className="clip-page">
     <header className="page-topbar">
       <div><div className="eyebrow">LOCAL VIDEO WORKFLOW</div><h1>Clip Studio</h1><p className="topbar-subtitle">Highlights erkennen, Clips schneiden und TikTok-Posts vorbereiten.</p></div>
-      <button className="secondary-button" onClick={refreshTools}><RefreshCw size={13}/> Werkzeuge prüfen</button>
+      <button className="secondary-button" onClick={refreshTools} disabled={busy}><RefreshCw size={13}/> Werkzeuge prüfen</button>
     </header>
 
     <div className="clip-content">
@@ -145,14 +145,14 @@ export default function ClipStudioView({ health }) {
         <div className="clip-card-heading"><div className="clip-heading-icon"><Clapperboard size={18}/></div><div><h2>1. Video und Werkzeuge</h2><p>Die Videoanalyse und Transkription laufen lokal auf diesem PC.</p></div></div>
         <div className="clip-source-row">
           <div className="clip-source-info"><Video size={20}/><div><strong>{video ? video.name : 'Noch kein Video ausgewählt'}</strong><small>{video ? formatDuration(video.duration) + ' · ' + video.width + ' × ' + video.height : 'MP4, MOV, MKV, WebM und weitere Formate'}</small></div></div>
-          <button className="secondary-button" onClick={chooseVideo}><FolderOpen size={13}/> Video wählen</button>
+          <button className="secondary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={13}/> Video wählen</button>
         </div>
         <div className="clip-tools-grid">
           {TOOL_OPTIONS.map(tool => {
             const item = tools?.tools?.[tool.id];
             return <div className="clip-tool" key={tool.id}>
               <div><span className={item?.available ? 'clip-tool-dot ok' : 'clip-tool-dot'}/><strong>{tool.label}</strong><small>{item?.available ? (item.path || 'Gefunden') : tool.help}</small></div>
-              <button className="quiet-button" onClick={() => configureTool(tool.id)}>{item?.available ? 'Ändern' : 'Auswählen'}</button>
+              <button className="quiet-button" onClick={() => configureTool(tool.id)} disabled={busy}>{item?.available ? 'Ändern' : 'Auswählen'}</button>
             </div>;
           })}
         </div>
