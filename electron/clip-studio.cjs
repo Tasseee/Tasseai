@@ -298,6 +298,110 @@ function createVisualCandidates(events, frames, duration, minSeconds, maxSeconds
   }
   return output;
 }
+function snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, duration) {
+  if (!candidate || !Array.isArray(segments) || !segments.length) return candidate;
+  const originalStart = Number(candidate.start), originalEnd = Number(candidate.end);
+  if (!Number.isFinite(originalStart) || !Number.isFinite(originalEnd) || originalEnd <= originalStart) return candidate;
+
+  const startOptions = [{ time: originalStart, adjustment: 0 }];
+  for (const segment of segments) {
+    if (!Number.isFinite(segment.start)) continue;
+    const delta = segment.start - originalStart;
+    if (delta >= -2.6 && delta <= 0.55) startOptions.push({ time: segment.start, adjustment: Math.abs(delta) });
+  }
+  const endOptions = [{ time: originalEnd, adjustment: 0, sentenceEnd: false }];
+  for (const segment of segments) {
+    if (!Number.isFinite(segment.end)) continue;
+    const delta = segment.end - originalEnd;
+    if (delta >= -0.55 && delta <= 3.4) {
+      const sentenceEnd = /[.!?…][)"'»”’\]]*$/.test(String(segment.text || '').trim());
+      endOptions.push({ time: segment.end, adjustment: Math.abs(delta), sentenceEnd });
+    }
+  }
+
+  let best = null;
+  for (const start of startOptions) {
+    for (const end of endOptions) {
+      const length = end.time - start.time;
+      if (start.time < 0 || end.time > duration || length < minSeconds || length > maxSeconds) continue;
+      const adjustment = start.adjustment + end.adjustment - (end.sentenceEnd ? 0.45 : 0);
+      if (!best || adjustment < best.adjustment) best = { start: start.time, end: end.time, adjustment };
+    }
+  }
+  if (!best || (Math.abs(best.start - originalStart) + Math.abs(best.end - originalEnd)) > 4.5) return candidate;
+  return {
+    ...candidate,
+    start: Math.round(best.start * 1000) / 1000,
+    end: Math.round(best.end * 1000) / 1000,
+    speechAligned: best.adjustment !== 0,
+  };
+}
+
+function selectDiverseCandidates(rows, limit, duration) {
+  const maxItems = Math.floor(clamp(limit, 1, 30, 5));
+  const safeDuration = clamp(duration, 1, 60 * 60 * 24, 1);
+  const remaining = removeOverlaps(Array.isArray(rows) ? [...rows] : []);
+  const selected = [];
+  const targetSpacing = safeDuration / Math.max(2, maxItems * 1.35);
+
+  while (selected.length < maxItems && remaining.length) {
+    let bestIndex = -1;
+    let bestUtility = -Infinity;
+    for (let index = 0; index < remaining.length; index += 1) {
+      const candidate = remaining[index];
+      const length = Math.max(0.1, candidate.end - candidate.start);
+      const overlaps = selected.some(item => {
+        const overlap = Math.max(0, Math.min(item.end, candidate.end) - Math.max(item.start, candidate.start));
+        return overlap / Math.min(length, Math.max(0.1, item.end - item.start)) > 0.35;
+      });
+      if (overlaps) continue;
+      const centre = (candidate.start + candidate.end) / 2;
+      const nearest = selected.length
+        ? Math.min(...selected.map(item => Math.abs(centre - (item.start + item.end) / 2)))
+        : targetSpacing;
+      const diversityBonus = selected.length ? Math.min(10, (nearest / targetSpacing) * 5) : 0;
+      const utility = clamp(candidate.score, 0, 100, 50) + diversityBonus;
+      if (utility > bestUtility) { bestUtility = utility; bestIndex = index; }
+    }
+    if (bestIndex < 0) break;
+    selected.push(remaining.splice(bestIndex, 1)[0]);
+  }
+  return selected.sort((a, b) => a.start - b.start);
+}
+
+function wrapSubtitleBlocks(value, maxLineChars = 34, maxLines = 2) {
+  const words = String(value || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  if (!words.length) return [];
+  const blocks = [];
+  let lines = [], line = '';
+  const pushLine = () => { if (line) lines.push(line); line = ''; };
+  const pushBlock = () => {
+    pushLine();
+    if (lines.length) blocks.push(lines.join('\n'));
+    lines = [];
+  };
+  for (const originalWord of words) {
+    let word = originalWord;
+    while (word.length > maxLineChars) {
+      if (line) pushLine();
+      if (lines.length >= maxLines) pushBlock();
+      lines.push(word.slice(0, maxLineChars));
+      word = word.slice(maxLineChars);
+      if (lines.length >= maxLines) pushBlock();
+    }
+    const proposed = line ? line + ' ' + word : word;
+    if (proposed.length > maxLineChars) {
+      pushLine();
+      if (lines.length >= maxLines) pushBlock();
+      line = word;
+    } else {
+      line = proposed;
+    }
+  }
+  pushBlock();
+  return blocks;
+}
+
 function clipSrt(segments, start, end) {
   const out = [];
   let index = 1;
