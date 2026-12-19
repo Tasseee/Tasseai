@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
@@ -245,6 +245,9 @@ function registerIpc() {
       clipDownloadWatcher.start(prepared.provider);
     } catch (error) {
       monitorWarning = error?.message || 'Der Download-Ordner konnte nicht überwacht werden.';
+    }
+    if (prepared.provider === 'twitch' && prepared.sourceUrl) {
+      clipboard.writeText(prepared.sourceUrl);
     }
     try {
       await shell.openExternal(prepared.officialPage);
