@@ -34,6 +34,12 @@ test('Clip Studio previews the actual cover image and can copy the post text', (
   const css = fs.readFileSync(require.resolve('../src/styles.css'), 'utf8');
   assert.match(view, /src=\{item\.coverUrl\}/);
   assert.match(view, /Caption \+ Hashtags kopieren/);
+  assert.ok(view.includes('const prepareTikTokUpload'));
+  assert.ok(view.includes('await copyPostDetails(item);'));
+  assert.ok(view.includes('await openOutput();'));
+  assert.ok(view.includes('await openTikTok();'));
+  assert.match(view, /TikTok-Upload vorbereiten/);
+  assert.ok(css.includes('.clip-post-actions'));
   assert.match(css, /\.clip-export-cover img/);
   assert.match(css, /\.clip-copy-post/);
 });
