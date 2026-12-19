@@ -227,14 +227,14 @@ test('independent self-review rejects a concrete bug and asks the coding agent t
   const f = await fixture();
   try {
     const file = path.join(f.root, 'review.js');
-    await fs.writeFile(file, 'export const value = 1;\\n');
+    await fs.writeFile(file, 'export const value = 1;\n');
     const responses = [
       JSON.stringify({ kind: 'plan', steps: ['Datei lesen', 'Code vorschlagen', 'Review korrigieren'] }),
       JSON.stringify({ tool: 'read_file', path: 'review.js' }),
-      JSON.stringify({ tool: 'propose_write', path: 'review.js', content: 'export const value = missingName;\\n' }),
+      JSON.stringify({ tool: 'propose_write', path: 'review.js', content: 'export const value = missingName;\n' }),
       JSON.stringify({ decision: 'revise', summary: 'Der neue Bezeichner ist nicht definiert.', issues: [{ severity: 'major', description: 'missingName ist nicht definiert und führt beim Verwenden zu einem Fehler.', recommendation: 'Verwende einen vorhandenen Wert oder definiere den Bezeichner.' }] }),
       JSON.stringify({ tool: 'read_file', path: 'review.js' }),
-      JSON.stringify({ tool: 'propose_write', path: 'review.js', content: 'export const value = 2;\\n' }),
+      JSON.stringify({ tool: 'propose_write', path: 'review.js', content: 'export const value = 2;\n' }),
       JSON.stringify({ decision: 'pass', summary: 'Die konkrete Änderung wurde erneut geprüft.', issues: [] }),
       JSON.stringify({ tool: 'finish', summary: 'Korrigierter Vorschlag erstellt.' }),
       JSON.stringify({ tool: 'propose_terminal', command: 'npm test', cwd: '.' }),
@@ -255,10 +255,10 @@ test('independent self-review rejects a concrete bug and asks the coding agent t
       poll();
     });
     assert.equal(f.proposals.list().length, 1, 'the rejected proposal must be discarded');
-    assert.equal(f.proposals.list()[0].newContent, 'export const value = 2;\\n');
+    assert.equal(f.proposals.list()[0].newContent, 'export const value = 2;\n');
     assert.equal(events.filter(event => event.type === 'self_review' && event.status === 'revise').length, 1);
     assert.ok(events.some(event => event.type === 'self_review' && event.status === 'pass'));
-    assert.equal(await fs.readFile(file, 'utf8'), 'export const value = 1;\\n');
+    assert.equal(await fs.readFile(file, 'utf8'), 'export const value = 1;\n');
   } finally { await fs.rm(f.base, { recursive: true, force: true }); }
 });
 
