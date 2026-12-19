@@ -184,6 +184,13 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 
 ## Tasse AI 0.5.0 Alpha 1 – Coding-Review und Video aus dem Chat
 
+
+### Live-Generierungsanzeige
+- Einheitliche Animationsanzeige im Chat, Coding Studio und Clip Studio mit Orb, Schimmertext, Punkten und Fortschrittsstreifen.
+- Coding Studio übernimmt die echten Agentenschritte wie Projektsuche, Datei lesen, Review und Testfreigabe.
+- Deep Research und Videochat zeigen echte Fortschrittsmeldungen; normale Chatgenerierung zeigt „Antwort wird erstellt“.
+- Die Anzeige respektiert `prefers-reduced-motion` und erfindet keine versteckten Gedankengänge.
+
 ### Coding-Agent: unabhängige Qualitätsprüfung
 - Vor jedem Dateiänderungsvorschlag prüft ein separater lokaler Modellaufruf den Diff gegen die Aufgabe.
 - Konkrete blocker-/major-Befunde verwerfen den Entwurf und geben dem Coding-Agenten eine Korrekturschleife.
