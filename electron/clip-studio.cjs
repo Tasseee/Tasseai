@@ -1055,6 +1055,7 @@ class ClipStudioService {
       if (Math.abs(exportedVideo.duration - expectedDuration) > 1.5) {
         throw new Error('Der fertige Clip ist deutlich länger oder kürzer als der gewählte Schnittbereich.');
       }
+      emit({ type: 'export-progress', message: 'Untertitel, Cover, Caption und Hashtags für Clip ' + (i + 1) + '/' + selected.length + ' werden erstellt …' });
       const coverAt = Math.max(0, Math.min(expectedDuration - 0.1, expectedDuration * 0.38));
       await run(tools.tools.ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-ss',
         coverAt.toFixed(3), '-i', videoPath, '-frames:v', '1', '-q:v', '2', coverPath], { timeout: 120000 });
