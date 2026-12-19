@@ -247,3 +247,55 @@ test('native web tools reject private credentials in search terms and private pa
     features.searchDuckDuckGo = originalSearch;
   }
 });
+
+test('normal chat exposes approval-gated NoRisk and Minecraft preparation actions only when a handler is supplied', async () => {
+  const { OllamaService } = require('../electron/services.cjs');
+  const originalFetch = global.fetch;
+  const requests = [];
+  let round = 0;
+  global.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    if (round++ === 0) {
+      return new Response(JSON.stringify({
+        message: { tool_calls: [{
+          id: 'minecraft-prepare-1',
+          type: 'function',
+          function: { name: 'minecraft_prepare_join', arguments: {} },
+        }] },
+        done: true,
+      }) + '\\n', { headers: { 'content-type': 'application/x-ndjson' } });
+    }
+    return new Response(JSON.stringify({
+      message: { content: 'NoRisk wurde geöffnet. HugoSMP.net liegt in der Zwischenablage; der Serverbeitritt ist noch manuell nötig.' },
+      done: true,
+    }) + '\\n', { headers: { 'content-type': 'application/x-ndjson' } });
+  };
+  const actions = [];
+  try {
+    const ollama = new OllamaService();
+    const result = await ollama.chatWithTools(
+      [{ role: 'system', content: 'Antworte auf Deutsch.' }, { role: 'user', content: 'Starte Minecraft über NoRisk und bereite HugoSMP vor.' }],
+      { model: 'qwen3:4b', mode: 'fast', contextLength: 4096 },
+      () => {},
+      () => {},
+      new AbortController().signal,
+      async (name, args) => {
+        actions.push({ name, args });
+        return { launched: true, copiedToClipboard: true, serverAddress: 'HugoSMP.net', joined: false };
+      },
+    );
+    assert.equal(actions.length, 1);
+    assert.equal(actions[0].name, 'minecraft_prepare_join');
+    assert.deepEqual(actions[0].args, {});
+    assert.ok(requests[0].tools.some(item => item.function?.name === 'minecraft_prepare_join'));
+    assert.ok(requests[0].tools.some(item => item.function?.name === 'desktop_launch_app'));
+    assert.ok(requests[1].messages.some(item => item.role === 'tool' && item.tool_name === 'minecraft_prepare_join' && item.content.includes('"joined":false')));
+    assert.equal(result.actions.length, 1);
+    assert.equal(result.actions[0].result.serverAddress, 'HugoSMP.net');
+    assert.equal(requests.length, 2);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
