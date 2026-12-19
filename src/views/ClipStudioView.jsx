@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Generating from '../components/Generating.jsx';
-import { AlertCircle, CheckCircle2, Clapperboard, Film, FolderOpen, Play, RefreshCw, Scissors, Settings2, Square, Upload, Video, Eye, Captions, Download } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clapperboard, Film, FolderOpen, Play, RefreshCw, Scissors, Settings2, Square, Upload, Video, Eye, Captions, Download, ExternalLink } from 'lucide-react';
 
 const PROFILE_OPTIONS = [
   { id: 'universal', label: 'Universal' },
