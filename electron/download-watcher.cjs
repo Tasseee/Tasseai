@@ -127,7 +127,8 @@ class ClipDownloadWatcher {
           if (!await this.waitUntilStable(filePath)) continue;
           if (!this.active) break;
           const realPath = await fs.realpath(filePath);
-          if (path.dirname(realPath) !== this.directory) continue;
+          const normalisePath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
+          if (normalisePath(path.dirname(realPath)) !== normalisePath(this.directory)) continue;
           const video = await this.inspectVideo(realPath);
           if (!video || typeof video !== 'object' || !video.path) continue;
           if (!this.active) break;
