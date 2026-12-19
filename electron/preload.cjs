@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   cancelClipAnalysis: (id) => ipcRenderer.invoke('tasse:clip:cancel', id),
   exportClips: (input) => ipcRenderer.invoke('tasse:clip:export', input),
   openClipOutput: (directory) => ipcRenderer.invoke('tasse:clip:open-output', directory),
+  openTikTokUpload: () => ipcRenderer.invoke('tasse:clip:open-tiktok-upload'),
   onClipEvent: (callback) => subscribe('tasse:clip:event', callback),
   openOllamaDownload: () => ipcRenderer.invoke('tasse:open:ollama'),
 }));
