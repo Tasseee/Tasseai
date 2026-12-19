@@ -304,9 +304,11 @@ export default function ClipStudioView({ health }) {
           <div className="clip-camera-status">
             {videoAnalysis.cameraDetected
               ? <><CheckCircle2 size={15}/><span><strong>Streamer-Kamera erkannt</strong><small>{videoAnalysis.cameraLocation || 'Position gefunden'} · wird beim Hochformat-Export extra eingeblendet</small></span></>
-              : videoAnalysis.cameraChecked
-                ? <><AlertCircle size={15}/><span><strong>Keine klare Streamer-Kamera gefunden</strong><small>Der normale Bildausschnitt bleibt erhalten.</small></span></>
-                : <><Eye size={15}/><span><strong>Bildanalyse nicht aktiviert</strong><small>Für Kamera-Erkennung wird ein lokales Vision-Modell benötigt.</small></span></>}
+              : videoAnalysis.cameraWarning
+                ? <><AlertCircle size={15}/><span><strong>Kamera-Erkennung nicht verfügbar</strong><small>Die Analyse konnte die Kamera-Position nicht zuverlässig prüfen.</small></span></>
+                : videoAnalysis.cameraChecked
+                  ? <><AlertCircle size={15}/><span><strong>Keine klare Streamer-Kamera gefunden</strong><small>Der normale Bildausschnitt bleibt erhalten.</small></span></>
+                  : <><Eye size={15}/><span><strong>Bildanalyse nicht aktiviert</strong><small>Für Kamera-Erkennung wird ein lokales Vision-Modell benötigt.</small></span></>}
           </div>
         </div>}
         {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
