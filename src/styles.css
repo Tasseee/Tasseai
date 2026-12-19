@@ -787,3 +787,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .setup-check-row { flex-wrap:wrap; }
   .setup-wizard-footer { align-items:stretch; flex-direction:column; }
 }
+
+.setup-wizard-footer > small { display:flex; align-items:flex-start; gap:7px; flex:1; }
+.setup-wizard-footer > small svg { flex:none; margin-top:1px; }
+.setup-wizard-footer > div { display:flex; align-items:center; gap:8px; }
+.setup-wizard-footer .setup-refresh { display:inline-flex; align-items:center; gap:6px; border:1px solid #444d63; background:#252c3b; color:#d5dced; }
