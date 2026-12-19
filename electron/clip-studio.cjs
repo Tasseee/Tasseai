@@ -379,7 +379,7 @@ function run(exe, args, options = {}) {
         else stderr = (stderr + value).slice(-maxOutputChars);
         if (typeof options.onLine === 'function') {
           pending += value;
-          const lines = pending.split(/\\r?\\n/);
+          const lines = pending.split(/\r?\n/);
           pending = lines.pop() || '';
           for (const line of lines) {
             try { options.onLine(line, key); } catch { }
@@ -568,7 +568,7 @@ class ClipStudioService {
           (requiredBytes / (1024 ** 3)).toFixed(1) + ' GB für Video und Sicherheitsreserve benötigt.');
       }
     }
-    const title = String(metadata.title || 'Video').replace(/[\\r\\n\\t\\x00-\\x1f]/g, ' ').trim().slice(0, 180) || 'Video';
+    const title = String(metadata.title || 'Video').replace(/[\r\n\t\x00-\x1f]/g, ' ').trim().slice(0, 180) || 'Video';
     emit({
       type: 'download-info',
       provider: source.provider,
@@ -615,7 +615,7 @@ class ClipStudioService {
     const entries = await fs.readdir(directory, { withFileTypes: true });
     const candidates = entries.filter(entry => entry.isFile() && !entry.isSymbolicLink())
       .map(entry => path.join(directory, entry.name))
-      .filter(file => VIDEO_EXT.has(path.extname(file).toLowerCase()) && !/\\.(?:part|ytdl)$/i.test(file));
+      .filter(file => VIDEO_EXT.has(path.extname(file).toLowerCase()) && !/\.(?:part|ytdl)$/i.test(file));
     if (!candidates.length) throw new Error('Download beendet, aber keine fertige Videodatei wurde gefunden.');
     let finalPath = candidates.find(file => path.basename(file).toLowerCase() === 'source.mp4');
     if (!finalPath) {
