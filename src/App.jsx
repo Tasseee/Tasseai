@@ -4,6 +4,7 @@ import ChatView from './views/ChatView.jsx';
 import CodingView from './views/CodingView.jsx';
 import ClipStudioView from './views/ClipStudioView.jsx';
 import SettingsView from './views/SettingsView.jsx';
+import FirstRunWizard from './components/FirstRunWizard.jsx';
 
 const NAV_ITEMS = [
   { id: 'chat', label: 'Chat', description: 'Gespräche & Ideen', icon: MessageSquare },
@@ -15,11 +16,22 @@ const NAV_ITEMS = [
 export default function App() {
   const [page, setPage] = useState('chat');
   const [health, setHealth] = useState({ ok: false, models: [] });
+  const [showSetup, setShowSetup] = useState(() => localStorage.getItem('tasse.setup.v051') !== 'done');
 
   const refresh = useCallback(async () => {
     try { setHealth(await window.tasse.health()); }
     catch { setHealth({ ok: false, models: [] }); }
   }, []);
+
+  const dismissSetup = useCallback(() => {
+    localStorage.setItem('tasse.setup.v051', 'done');
+    setShowSetup(false);
+  }, []);
+
+  const openSetupPage = useCallback(nextPage => {
+    dismissSetup();
+    setPage(nextPage);
+  }, [dismissSetup]);
 
   useEffect(() => {
     refresh();
@@ -61,7 +73,7 @@ export default function App() {
         </div>
         <div className="sidebar-footer">
           <div className="user-avatar">T</div>
-          <div><strong>Tasse AI</strong><small>Version 0.5.0 Alpha Preview · Local-first</small></div>
+          <div><strong>Tasse AI</strong><small>Version 0.5.1 Alpha Preview · Local-first</small></div>
           <span className="local-only-tag">LOCAL</span>
         </div>
       </aside>
@@ -73,6 +85,7 @@ export default function App() {
         {page === 'coding' ? <CodingView health={health}/> : page === 'clips' ? <ClipStudioView health={health}/> : page === 'settings' ? <SettingsView health={health} onRefresh={refresh}/> : null}
       </main>
       <div className="app-version">TASSE AI <span>•</span> PRIVATE LOCAL WORKSPACE</div>
+      {showSetup && <FirstRunWizard health={health} onDismiss={dismissSetup} onOpenSettings={() => openSetupPage('settings')} onOpenClips={() => openSetupPage('clips')}/>}
     </div>
   );
 }
