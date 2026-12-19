@@ -1,13 +1,13 @@
 # Tasse AI 0.5.1 Alpha 1 – Testbericht
 
 ## GitHub Actions – aktueller Branch
-Commit `bf22be347f88e61d7c50b6155896086b9609701a`:
-- **79 Tests bestanden, 0 fehlgeschlagen.**
+Code-Commit `d91698b1bfbf385e950749af89bd6e51cebd91fe`:
+- **82 Tests bestanden, 0 fehlgeschlagen.**
 - npm-Abhängigkeitsinstallation erfolgreich.
 - Vite-Renderer-Produktionsbuild erfolgreich.
 - Node-Syntaxchecks für Electron-, Script- und Testdateien erfolgreich.
 
-Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50482882142
+Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50483922317
 
 ## Zusätzliche Tests in 0.5.1
 - Setup-Assistent prüft Ollama, lokale Modelle, Clip-Werkzeuge und Hardware; kann erneut geöffnet werden.
@@ -35,3 +35,8 @@ Ein synthetischer Testclip wurde in der Linux-Entwicklungsumgebung mit dem Strea
 - Wenn FFmpeg den Delogo-Filter nicht unterstützt, wird die Kamera nicht neu positioniert und auf das normale Hochformat zurückgefallen.
 - Effekte sind leichte Farb-/Schärfe-Anpassungen, kein automatisches Motion-Tracking, Szenenwechsel- oder Übergangssystem.
 - Keine automatische TikTok-Veröffentlichung.
+
+## Zusätzliche Bedienungs- und Regressionstests
+- Tastatur-Schnellnavigation: Öffnen mit Strg+Umschalt+P, Suchfilter, Pfeiltasten, Enter und Schließen.
+- Kompakte responsive Navigation und Reduced-Motion-Regel.
+- Automatische Erkennung lokal verfügbarer Vision-Modelle einschließlich Qwen-VL; manuelle Nutzerwahl bleibt erhalten.
