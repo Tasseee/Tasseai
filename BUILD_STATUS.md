@@ -2,12 +2,12 @@
 
 ## Geprüfter Branch-Stand
 - Branch: `feat/0.5.1-setup-clip-editor-templates-history`
-- Validierter Code-Stand: `c560b599e18ed0b5020bf2c3e4e62fbc8fe36d25`
+- Validierter Code-Stand: `a10d3f3726e4c1c5eceb7da4be35e2a9e735886d`
 - GitHub Actions Push-CI: **erfolgreich**
-- Automatisierte Tests: **114/114 bestanden, 0 fehlgeschlagen**
+- Automatisierte Tests: **121/121 bestanden, 0 fehlgeschlagen**
 - Vite-Renderer-Produktionsbuild: **erfolgreich**
 - Node-Syntaxchecks für Electron-, Script- und Testdateien: **erfolgreich**
-- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50498296988
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50499800020
 - Draft-PR 0.5.1: https://github.com/Tasseee/Tasseai/pull/3
 - Basis ist der bestehende 0.5.0-Branch `feat/0.5.0-verified-coding-chat-video`; PR #2 bleibt davon getrennt.
 - `main` wurde nicht verändert und nichts wurde gemergt.
@@ -65,15 +65,23 @@
 - FFmpeg/FFprobe/Whisper-Starttests erfassen stdout und stderr über .NET Process vollständig und parallel.
 - Prüfung des echten Exit-Codes nach Prozessende; Windows-Startfehler werden mit Diagnoseausgabe protokolliert.
 - Bereits vorhandene, nicht startbare Dateien werden zur Reparatur neu bereitgestellt.
-- Regressionstests für Clip-Setup, offiziellen Link-Assistenten, Coding-Abschlussprüfung und Multi-Agent; aktuelle CI: 114/114 Tests, Build und Node-Syntaxchecks erfolgreich.
+- Regressionstests für Clip-Setup, offiziellen Link-Assistenten, Coding-Abschlussprüfung, Multi-Agent, Sprachgrenzen, Highlight-Verteilung, Untertitel-Umbruch und Transkriptstichproben; aktuelle CI: 121/121 Tests, Build und Node-Syntaxchecks erfolgreich.
 - Echter PowerShell-/FFmpeg-Start auf dem Nutzer-Windows-PC bleibt als Smoke-Test offen.
 
 ## Link-Assistent und Coding-Agent-Abschlussprüfung
 - YouTube-/Twitch-Links werden validiert und öffnen ausschließlich die offizielle Creator-Seite. Nach dem rechtmäßigen Plattformdownload wählt der Nutzer die Datei aus; lokale Highlight-Analyse und Clip-Export laufen danach automatisch.
 - Kein yt-dlp-Scraping, kein automatisierter Plattformdownload und keine Umgehung von Login, DRM oder Bezahlschranken.
 - Coding-Agent kann bis zu 48 Schritte nutzen; der unabhängige Abschlusscheck prüft jeden Planpunkt gegen tatsächliche Dateibelege und bestandene Datei-Reviews. Bei offenen Anforderungen meldet der Agent noch keinen Abschluss.
-- Multi-Agent propagiert `needs_attention` des Implementers, statt selbst einen falschen erfolgreichen Abschluss auszugeben.
+- Multi-Agent propagiert `needs_attention` des Implementers und blockiert die Fertigmeldung auch bei wesentlichen Reviewer-Befunden.
+- Der Coding-Agent erhält bei unabhängigen Reviews Kontextzeilen um Änderungen und soll passende Regressionstests ergänzen.
+
+## Videoanalyse und Schnittqualität
+- Themenanalyse nutzt gleichmäßige Transkriptverteilung plus inhaltlich aussagekräftige Aussagen/Wendepunkte.
+- Highlight-Bewertung berücksichtigt Hook, Kontext, Pointe/Ergebnis sowie Wiederholungen und Füllpassagen.
+- Clipgrenzen werden in der Nähe auf Sprach-/Satzgrenzen gesetzt, sofern die Zeitvorgaben bestehen bleiben; die finale Auswahl verteilt sich stärker über die Videolaufzeit.
+- Vision-Analyse nutzt 4er-Bildgruppen mit 576-Pixel-Bildbreite zur Entlastung lokaler Vision-Modelle.
+- Untertitel werden umgebrochen und zeitlich in kurze Blöcke geteilt; Export normalisiert die Lautstärke und kontrolliert 1080×1920-Format und Dauer.
 
 ## Aktuelle CI
-- **114/114 Tests bestanden**, Vite-Renderer-Build erfolgreich, Node-Syntaxchecks erfolgreich.
+- **121/121 Tests bestanden**, Vite-Renderer-Build erfolgreich, Node-Syntaxchecks erfolgreich.
 - Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50498296988
