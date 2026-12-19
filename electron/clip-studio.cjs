@@ -185,6 +185,12 @@ function timestamp(seconds) {
     pad(Math.floor((ms % 3600000) / 60000), 2) + ':' +
     pad(Math.floor((ms % 60000) / 1000), 2) + ',' + pad(ms % 1000, 3);
 }
+function parseWhisperProgress(line) {
+  const value = String(line || '');
+  const match = /progress\s*=\s*(\d{1,3})\s*%/i.exec(value)
+    || /(?:^|\s)(\d{1,3})\s*%(?:\s|$)/.exec(value);
+  return match ? Math.max(0, Math.min(100, Number(match[1]))) : null;
+}
 function parseSrt(text) {
   if (typeof text !== 'string') throw new TypeError('SRT muss Text sein.');
   const blocks = text.replace(/^\uFEFF/, '').replace(/\r/g, '').split(/\n{2,}/);
@@ -543,7 +549,7 @@ function run(exe, args, options = {}) {
         else stderr = (stderr + value).slice(-maxOutputChars);
         if (typeof options.onLine === 'function') {
           pending += value;
-          const lines = pending.split(/\r?\n/);
+          const lines = pending.split(/[\r\n]+/);
           pending = lines.pop() || '';
           for (const line of lines) {
             try { options.onLine(line, key); } catch { }
@@ -759,14 +765,27 @@ class ClipStudioService {
     }
     const audio = path.join(job.directory, 'audio.wav');
     const prefix = path.join(job.directory, 'transcript');
-    emit({ type: 'progress', message: 'Audio wird für die lokale Transkription vorbereitet …' });
+    emit({ type: 'progress', stage: 'audio-preparation', message: 'Audio wird für die lokale Transkription vorbereitet …' });
     try {
       await run(tools.tools.ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
-        '-vn', '-ac', '1', '-ar', '16000', '-af', 'loudnorm=I=-18:TP=-1.5:LRA=7', '-c:a', 'pcm_s16le', audio], { signal: job.controller.signal, timeout: 5400000 });
-      emit({ type: 'progress', message: 'Whisper transkribiert das Video lokal …' });
+        '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio], { signal: job.controller.signal, timeout: 5400000 });
+      emit({ type: 'progress', stage: 'transcription', percent: 0, currentSeconds: 0, duration: job.video.duration,
+        message: 'Whisper transkribiert das Video lokal …' });
       const threads = Math.max(1, Math.min(8, (os.cpus() || []).length - 1));
       await run(tools.tools.whisperCli.path, ['-m', tools.tools.whisperModel.path, '-f', audio, '-osrt', '-of', prefix,
-        '-t', String(threads), '-l', 'auto'], { signal: job.controller.signal, timeout: 14400000 });
+        '-t', String(threads), '-l', 'auto', '-pp'], {
+        signal: job.controller.signal,
+        timeout: 14400000,
+        onLine: line => {
+          const percent = parseWhisperProgress(line);
+          if (percent === null) return;
+          const currentSeconds = job.video.duration * percent / 100;
+          const current = timestamp(currentSeconds).slice(0, 8);
+          const total = timestamp(job.video.duration).slice(0, 8);
+          emit({ type: 'transcription-progress', stage: 'transcription', percent, currentSeconds,
+            duration: job.video.duration, message: 'Transkription: ' + percent + '% · ' + current + ' / ' + total });
+        },
+      });
     } finally {
       await fs.rm(audio, { force: true }).catch(() => undefined);
     }
@@ -798,6 +817,7 @@ class ClipStudioService {
     }
     const chunks = chunksOf(segments), found = [];
     let failed = 0;
+    let firstChunkError = '';
     for (let i = 0; i < chunks.length; i++) {
       if (job.controller.signal.aborted) throw new Error('Abgebrochen.');
       const c = chunks[i];
@@ -816,7 +836,7 @@ class ClipStudioService {
         'Antworte ausschließlich gemäß JSON-Schema.',
       ].join(' ');
       try {
-        const raw = await this.ollama.completeJson(model, [
+        const raw = await this.ollama.completeJson(job.model, [
           { role: 'system', content: system },
           { role: 'user', content: 'Clipdauer ' + clamp(input.minDuration, 15, 90, 20) + '–' + clamp(input.maxDuration, 15, 90, 60) +
             ' Sekunden. Video: ' + job.video.name + '. Gesamtthema: ' + (job.videoAnalysis?.summary || 'nicht sicher bestimmt') +
@@ -829,7 +849,8 @@ class ClipStudioService {
       } catch (e) {
         if (job.controller.signal.aborted) throw e;
         failed++;
-        emit({ type: 'warning', message: 'Abschnitt ' + (i + 1) + ' übersprungen: ' + e.message });
+        if (!firstChunkError) firstChunkError = e.message || 'Unbekannter KI-Fehler';
+        emit({ type: 'warning', message: 'Abschnitt ' + (i + 1) + ' übersprungen: ' + (e.message || 'Unbekannter KI-Fehler') });
       }
     }
     const minSeconds = clamp(input.minDuration, 15, 90, 20);
@@ -837,7 +858,10 @@ class ClipStudioService {
     const alignedCandidates = [...found, ...visualCandidates].map(candidate =>
       snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, job.video.duration));
     job.candidates = selectDiverseCandidates(alignedCandidates, clamp(input.clipCount, 1, 30, 5), job.video.duration);
-    if (!job.candidates.length) throw new Error('Keine gültigen Highlights erkannt. Wähle ein anderes Modell oder Profil.');
+    if (!job.candidates.length && failed === chunks.length && chunks.length) {
+      throw new Error('Alle ' + chunks.length + ' Transkript-Abschnitte konnten von der lokalen KI nicht ausgewertet werden. Erster Fehler: ' + firstChunkError + '. Prüfe, ob das ausgewählte Ollama-Modell installiert und erreichbar ist.');
+    }
+    if (!job.candidates.length) throw new Error('Die Transkription war fertig, aber es wurden keine ausreichend starken Highlights gefunden. Probiere ein anderes Profil oder prüfe die Untertitel.');
     await fs.writeFile(path.join(job.directory, 'analysis.json'), JSON.stringify({
       video: { name: job.video.name, duration: job.video.duration }, profile, segments,
       visualModel: job.visionModel || null, videoAnalysis: job.videoAnalysis,
@@ -896,10 +920,10 @@ class ClipStudioService {
     const frameDirectory = path.join(job.directory, 'visual-frames');
     await fs.mkdir(frameDirectory, { recursive: true });
     const requestedInterval = clamp(input.frameInterval, 2, 20, 5);
-    const interval = visualSampleInterval(job.video.duration, requestedInterval, 180);
-    const maxFrames = Math.floor(clamp(180, 24, 240, 180));
+    const interval = visualSampleInterval(job.video.duration, requestedInterval, 96);
+    const maxFrames = Math.floor(clamp(96, 24, 240, 96));
     const pattern = path.join(frameDirectory, 'frame-%04d.jpg');
-    emit({ type: 'progress', stage: 'vision', message: 'Visuelle Analyse: Schlüsselbilder werden lokal aus dem Video entnommen …' });
+    emit({ type: 'progress', stage: 'vision', message: 'Visuelle Analyse: bis zu ' + maxFrames + ' Schlüsselbilder, ungefähr alle ' + interval.toFixed(1) + ' Sekunden …' });
     try {
       await run(tools.tools.ffmpeg.path, [
         '-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
@@ -913,7 +937,7 @@ class ClipStudioService {
       const frames = names.map((name, index) => ({ index: index + 1, path: path.join(frameDirectory, name), time: index * interval }));
       job.sampledFrameCount = frames.length;
       const candidates = [];
-      const batchSize = 4;
+      const batchSize = 6;
       for (let offset = 0; offset < frames.length; offset += batchSize) {
         if (job.controller.signal.aborted) throw new Error('Abgebrochen.');
         const batch = frames.slice(offset, offset + batchSize);
@@ -1094,4 +1118,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, VIDEO_EXT };
+module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, VIDEO_EXT };
