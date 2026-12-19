@@ -121,7 +121,7 @@ export default function ClipStudioView({ health }) {
     }
   };
 
-  const startAnalysisForVideo = async (nextVideo, automatic = false) => {
+  const startAnalysisForVideo = useCallback(async (nextVideo, automatic = false) => {
     if (!nextVideo?.path || !tools?.ready) throw new Error('Das Video oder die Clip-Werkzeuge sind noch nicht bereit.');
     if (!modelReady) throw new Error('Ollama oder das lokale Textmodell ist noch nicht bereit.');
     setVideo(nextVideo);
@@ -144,7 +144,7 @@ export default function ClipStudioView({ health }) {
     });
     setJobId(result.jobId);
     return result;
-  };
+  }, [tools?.ready, modelReady, model, profile, clipCount, minDuration, maxDuration, visualEnabled, visionModel, visionModelReady, frameInterval]);
 
   const chooseVideo = async () => {
     setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setJobId('');
