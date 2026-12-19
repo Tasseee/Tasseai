@@ -511,3 +511,89 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .research-sources a span { font-size: 12px; }
 .research-sources a small { color: #8f9ab0; font-size: 10px; }
 .terminal-fix-button { margin-top: 7px; display: inline-flex; align-items: center; gap: 7px; }
+
+
+/* Clip Studio */
+.clip-page { height:100%; display:flex; flex-direction:column; min-height:0; overflow:auto; }
+.clip-content { width:min(1040px,calc(100% - 60px)); margin:22px auto 42px; display:flex; flex-direction:column; gap:14px; }
+.clip-card { border:1px solid #2a3040; border-radius:12px; background:#141822; padding:17px; }
+.clip-card-heading { display:flex; align-items:center; gap:11px; margin-bottom:15px; }
+.clip-card-heading>div:nth-child(2) { flex:1; min-width:0; }
+.clip-card-heading h2 { margin:0; color:#e5e7ee; font:600 13px 'Space Grotesk'; }
+.clip-card-heading p { margin:4px 0 0; color:#858fa2; font-size:9px; line-height:1.55; }
+.clip-heading-icon { width:35px; height:35px; flex:0 0 35px; border-radius:10px; display:grid; place-items:center; background:#302a50; color:#b8adff; }
+.clip-source-row { display:flex; align-items:center; justify-content:space-between; gap:12px; border:1px solid #2b3140; border-radius:9px; background:#171c27; padding:11px; }
+.clip-source-info { display:flex; align-items:center; gap:10px; min-width:0; color:#a89cff; }
+.clip-source-info>div { min-width:0; }
+.clip-source-info strong,.clip-source-info small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.clip-source-info strong { color:#e1e4ed; font-size:10px; }
+.clip-source-info small { margin-top:4px; color:#808b9f; font-size:8px; }
+.clip-tools-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+.clip-tool { display:flex; justify-content:space-between; align-items:center; gap:8px; min-width:0; padding:10px; border:1px solid #2b3140; border-radius:8px; background:#171c27; }
+.clip-tool>div { min-width:0; }
+.clip-tool strong,.clip-tool small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.clip-tool strong { color:#d5d9e4; font-size:9px; }
+.clip-tool small { margin-top:4px; color:#7f899e; font-size:8px; }
+.clip-tool-dot { display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:#db9b69; vertical-align:1px; }
+.clip-tool-dot.ok { background:#65c99d; box-shadow:0 0 0 3px #65c99d19; }
+.clip-footnote { margin:10px 0 0; color:#778197; font-size:8px; line-height:1.6; }
+.clip-options { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:9px; }
+.clip-enhanced-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin-top:12px; padding:11px; border:1px solid #2d3547; border-radius:9px; background:rgba(17,22,33,.72); }
+.clip-check-option { display:flex; align-items:flex-start; gap:9px; min-width:0; padding:9px; border:1px solid #30384b; border-radius:8px; background:#1b2130; cursor:pointer; }
+.clip-check-option>input { margin:2px 0 0; accent-color:#8f81f5; }
+.clip-check-option>span { display:flex; flex-wrap:wrap; align-items:center; gap:5px 7px; color:#d5d9e5; }
+.clip-check-option strong { font-size:9px; }
+.clip-check-option small { width:100%; color:#8490a6; font-size:8px; line-height:1.45; }
+.clip-vision-settings { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; padding-top:9px; border-top:1px solid #30384b; }
+.clip-vision-settings label { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.clip-vision-settings label>span { color:#8993a6; font-size:8px; }
+.clip-vision-settings select { min-width:0; padding:8px; border:1px solid #303749; border-radius:7px; background:#191e2a; color:#d9deeb; font-size:9px; }
+.clip-vision-settings .secondary-button { justify-self:start; }
+.clip-vision-progress { grid-column:1/-1; color:#b8adff; font-size:8px; }
+.clip-visual-label { color:#b7adff!important; }
+.clip-options label { min-width:0; }
+.clip-options label span { display:block; margin-bottom:5px; color:#8993a6; font-size:8px; }
+.clip-options select { width:100%; min-width:0; border:1px solid #303749; border-radius:7px; background:#191e2a; color:#d9deeb; padding:8px 7px; font-size:9px; }
+.clip-action-row,.clip-export-row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:13px; }
+.clip-model-note,.clip-export-row>span { color:#818ba0; font-size:8px; }
+.clip-progress { display:flex; align-items:center; gap:8px; margin-top:12px; padding:9px 11px; border:1px solid #3c365c; border-radius:7px; background:#211e33; color:#c8c0ff; font-size:9px; }
+.clip-progress .spinner { width:11px; height:11px; border:2px solid #534b81; border-top-color:#c8c0ff; border-radius:50%; animation:clip-spin .85s linear infinite; }
+@keyframes clip-spin { to { transform:rotate(360deg); } }
+.clip-warning { display:flex; align-items:flex-start; gap:7px; margin-top:10px; padding:9px; border:1px solid #59462f; border-radius:7px; background:#28231d; color:#e5c28e; font-size:8px; line-height:1.5; }
+.clip-results { margin-top:16px; border-top:1px solid #2c3240; padding-top:13px; }
+.clip-results-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:9px; }
+.clip-results-heading strong { color:#e0e4ef; font-size:10px; }
+.clip-results-heading span { color:#788398; font-size:8px; }
+.clip-candidate { display:flex; align-items:flex-start; gap:10px; padding:11px 9px; margin:7px 0; border:1px solid #2b3242; border-radius:8px; background:#171c27; cursor:pointer; }
+.clip-candidate>input { margin:3px 0 0; accent-color:#8f81f5; }
+.clip-candidate-main { min-width:0; flex:1; }
+.clip-candidate-title { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.clip-candidate-title strong { color:#e0e4ed; font-size:10px; }
+.clip-candidate-title span { flex:0 0 auto; border:1px solid #48416f; border-radius:20px; padding:3px 7px; color:#c2b9ff; background:#27233f; font-size:8px; }
+.clip-candidate-main small { display:block; margin-top:4px; color:#8791a5; font-size:8px; }
+.clip-candidate-main p { margin:7px 0; color:#aeb6c7; font-size:9px; line-height:1.55; }
+.clip-caption-preview { color:#909bad; font-size:8px; line-height:1.5; overflow-wrap:anywhere; }
+.clip-export-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:11px; }
+.clip-export-item { min-width:0; border:1px solid #2d3444; border-radius:8px; overflow:hidden; background:#171c27; padding-bottom:9px; }
+.clip-export-cover { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; width:100%; aspect-ratio:9/16; background:linear-gradient(145deg,#272342,#121722); color:#a89cff; }
+.clip-export-cover span { color:#8f98ab; font-size:8px; }
+.clip-export-item>strong,.clip-export-item>p,.clip-export-item>small { display:block; margin:8px 9px 0; }
+.clip-export-item>strong { color:#e0e4ed; font-size:9px; }
+.clip-export-item>p { color:#aeb6c7; font-size:8px; line-height:1.5; }
+.clip-export-item>small { color:#8d82dc; font-size:8px; line-height:1.5; }
+.clip-file-links { display:flex; flex-wrap:wrap; gap:8px; margin:9px; }
+.clip-file-links span { border:1px solid #343b4e; border-radius:4px; padding:3px 5px; color:#b9adff; font-size:8px; }
+.clip-disclaimer { display:flex; align-items:flex-start; gap:9px; border:1px solid #55462f; border-radius:8px; background:#27231d; color:#e2c28f; padding:11px 12px; }
+.clip-disclaimer svg { flex:0 0 auto; margin-top:1px; }
+.clip-disclaimer p { margin:0; color:#c5b18c; font-size:8px; line-height:1.6; }
+.clip-disclaimer strong { color:#ead3a4; }
+@media(max-width:1050px) {
+  .clip-content { width:calc(100% - 30px); }
+  .clip-options { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .clip-export-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:650px) {
+  .clip-tools-grid,.clip-options,.clip-export-grid { grid-template-columns:1fr; }
+  .clip-source-row,.clip-action-row,.clip-export-row { align-items:stretch; flex-direction:column; }
+  .clip-results-heading { align-items:flex-start; flex-direction:column; gap:4px; }
+}

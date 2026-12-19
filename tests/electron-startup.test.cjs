@@ -9,7 +9,7 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 const ensure = fs.readFileSync(path.join(root, 'scripts', 'ensure-electron.mjs'), 'utf8');
 
 test('Electron binary is explicitly preinstalled and verified before app start', () => {
-  assert.equal(packageJson.version, '0.3.0');
+  assert.equal(packageJson.version, '0.4.0-alpha.2');
   assert.equal(packageJson.scripts.prestart, 'node scripts/ensure-electron.mjs');
   assert.match(setup, /scripts\\ensure-electron\.mjs/);
   assert.match(ensure, /install\.js/);
@@ -54,11 +54,11 @@ test('optional GPU launcher is separate from safe default launcher', () => {
 test('release metadata and Electron retry documentation stay aligned', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'TASSE_AI_0.3.0_CHANGELOG.md'), 'utf8');
-  assert.equal(packageJson.version, '0.3.0');
+  assert.equal(packageJson.version, '0.4.0-alpha.2');
   assert.match(readme, /Electron wird durch `scripts\/ensure-electron\.mjs` vor dem App-Start separat vorbereitet/);
   assert.match(changelog, /Vier auswählbare Modi/);
   assert.match(changelog, /Projektbezogene Gedächtnisnotizen/);
-  assert.match(setup, /\$SetupVersion = '0\.3\.0'/);
+  assert.match(setup, /\$SetupVersion = '0\.4\.0-alpha\.2'/);
 });
 
 

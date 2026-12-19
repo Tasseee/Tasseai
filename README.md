@@ -1,4 +1,4 @@
-# Tasse AI 0.3.0 Alpha – Local AI Workspace
+# Tasse AI 0.4.0 Alpha 2 Preview – Local AI Workspace
 
 Tasse AI ist eine Windows-Desktop-Anwendung auf Basis von **Node.js, Electron, React und Vite**. Chat, Coding-Agent und Multi-Agent verwenden lokale Modelle über Ollama unter `http://127.0.0.1:11434`. Es sind keine OpenAI-, ChatGPT-, DeepSeek- oder sonstigen Cloud-LLM-API-Schlüssel erforderlich.
 
@@ -22,9 +22,10 @@ Das Setup verwendet keinen `ollama pull` für das Startmodell. Dadurch wird der 
 
 Deep Research ist keine LLM-Cloud-API, benötigt jedoch normales Internet und sendet Suchbegriffe an DuckDuckGo sowie Seitenabrufe an die ausgewählten öffentlichen Websites. Private, lokale und reservierte Netzwerkziele werden blockiert. Inhalte der gefundenen Seiten werden als nicht vertrauenswürdige Quelldaten behandelt.
 
-## Funktionen in 0.3.0 Alpha
+## Bestehende Funktionen aus 0.3.0 Alpha
 
 ### Chat, Verlauf und Gedächtnis
+- Antworten mit einem Codeblock können über **Als Datei speichern** direkt als HTML, CSS, JS/TS, JSON, Markdown, Python, Lua/Luau und weitere unterstützte Formate über den Windows-Speicherdialog exportiert werden. Antworten ohne einzelnen erkennbaren Codeblock werden als Markdown gespeichert.
 - Streaming-Chat mit Markdown- und Codeblockdarstellung.
 - Vier Modusschalter: Schnell, Nachdenken, Deep Research und Coding.
 - Lokaler Gesprächsverlauf mit Laden, Löschen und neuem Chat.
@@ -124,9 +125,18 @@ npm run package:win
 
 ## Tests und bekannte Grenzen
 
-`npm test` führt automatisierte Node-Tests aus. Der lokale Testlauf für diese Lieferung: **39 Tests bestanden, 0 fehlgeschlagen**. Zusätzlich wurden Node-Syntaxprüfungen und TypeScript-Parserprüfungen für JSX ausgeführt.
+Die aktuelle Branch-Version wurde durch GitHub Actions auf Ubuntu mit Node.js 22.24.0 geprüft:
 
-In der hier verwendeten Arbeitsumgebung war kein vollständiger npm-Dependency-Installationslauf möglich; daher wurde kein echter Vite-Produktionsbuild, kein Electron-Windows-Fensterstart und kein Test der NVIDIA-GPU-Inferenz behauptet. Diese Prüfungen erfolgen beim ersten Start über das Windows-Setup auf dem Ziel-PC.
+- Automatisierte Tests: **48 bestanden, 0 fehlgeschlagen**.
+- Vite-Produktionsbuild: erfolgreich.
+- Node-Syntaxchecks für Electron-Dateien, Skripte und Tests: erfolgreich.
+- npm-Abhängigkeitsinstallation: erfolgreich.
+
+Der Renderer-Build meldet eine große gebündelte Monaco-/Editor-Datei. Der Build ist trotzdem erfolgreich; eine spätere Aufteilung in kleinere Bundles kann die Ladezeit verbessern.
+
+**Noch nicht auf dem Ziel-PC geprüft:** echter Electron-Desktopstart unter Windows 11, PowerShell-Setup, Ollama-Inferenz und GPU-Verhalten auf der GTX 1660 SUPER sowie die vollständige FFmpeg-/whisper.cpp-Videoverarbeitung. Diese Punkte benötigen einen Smoke-Test auf dem Windows-PC.
+
+Clip Studio bewertet Highlights in dieser Preview anhand von Transkript und Zeitstempeln. Visuelle Spielereignisse, Gesichtsausdrücke und Kamerabewegungen werden noch nicht erkannt. Untertitel werden als separate SRT-Dateien exportiert und noch nicht ins Video eingebrannt. TikTok-Upload ist nicht implementiert; Beiträge werden manuell geprüft und hochgeladen.
 
 ## Offizielle Modell-/Runtime-Quellen
 
@@ -134,3 +144,39 @@ In der hier verwendeten Arbeitsumgebung war kein vollständiger npm-Dependency-I
 - Ollama GGUF-Import: https://github.com/ollama/ollama/blob/main/docs/import.mdx
 - Ollama Windows: https://ollama.com/download/windows
 - Electron: https://www.electronjs.org/docs/latest/
+
+
+## Clip Studio – 0.4.0 Alpha Preview
+
+Clip Studio erkennt redaktionell interessante Stellen in langen Videos und bereitet kurze Clips vor. Die Verarbeitung ist lokal:
+
+1. FFprobe liest Videolänge und Streams.
+2. FFmpeg extrahiert Mono-Audio mit 16 kHz.
+3. whisper.cpp erstellt ein Transkript mit Zeitstempeln.
+4. Ein lokales Vision-Modell (`qwen2.5vl:3b`, optional) wertet bis zu 180 ausgewählte Videobilder in Zeitstempelgruppen aus. Zusätzlich bewertet ein lokales Ollama-Textmodell Transkriptabschnitte anhand eines Profils: Universal, Gaming/Minecraft, Podcast/Stream, Reaction oder Tutorial/Wissen.
+5. Visuelle und transkriptbasierte Kandidaten werden zusammengeführt und stark überlappende Vorschläge entfernt. FFmpeg rendert die ausgewählten Clips. Untertitel werden als SRT gespeichert und können zusätzlich direkt in die MP4 eingebrannt werden. Der Export enthält außerdem Cover-Bilder, Beschreibung/Hashtags und eine Exportübersicht.
+
+Der Highlight-Score ist eine redaktionelle Einschätzung, keine Vorhersage von Aufrufen oder Viralität. Die visuelle Analyse arbeitet mit ausgewählten Einzelbildern (Standardabstand 5 Sekunden, maximal 180 Bilder pro Video). Sie erkennt erkennbare Bildinhalte und sichtbare Zustandsänderungen, analysiert aber keine lückenlose Bewegung. Sehr kurze Minecraft-Aktionen zwischen zwei Stichproben können übersehen werden; Kamera-/Gesichtserkennung oder kontinuierliches Action-Tracking sind nicht enthalten. Das 9:16-Layout nutzt einen weichgezeichneten Hintergrund und setzt das vollständige Ausgangsbild davor, damit beim Gameplay nicht einfach große Teile des Bildes abgeschnitten werden.
+
+### Clip-Werkzeuge einrichten
+
+- FFmpeg und FFprobe installieren und entweder in PATH aufnehmen oder im Clip Studio die jeweiligen EXE-Dateien auswählen.
+- Eine Windows-Version von whisper.cpp mit whisper-cli.exe bereitstellen und auswählen.
+- Ein passendes lokales GGML-Whisper-Modell (.bin) auswählen. Ein kleines oder mittleres Modell ist ein sinnvoller Startpunkt; die Transkriptionsgeschwindigkeit hängt stark von CPU und Build ab.
+- Sicherstellen, dass Ollama läuft und ein lokales Modell installiert ist (standardmäßig qwen3:4b).
+- Für die optionale Bildanalyse zusätzlich `qwen2.5vl:3b` installieren. Das Ollama-Modell benötigt mindestens Ollama 0.7.0 und hat eine Downloadgröße von rund 3,2 GB. Bei älteren oder inkompatiblen Installationen Ollama über die offiziellen Einstellungen aktualisieren.
+
+Die ausgewählten Dateipfade werden lokal im Tasse-AI-User-Data-Ordner gespeichert. Videos, temporäre Audiodateien, Transkripte und fertige Clips werden nicht an einen Cloud-KI-Dienst gesendet. Vor der Transkription prüft Tasse AI den verfügbaren freien Speicher anhand einer konservativen WAV-Schätzung. Der erste Clip-Lauf kann je nach Videolänge und Whisper-Modell lange dauern.
+
+### TikTok
+
+Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-fertige Dateien und Metadaten, damit du jeden Clip prüfen und selbst hochladen kannst. Eine offizielle Direct-Post-Anbindung wird nicht als verfügbar dargestellt, solange TikTok App-Prüfung, Berechtigungen und die für den konkreten Anwendungsfall geltenden Richtlinien nicht erfüllt sind. Verwende nur Material, dessen Bearbeitung und Veröffentlichung dir erlaubt ist, und beachte die HugoSMP-Kampagnenregeln.
+
+### Grenzen dieser Preview
+
+- Die Bildanalyse ist stichprobenbasiert und kann schnelle Ereignisse zwischen zwei analysierten Frames verpassen. Für längere Aufnahmen wird der zeitliche Abstand automatisch vergrößert, um die Bildmenge zu begrenzen.
+- Das Vision-Modell benötigt zusätzlichen RAM/VRAM. Auf GPUs mit 6 GB VRAM kann die Analyse langsam sein oder teilweise auf die CPU ausweichen.
+- Untertitel werden als SRT gespeichert und können optional eingebrannt werden. Dafür muss die lokale FFmpeg-Version den `subtitles`-/libass-Filter enthalten; fehlt er, wird der Clip ohne Einblendung exportiert und eine Warnung angezeigt.
+- Das Cover ist ein automatisch gewählter Frame aus dem Clip; eine manuelle Cover-Auswahl folgt später.
+- Whisper.cpp wird vom Nutzer bereitgestellt; Tasse AI lädt keine unbekannten EXE-Dateien oder Modellgewichte ungeprüft herunter.
+- Die Windows-Electron-Oberfläche, Medienwerkzeuge, tatsächliche Clipqualität und lokale GPU-/CPU-Leistung müssen auf Windows 11 getestet werden.

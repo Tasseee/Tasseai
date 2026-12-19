@@ -1,32 +1,46 @@
-# Tasse AI 0.3.0 Alpha – Testbericht
+# Tasse AI 0.4.0 Alpha 2 Preview – Testbericht
 
-## Automatisierte Tests
+## Automatisierte Prüfung auf GitHub Actions
 
-- `node --test tests/*.test.cjs`: **39 bestanden, 0 fehlgeschlagen**.
-- Workspace-Pfadschutz, Symlink/Junction-Abwehr und Ausschluss von Geheimnisdateien.
-- Change Proposals, Dateirevisionen, Backups, explizite Freigabe und Undo.
-- Agent-Pläne, gezieltes Lesen, große Datei-Patches und Verbot automatischer Schreib-/Shell-Ausführung.
-- Lokale Ollama-Modell-Tags und explizite Reasoning-Steuerung.
-- Electron-Download-/Startprüfung und Software-Rendering-Standard.
-- Chat-/Gedächtnisspeicherung bei parallelen Schreibvorgängen.
-- Deep-Research-URL-Schutz gegen private/Loopback-Adressen und Weiterleitungen.
-- Live-Preview-Zugriffsschutz.
-- Multi-Agent-Abschluss erst nach Reviewer-Prüfung.
-- Windows-Setup mit gepinntem Qwen-GGUF, SHA-256-Prüfung und lokalem Ollama-Import.
+Vorher geprüfter Commit: 408268b40bef9a9901357e4d72606fee5f747d2b
 
-## Statische Prüfungen
+Die Alpha-2-Änderungen wurden ergänzt; die neuen CI-Ergebnisse werden nach dem nächsten Push dokumentiert.
 
-- Node-Syntaxprüfung der Electron-Main-/Preload-/Service-/Script-Dateien.
-- JSX/JavaScript-Parserprüfung der Renderer-Dateien.
-- Testmetadaten und Release-Dokumentation auf 0.3.0 aktualisiert.
+- **48 Tests bestanden, 0 fehlgeschlagen im vorherigen Stand.** Alpha 2 ergänzt 5 Tests; neuer Gesamtstand erwartet: 56 Tests.
+- npm-Abhängigkeitsinstallation erfolgreich.
+- Vite-Produktionsbuild erfolgreich.
+- Node-Syntaxchecks für Electron-Dateien, Skripte und Testdateien erfolgreich.
+
+Läufe:
+- Push: https://github.com/Tasseee/Tasseai/actions/runs/50472953640
+- Pull Request: https://github.com/Tasseee/Tasseai/actions/runs/50472957344
+
+## Abgedeckte Clip-Studio-Tests
+
+Elf Clip-Studio-Tests prüfen:
+- SRT-Parsing einschließlich Komma-/Punkt-Zeitstempeln.
+- Ignorieren ungültiger oder leerer Untertitelblöcke.
+- Zeitformatierung.
+- Aufteilung langer Transkripte in Analyseabschnitte.
+- Begrenzung der Clipdauer, Zeiten, Scores und Hashtags.
+- Verwerfen von Zeitstempeln außerhalb des Quellvideos.
+- Entfernen stark überlappender Kandidaten.
+- Verschieben von Untertitel-Zeitstempeln auf Clip-Beginn.
+- Bereinigung ungültiger Dateinamenzeichen.
+
+Die übrigen Tests prüfen weiterhin unter anderem Workspace-Pfadschutz, Dateivorschläge und Undo, Agentenabläufe, lokale Ollama-Modellrouten, Reasoning-Steuerung, Electron-Startprüfungen, Chat-/Gedächtnisspeicherung, Deep-Research-URL-Schutz, Live-Preview und Multi-Agent-Reihenfolge.
+
+## Zusätzliche Alpha-2-Tests
+
+Drei weitere Tests prüfen den sicheren Chat-Dateiexport (zulässige Dateitypen, Größenlimit, bereinigte Dateinamen und tatsächliches Schreiben über einen simulierten Speicherdialog). Zwei Clip-Tests prüfen die Bildstichproben-Intervalle sowie die Umrechnung von Bildereignissen in Video-Zeitstempel und Clipgrenzen. Drei Tests prüfen die Erkennung einzelner HTML-/JavaScript-/TypeScript-Codeblöcke und den Markdown-Fallback.
 
 ## Nicht ausgeführt / bekannte Grenzen
 
-- Kein vollständiger `npm install` und damit kein verifizierter Vite-Produktionsbuild in dieser Umgebung.
 - Kein echter Electron-Desktopstart auf Windows 11.
+- Kein echter PowerShell-Setup-Smoke-Test auf dem Ziel-PC.
 - Kein echter Ollama-Modelllauf und keine GPU-Performance-Messung auf der GTX 1660 SUPER.
-- Windows-spezifische PC-Aktionen und optionale Git-Integration müssen auf dem Ziel-PC mit installierten Programmen getestet werden.
-- Deep Research benötigt normalen Webzugriff; lokale LLM-Zusammenfassung bleibt auf Ollama.
-- Spracheingabe kann den in Chromium/Windows verfügbaren Speech-Dienst nutzen; vollständig offline Whisper/Piper ist nicht enthalten.
-- PC-Agent hat nur eine begrenzte Allowlist und ist keine freie Maus-/Tastatur-Automatisierung.
-- Multi-Agent ist in dieser Alpha sequenziell und nutzt ein lokales Modell, nicht mehrere parallel geladene Modelle.
+- Kein echter FFmpeg-/FFprobe-/whisper.cpp-End-to-End-Lauf mit einer Videodatei.
+- Die Bildanalyse arbeitet mit bis zu 180 zeitgestempelten Stichproben, nicht mit kontinuierlicher Bewegungsverfolgung. Schnelle Aktionen zwischen Stichproben können fehlen.
+- Das Einbrennen der Untertitel benötigt in der konkreten FFmpeg-Version den `subtitles`-/libass-Filter; ohne ihn bleibt die SRT separat und die App zeigt eine Warnung.
+- TikTok-Upload ist nicht implementiert; die Veröffentlichung bleibt manuell.
+

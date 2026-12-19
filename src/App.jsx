@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, Code2, Coffee, MessageSquare, Settings, Sparkles } from 'lucide-react';
+import { Activity, Code2, Coffee, Film, MessageSquare, Settings, Sparkles } from 'lucide-react';
 import ChatView from './views/ChatView.jsx';
 import CodingView from './views/CodingView.jsx';
+import ClipStudioView from './views/ClipStudioView.jsx';
 import SettingsView from './views/SettingsView.jsx';
 
 const NAV_ITEMS = [
   { id: 'chat', label: 'Chat', description: 'Gespräche & Ideen', icon: MessageSquare },
   { id: 'coding', label: 'Coding Studio', description: 'Projekte entwickeln', icon: Code2 },
+  { id: 'clips', label: 'Clip Studio', description: 'Highlights schneiden', icon: Film },
   { id: 'settings', label: 'Einstellungen', description: 'Modelle & Hardware', icon: Settings },
 ];
 
@@ -59,13 +61,13 @@ export default function App() {
         </div>
         <div className="sidebar-footer">
           <div className="user-avatar">T</div>
-          <div><strong>Tasse AI</strong><small>Version 0.3.0 Alpha · Local-first</small></div>
+          <div><strong>Tasse AI</strong><small>Version 0.4.0 Alpha Preview · Local-first</small></div>
           <span className="local-only-tag">LOCAL</span>
         </div>
       </aside>
 
       <main className="app-main">
-        {page === 'chat' ? <ChatView health={health} onOpenSettings={() => setPage('settings')}/> : page === 'coding' ? <CodingView health={health}/> : <SettingsView health={health} onRefresh={refresh}/>}
+        {page === 'chat' ? <ChatView health={health} onOpenSettings={() => setPage('settings')}/> : page === 'coding' ? <CodingView health={health}/> : page === 'clips' ? <ClipStudioView health={health}/> : <SettingsView health={health} onRefresh={refresh}/>}
       </main>
       <div className="app-version">TASSE AI <span>•</span> PRIVATE LOCAL WORKSPACE</div>
     </div>
