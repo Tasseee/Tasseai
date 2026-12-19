@@ -23,7 +23,7 @@
 ## Nicht enthalten
 - Kein „Erklär mir das“-Knopf.
 - Keine automatische TikTok-Veröffentlichung.
-- Keine automatische Installation unbekannter FFmpeg-/Whisper-Programme.
+- Keine Installation beliebiger oder unbekannter Programme. Die Clip-Werkzeuge werden über festgelegte offizielle Quellen heruntergeladen, SHA-256-geprüft und lokal entpackt.
 - Keine frei bewegliche Video-Timeline; der Editor ändert Schnittzeiten per Zahlenfeld.
 
 ## Tests und noch offene Prüfungen
@@ -52,3 +52,18 @@
 - Die neue Palette berücksichtigt reduzierte Bewegung und hält den Tastaturfokus im Dialog.
 - Vision-Modell-Erkennung reagiert auch auf verspätet geladene lokale Modelle (einschließlich Qwen-VL-Namen); eine manuelle Aktivierung/Deaktivierung wird nicht überschrieben.
 - Drei zusätzliche Tests decken Schnellnavigation, responsive Seitenleiste und die Synchronisierung der Vision-Modellwahl ab.
+
+
+## Automatische Clip-Einrichtung
+- Beim Start über `Start-TasseAI.cmd` werden FFmpeg, FFprobe, whisper.cpp und das mehrsprachige Whisper-Modell automatisch geprüft und bei Bedarf installiert.
+- FFmpeg wird aus dem FFmpeg-Builds-GitHub-Release mit der dort veröffentlichten Prüfsummenliste bezogen.
+- whisper.cpp wird aus dem festgelegten Windows-x64-Release bezogen und gegen eine hinterlegte SHA-256-Prüfsumme geprüft.
+- Das Whisper-Modell wird aus dem versionierten Hugging-Face-Repository bezogen und ebenfalls per SHA-256 geprüft.
+- Dateien landen unter `%LOCALAPPDATA%\TasseAI`. Bereits gültige Dateien werden beim nächsten Start wiederverwendet.
+- Manuelle Datei-Auswahl für FFmpeg, FFprobe, whisper-cli und Modell wurde aus der Clip-Studio-Oberfläche entfernt.
+
+## Code-Datei speichern und Debugging
+- Jeder Codeblock im Chat kann separat mit **Als Datei speichern** exportiert werden. Gespeichert wird nur der Code, mit zur Sprache passender Dateiendung.
+- Die komplette Antwort kann weiterhin unabhängig davon als Dokument gespeichert werden.
+- Coding Studio akzeptiert jetzt zusätzlich Stacktraces und Konsolenausgaben. Der Coding-Agent folgt einem strukturierten Root-Cause-Ablauf und schlägt einen kleinen reproduzierbaren Test vor.
+- Befehle bleiben freigabepflichtig und werden nicht still im Hintergrund ausgeführt.
