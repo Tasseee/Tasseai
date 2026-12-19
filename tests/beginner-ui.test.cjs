@@ -16,7 +16,8 @@ test('Clip Studio opens in a guided beginner view with five vertical clips prese
   assert.match(view, /Highlights für mich finden/);
   assert.match(view, /!simpleMode && <div className="clip-options">/);
   assert.match(view, /!simpleMode && <div className="clip-enhanced-options">/);
-  assert.match(view, /Jetzt einrichten/);
+  assert.match(view, /Status prüfen/);
+  assert.match(view, /beim Start über Start-TasseAI\.cmd automatisch ein/);
 });
 
 test('Coding Studio opens in simple mode with task starters and hides the file explorer by default', () => {
