@@ -276,14 +276,10 @@ function registerIpc() {
   });
   handle('tasse:clip:auto-export', async input => {
     if (!input || typeof input !== 'object') throw new Error('Automatischer Clip-Export ist ungültig.');
-    const result = await clipStudio.exportClips(
+    return clipStudio.exportClips(
       { ...input, outputDirectory: clipStudio.defaultOutputDirectory() },
       event => send('tasse:clip:event', event),
     );
-    if (input.cleanupSource === true && typeof input.sourceVideoPath === 'string') {
-      await clipStudio.cleanupDownloadedSource(input.sourceVideoPath).catch(() => undefined);
-    }
-    return result;
   });
   handle('tasse:clip:open-output', async directory => {
     requireText(directory, 'Exportordner', 2048);
