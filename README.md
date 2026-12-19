@@ -211,11 +211,12 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 
 ### Video-Link direkt in Clip Studio
 - Du kannst eine direkte YouTube-Video-/Shorts-Adresse, einen Twitch-VOD-Link oder einen Twitch-Clip-Link einfügen. Kanal-, Playlist-, Livestream- und private Links werden nicht akzeptiert.
-- Tasse AI liest zuerst Videolänge und verfügbare Dateigröße aus, prüft das Download-Limit und den freien Speicherplatz und lädt dann das Video vollständig herunter.
-- Die Oberfläche startet anschließend automatisch die lokale Highlight-Analyse und exportiert bis zu fünf Hochformat-Clips mit Untertiteln, Titeln, Hashtags und TikTok-Postpaket nach `Videos\\TasseAI-Clips`.
-- Für den Download wird `yt-dlp` aus dem offiziellen GitHub-Release geladen und gegen dessen SHA-256-Prüfsummenliste geprüft. FFmpeg, FFprobe, whisper.cpp und das Whisper-Modell werden ebenfalls beim Setup geprüft/installiert. YouTube verwendet Node.js als JavaScript-Laufzeit.
-- Die heruntergeladene Originaldatei bleibt zunächst lokal unter `%LOCALAPPDATA%\\TasseAI\\downloads`, damit du Clips später bearbeiten und erneut exportieren kannst. Sie kann bei Bedarf manuell gelöscht werden.
-- Verwende den Link-Download nur für Videos, die du selbst erstellt hast oder für die du eine ausdrückliche Erlaubnis hast, und nur, wenn der Download nach den Regeln der jeweiligen Plattform zulässig ist. Login-, DRM- oder Bezahlschranken werden nicht umgangen.
+- Tasse AI prüft den Link und öffnet die offizielle Creator-Seite: YouTube Studio, Twitch Video Producer oder Twitch Clip Manager.
+- Lade das Video ausschließlich über die offizielle Downloadfunktion der Plattform herunter, sofern sie für dieses Video angeboten wird. Tasse AI umgeht keine Anmeldung, DRM- oder Bezahlschranke und greift die Plattform nicht automatisiert ab.
+- Wähle die gespeicherte Videodatei danach in Clip Studio aus. Ab diesem Schritt starten die lokale Highlight-Analyse und der automatische Export ohne weitere Zwischenschritte.
+- Bis zu fünf Hochformat-Clips mit Untertiteln, Titeln, Hashtags und TikTok-Postpaket landen unter `Videos\\TasseAI-Clips`.
+- FFmpeg, FFprobe, whisper.cpp und das Whisper-Modell werden beim Setup geprüft und bei Bedarf aus den festgelegten offiziellen Quellen geladen und per SHA-256 geprüft. TikTok veröffentlicht nichts automatisch.
+- Verwende den Ablauf nur für Material, dessen Bearbeitung und Veröffentlichung dir erlaubt ist und für das die Plattform eine Downloadmöglichkeit bereitstellt.
 
 ### Video direkt im normalen Chat
 1. Im Chat auf **Video importieren** klicken.
@@ -228,7 +229,7 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 **TikTok veröffentlicht nicht automatisch.** Tasse AI speichert keine TikTok-Zugangsdaten, verwendet keine inoffiziellen Upload-Automationen und drückt nicht selbst auf „Veröffentlichen“. Lade nur Videos hoch, die dir gehören oder für die du eine Erlaubnis hast.
 
 ### Grenzen und Voraussetzungen
-- FFmpeg, FFprobe, whisper.cpp, das mehrsprachige GGML-Whisper-Modell und yt-dlp werden beim Start über `Start-TasseAI.cmd` automatisch geprüft und bei Bedarf aus offiziellen Quellen heruntergeladen. Die Downloads werden per SHA-256-Prüfsummen geprüft; gültige Installationen werden bei späteren Starts wiederverwendet.
+- FFmpeg, FFprobe, whisper.cpp und das mehrsprachige GGML-Whisper-Modell werden beim Start über `Start-TasseAI.cmd` automatisch geprüft und bei Bedarf aus offiziellen Quellen heruntergeladen. Die Downloads werden per SHA-256-Prüfsummen geprüft; gültige Installationen werden bei späteren Starts wiederverwendet.
 - Visuelle Analyse ist eine zeitlich begrenzte Bildstichprobe (höchstens 180 Bilder), keine lückenlose Echtzeit- oder Frame-by-frame-Erkennung.
 - Ohne `qwen2.5vl:3b` läuft die Chat-Videoanalyse nur über Transkript/Zeitstempel.
 - Automatisierte Tests prüfen Logik und UI-Build; echter Windows-11-Start, echte Videoverarbeitung und GPU-Auslastung müssen auf dem Ziel-PC geprüft werden.
@@ -241,7 +242,7 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 ### Video-Clips
 - Der Standardablauf hat nur zwei Hauptschritte: Video auswählen und Highlights finden.
 - Fünf Clips im Hochformat sind voreingestellt; Untertitel werden standardmäßig mit exportiert.
-- FFmpeg, FFprobe, whisper.cpp, Whisper-Modell und yt-dlp werden bereits vor dem Öffnen der App automatisch eingerichtet. Im Clip Studio muss keine Programm- oder Modelldatei ausgewählt werden.
+- FFmpeg, FFprobe, whisper.cpp und das Whisper-Modell werden bereits vor dem Öffnen der App automatisch eingerichtet. Im Clip Studio muss keine Programm- oder Modelldatei ausgewählt werden.
 - Nach dem Finden der Highlights sind die Vorschläge bereits ausgewählt. Du kannst auswählen/abwählen und die Clips speichern.
 - „Mehr Einstellungen“ öffnet Profil, Clipanzahl, Länge, Bildanalyse und weitere Details.
 
@@ -318,8 +319,8 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 
 
 ### Automatische Clip-Einrichtung
-- Beim Start über `Start-TasseAI.cmd` prüft Tasse AI FFmpeg, FFprobe, whisper.cpp, das Whisper-Modell und yt-dlp.
-- Fehlende Dateien werden einmalig aus den offiziellen FFmpeg-, whisper.cpp- und yt-dlp-Releases sowie dem mehrsprachigen Whisper-Modell-Repository geladen.
+- Beim Start über `Start-TasseAI.cmd` prüft Tasse AI FFmpeg, FFprobe, whisper.cpp und das Whisper-Modell.
+- Fehlende Dateien werden einmalig aus den offiziellen FFmpeg-/whisper.cpp-Releases und dem mehrsprachigen Whisper-Modell-Repository geladen.
 - Downloads werden mit SHA-256-Prüfsummen kontrolliert. Installierte Dateien liegen im Benutzerordner `%LOCALAPPDATA%\TasseAI`; beim nächsten Start werden gültige Dateien wiederverwendet.
 - Das Erstsetup lädt ungefähr 650–700 MB herunter. Internetzugang ist dafür nur beim ersten Einrichten bzw. bei beschädigten/fehlenden Dateien nötig.
 - Der Start kann ohne diese Komponenten nicht bis zur fertigen App fortfahren, falls der Download fehlschlägt. Die Setup-Logdatei nennt dann den Grund.
