@@ -95,7 +95,7 @@ test('multi-agent completion is emitted only after the reviewer finishes', async
   const fakeOllama = {
     async completeJson(_model, messages) {
       if (messages[0].role === 'system' && messages[0].content.includes('Planner')) return JSON.stringify({ steps: ['Datei untersuchen', 'Änderung vorschlagen', 'Änderung überprüfen'] });
-      return JSON.stringify({ summary: 'Vorschlag sieht plausibel aus.', risks: [], followUps: ['npm test ausführen'] });
+      return JSON.stringify({ ready: true, summary: 'Vorschlag sieht plausibel aus.', risks: [], followUps: ['npm test ausführen'] });
     },
   };
   const service = new MultiAgentService(fakeAgent, fakeOllama, proposals);
@@ -156,5 +156,51 @@ test('multi-agent never reports completion when the coding agent still has open 
   const open = events.find(event => event.type === 'needs_attention');
   assert.equal(open.runId, result.id);
   assert.match(open.summary, /offene Anforderungen/);
+  assert.equal(events.some(event => event.type === 'complete'), false);
+});
+
+
+test('multi-agent reviewer blocks completion when important requirements are still missing', async () => {
+  const proposals = { items: [], list() { return this.items; } };
+  const fakeAgent = {
+    start(_request, emit) {
+      const id = randomUUID();
+      proposals.items.push({ id: randomUUID(), relativePath: 'src/app.js', isNewFile: false, diff: [{ kind: 'insert', line: 'const ready = true;' }] });
+      queueMicrotask(() => emit({ type: 'complete', runId: id, summary: 'Änderungsvorschlag vorbereitet.' }));
+      return id;
+    },
+    cancel() {},
+  };
+  const fakeOllama = {
+    async completeJson(_model, messages) {
+      if (messages[0].content.includes('Planner')) {
+        return JSON.stringify({ steps: ['Projekt untersuchen', 'Funktion umsetzen', 'Integration testen'] });
+      }
+      return JSON.stringify({
+        ready: false,
+        summary: 'Die Backend-Verbindung ist im Diff nicht erkennbar.',
+        risks: ['Die Oberfläche ruft die neue Funktion noch nicht auf.'],
+        followUps: ['UI-Ereignis mit dem Backend verbinden.', 'Einen Integrationstest ergänzen.'],
+      });
+    },
+  };
+  const service = new MultiAgentService(fakeAgent, fakeOllama, proposals);
+  const events = [];
+  const result = service.start({ workspaceId: randomUUID(), task: 'Baue eine durchgehende App-Funktion', model: 'qwen3:4b', contextLength: 4096 }, event => events.push(event));
+  await new Promise((resolve, reject) => {
+    const started = Date.now();
+    const poll = () => {
+      if (events.some(event => event.type === 'needs_attention')) return resolve();
+      if (events.some(event => event.type === 'complete')) return reject(new Error('Reviewer hat trotz offener Integrationslücke abgeschlossen.'));
+      if (events.some(event => event.type === 'error')) return reject(new Error(events.find(event => event.type === 'error').message));
+      if (Date.now() - started > 2000) return reject(new Error('Reviewer-Test lief in ein Zeitlimit.'));
+      setTimeout(poll, 5);
+    };
+    poll();
+  });
+  const open = events.find(event => event.type === 'needs_attention');
+  assert.equal(open.runId, result.id);
+  assert.match(open.summary, /Backend-Verbindung/);
+  assert.ok(open.missingRequirements.length > 0);
   assert.equal(events.some(event => event.type === 'complete'), false);
 });
