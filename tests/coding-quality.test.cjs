@@ -114,6 +114,16 @@ test('coding agent prioritizes project manifests and framework configuration for
   ]);
 });
 
+test('project context selection recognizes .NET project files and tool configuration', () => {
+  assert.deepEqual(selectProjectContextFiles([
+    'src/Program.cs',
+    'Demo.csproj',
+    'Directory.Build.props',
+    'eslint.config.js',
+    'README.md',
+  ]), ['Demo.csproj', 'Directory.Build.props', 'eslint.config.js', 'README.md']);
+});
+
 test('project context selection is bounded, deterministic and ignores ordinary source and lock files', () => {
   assert.deepEqual(selectProjectContextFiles([
     'README.md',
