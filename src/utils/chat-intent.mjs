@@ -69,3 +69,11 @@ export function shouldAutoResearch(message) {
   return /\?/.test(text) && /\b(?:was|wer|wie|wo|wann|warum|wieso|weshalb|welche[rns]?|welcher|welches)\b/i.test(text);
 }
 
+const LOCAL_PC_ACTION = /\\b(?:öffne|oeffne|öffnen|oeffnen|open|starte|starten|installiere|installieren|führe|fuehre|ausführen|ausfuehren|launch|run|execute|deinstalliere|deinstallieren|schließe|schliesse|schließen|schliessen)\\b/i;
+const PC_HOW_TO_QUESTION = /^(?:wie\\s+(?:kann|soll|muss)\\s+ich|wie\\s+(?:starte|oeffne|öffne|installiere)\\s+ich|how\\s+(?:do|can|should)\\s+i|was\\s+ist|what\\s+is|warum|wieso|weshalb)\\b/i;
+
+/** Route explicit computer actions to the local PC tool loop instead of web-only research. */
+export function shouldPreferPcTools(message) {
+  const text = String(message ?? '').trim();
+  return Boolean(text) && LOCAL_PC_ACTION.test(text) && !PC_HOW_TO_QUESTION.test(text);
+}

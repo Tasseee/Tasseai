@@ -2,7 +2,7 @@ const { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell } = r
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
-const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS } = require('./services.cjs');
+const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS, validatePcCommand, executePcCommand } = require('./services.cjs');
 const { AgentService } = require('./agent.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
 const { ClipStudioService, VIDEO_EXT } = require('./clip-studio.cjs');
@@ -120,6 +120,15 @@ function registerIpc() {
     inspectVideo: filePath => clipStudio.inspectVideo(filePath),
     onEvent: event => send('tasse:clip:download-event', event),
   });
+  const choosePcWorkingFolder = async () => {
+    const selection = await dialog.showOpenDialog(mainWindow, {
+      title: 'Arbeitsordner für den PC-Agenten auswählen',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (selection.canceled || !selection.filePaths[0]) return null;
+    return pcActions.setWorkingDirectory(selection.filePaths[0]);
+  };
+
   const launchNoRiskWithPicker = async () => {
     let executablePath = await pcActions.configuredAppPath('norisk');
     let validPath = false;
@@ -142,6 +151,40 @@ function registerIpc() {
   };
 
   const executeDesktopTool = async (name, args = {}) => {
+    if (name === 'pc_select_working_folder') {
+      const folder = await choosePcWorkingFolder();
+      return folder
+        ? { selected: true, ...folder, message: 'Der PC-Arbeitsordner wurde gespeichert.' }
+        : { selected: false, cancelled: true, message: 'Die Ordnerauswahl wurde abgebrochen.' };
+    }
+    if (name === 'pc_run_command') {
+      const command = requireText(args.command, 'PC-Befehl', 2500);
+      validatePcCommand(command);
+      const timeoutSeconds = Number.isInteger(args.timeout_seconds)
+        ? Math.max(5, Math.min(300, args.timeout_seconds))
+        : 120;
+      let workingDirectory = await pcActions.configuredWorkingDirectory();
+      if (!workingDirectory) {
+        const folder = await choosePcWorkingFolder();
+        workingDirectory = folder?.directory || null;
+      }
+      if (!workingDirectory) throw new Error('Es wurde kein PC-Arbeitsordner ausgewählt. Bitte versuche es erneut.');
+      const approval = await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        title: 'PC-Befehl ausführen?',
+        message: 'Tasse AI möchte diesen Befehl auf deinem PC ausführen:',
+        detail: command + '\\n\\nArbeitsordner: ' + workingDirectory
+          + '\\n\\nAusführung mit den normalen Rechten deines Windows-Benutzerkontos. Der Befehl kann Dateien ändern, Programme starten oder Software installieren. Prüfe ihn vor der Freigabe. Tasse AI fordert keine Administratorrechte automatisch an.',
+        buttons: ['Befehl ausführen', 'Abbrechen'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      });
+      if (approval.response !== 0) throw new Error('Der PC-Befehl wurde vom Nutzer abgebrochen.');
+      const result = await executePcCommand(command, workingDirectory, timeoutSeconds * 1000);
+      return { ...result, command, workingDirectory, approved: true };
+    }
+
     const isMinecraftSetup = name === 'minecraft_prepare_join';
     if (!isMinecraftSetup && name !== 'desktop_launch_app') throw new Error('Desktop-Aktion ist nicht freigegeben.');
     const appId = isMinecraftSetup ? 'norisk' : args.app_id;

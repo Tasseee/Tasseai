@@ -299,3 +299,52 @@ test('normal chat exposes approval-gated NoRisk and Minecraft preparation action
   }
 });
 
+test('normal chat offers a generic PC command tool and returns the execution result to the local model', async () => {
+  const { OllamaService } = require('../electron/services.cjs');
+  const originalFetch = global.fetch;
+  const requests = [];
+  let round = 0;
+  global.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    if (round++ === 0) {
+      return new Response(JSON.stringify({
+        message: { tool_calls: [{
+          id: 'pc-run-1',
+          type: 'function',
+          function: { name: 'pc_run_command', arguments: { command: 'npm run build', timeout_seconds: 90 } },
+        }] },
+        done: true,
+      }) + '\\n', { headers: { 'content-type': 'application/x-ndjson' } });
+    }
+    return new Response(JSON.stringify({
+      message: { content: 'Der Befehl wurde mit Exit-Code 0 abgeschlossen.' },
+      done: true,
+    }) + '\\n', { headers: { 'content-type': 'application/x-ndjson' } });
+  };
+  const actions = [];
+  try {
+    const ollama = new OllamaService();
+    const result = await ollama.chatWithTools(
+      [{ role: 'system', content: 'Antworte auf Deutsch.' }, { role: 'user', content: 'Führe npm run build auf meinem PC aus.' }],
+      { model: 'qwen3:4b', mode: 'fast', contextLength: 4096 },
+      () => {},
+      () => {},
+      new AbortController().signal,
+      async (name, args) => {
+        actions.push({ name, args });
+        return { exitCode: 0, stdout: 'renderer built', stderr: '', timedOut: false };
+      },
+    );
+    assert.equal(actions.length, 1);
+    assert.equal(actions[0].name, 'pc_run_command');
+    assert.deepEqual(actions[0].args, { command: 'npm run build', timeout_seconds: 90 });
+    assert.ok(requests[0].tools.some(item => item.function?.name === 'pc_select_working_folder'));
+    assert.ok(requests[0].tools.some(item => item.function?.name === 'pc_run_command'));
+    assert.ok(requests[1].messages.some(item => item.role === 'tool' && item.tool_name === 'pc_run_command' && item.content.includes('"exitCode":0')));
+    assert.equal(result.actions.length, 1);
+    assert.equal(result.actions[0].result.stdout, 'renderer built');
+  } finally {
+    global.fetch = originalFetch;
+  }
+});

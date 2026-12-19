@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import Markdown from '../components/Markdown.jsx';
 import { createAssistantFilePayload, createCodeFilePayload } from '../utils/artifact-content.mjs';
-import { buildChatIntentGuidance, shouldAutoResearch } from '../utils/chat-intent.mjs';
+import { buildChatIntentGuidance, shouldAutoResearch, shouldPreferPcTools } from '../utils/chat-intent.mjs';
 import { extractSupportedClipLink, shouldStartClipWorkflow } from '../utils/video-link.mjs';
 import { DEFAULT_CHAT_MODEL, chooseChatModel } from '../utils/model-selection.mjs';
 import Generating from '../components/Generating.jsx';
@@ -393,7 +393,7 @@ export default function ChatView({ health, onOpenSettings }) {
       return;
     }
     if (!connected || !modelAvailable) { setError('Das ausgewählte lokale Modell ist nicht verfügbar. Öffne die Einstellungen und prüfe Ollama.'); return; }
-    const autoResearch = mode !== 'research' && shouldAutoResearch(prompt);
+    const autoResearch = mode !== 'research' && shouldAutoResearch(prompt) && !shouldPreferPcTools(prompt);
     setError(''); setResearchStatus(autoResearch ? 'Ich prüfe deine Frage im Internet …' : ''); setResearchSources([]); setInput(''); setBusy(true); pending.current = true; activeId.current = null;
     const user = { id: crypto.randomUUID(), role: 'user', content: prompt, createdAt: Date.now() };
     const assistant = { id: crypto.randomUUID(), role: 'assistant', content: '', createdAt: Date.now() };

@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { WorkspaceService } = require('../electron/services.cjs');
+const { WorkspaceService, validatePcCommand, executePcCommand } = require('../electron/services.cjs');
 const {
   ConversationStore,
   MemoryStore,
@@ -57,11 +57,30 @@ test('NoRisk launcher path is selected explicitly and persisted without arbitrar
     await assert.rejects(service.setConfiguredAppPath('norisk', wrongExtension), /\.exe/i);
     await assert.rejects(service.setConfiguredAppPath('norisk', path.join(base, 'missing.exe')), /reguläre Programmdatei/i);
     await service.setConfiguredAppPath('norisk', executable);
+    await service.setWorkingDirectory(base);
     const reloaded = new PcActionService({}, {}, base);
     assert.equal(await reloaded.configuredAppPath('norisk'), await fs.realpath(executable));
+    assert.equal(await reloaded.configuredWorkingDirectory(), await fs.realpath(base));
   } finally {
     await fs.rm(base, { recursive: true, force: true });
   }
+});
+
+test('PC command runner permits ordinary user commands but blocks destructive system operations', async () => {
+  assert.equal(validatePcCommand('npm install'), 'npm install');
+  assert.equal(validatePcCommand('Start-Process notepad'), 'Start-Process notepad');
+  assert.throws(() => validatePcCommand('Remove-Item C:\\ -Recurse -Force'), /Sicherheitsgründen blockiert/i);
+  assert.throws(() => validatePcCommand('git reset --hard'), /Sicherheitsgründen blockiert/i);
+  assert.throws(() => validatePcCommand('Start-Process cmd -Verb RunAs'), /Sicherheitsgründen blockiert/i);
+  await assert.rejects(Promise.resolve().then(() => validatePcCommand('Write-Output ok\\nRemove-Item C:\\')), /einzelne Zeile/i);
+
+  const command = process.platform === 'win32'
+    ? 'Write-Output pc-agent-test-ok'
+    : '"' + process.execPath + '" -e "process.stdout.write(\'pc-agent-test-ok\')"';
+  const result = await executePcCommand(command, os.tmpdir(), 15000);
+  assert.equal(result.exitCode, 0);
+  assert.match(result.stdout, /pc-agent-test-ok/);
+  assert.equal(result.timedOut, false);
 });
 
 test('research URL guard blocks private, loopback and non-HTTPS targets', async () => {

@@ -194,7 +194,7 @@ class PcActionService {
     this.workspaces = workspaces;
     this.shell = shell;
     this.appStore = userDataPath
-      ? new JsonStore(path.join(userDataPath, 'pc-apps.json'), { apps: {} })
+      ? new JsonStore(path.join(userDataPath, 'pc-apps.json'), { apps: {}, workingDirectory: null })
       : null;
   }
   async configuredAppPath(appId) {
@@ -215,10 +215,38 @@ class PcActionService {
     const canonicalPath = await fs.realpath(executablePath);
     if (!this.appStore) throw new Error('Der Anwendungsspeicher ist nicht verfügbar.');
     await this.appStore.mutate(data => ({
-      document: { apps: { ...(data.apps || {}), norisk: canonicalPath } },
+      document: { apps: { ...(data.apps || {}), norisk: canonicalPath }, workingDirectory: data.workingDirectory || null },
       result: { app: 'norisk', configured: true },
     }));
     return { app: 'norisk', configured: true };
+  }
+  async configuredWorkingDirectory() {
+    if (!this.appStore) return null;
+    const data = await this.appStore.read();
+    const stored = typeof data.workingDirectory === 'string' ? data.workingDirectory : null;
+    if (!stored || !path.isAbsolute(stored)) return null;
+    try {
+      const metadata = await fs.lstat(stored);
+      if (!metadata.isDirectory() || metadata.isSymbolicLink()) return null;
+      const canonical = await fs.realpath(stored);
+      return canonical === stored ? canonical : null;
+    } catch { return null; }
+  }
+  async setWorkingDirectory(directoryPath) {
+    if (typeof directoryPath !== 'string' || !path.isAbsolute(directoryPath)) {
+      throw new Error('Bitte einen gültigen Arbeitsordner auswählen.');
+    }
+    const metadata = await fs.lstat(directoryPath).catch(() => null);
+    if (!metadata || !metadata.isDirectory() || metadata.isSymbolicLink()) {
+      throw new Error('Der PC-Arbeitsordner muss ein normaler Ordner sein.');
+    }
+    const canonical = await fs.realpath(directoryPath);
+    if (!this.appStore) throw new Error('Der PC-Einstellungsspeicher ist nicht verfügbar.');
+    await this.appStore.mutate(data => ({
+      document: { apps: { ...(data.apps || {}) }, workingDirectory: canonical },
+      result: { directory: canonical, name: path.basename(canonical) || canonical },
+    }));
+    return { directory: canonical, name: path.basename(canonical) || canonical };
   }
   async openProject(workspaceId) {
     const { absolutePath } = await this.workspaces.resolveDirectory(workspaceId, '.');
