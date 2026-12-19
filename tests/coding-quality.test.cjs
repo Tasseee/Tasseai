@@ -110,7 +110,7 @@ test('coding agent prioritizes project manifests and framework configuration for
     'Cargo.toml',
     'pyproject.toml',
     'tsconfig.json',
-    'README.md',
+    'vite.config.ts',
   ]);
 });
 
