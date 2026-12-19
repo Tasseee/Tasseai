@@ -235,6 +235,7 @@ export default function ClipStudioView({ health }) {
               <option value="8">8 Sekunden · schneller</option>
               <option value="12">12 Sekunden · grob</option>
             </select></label>
+            {visionModelReady ? <small>Lokales Vision-Modell ist installiert.</small> : <small>Benötigt Ollama 0.7.0 oder neuer. Das Modell benötigt ca. 3,2 GB Download.</small>}
             {!visionModelReady && <button className="secondary-button" onClick={installVisionModel} disabled={Boolean(visionPullId) || busy}>
               <Download size={13}/>{visionPullId ? 'Vision-Modell wird geladen …' : 'Vision-Modell installieren · ca. 3,2 GB'}
             </button>}

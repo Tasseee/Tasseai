@@ -437,15 +437,15 @@ class ClipStudioService {
           'Erfinde keine Bewegungen zwischen zwei Bildern, keine Spielereignisse und keine Reaktionen, die nicht sichtbar sind. Wenn ein Bild nur ein gewöhnlicher Spielbildschirm ohne erkennbaren Höhepunkt ist, gib dafür kein Ereignis aus.',
           'frame_index ist die lokale Bildnummer in der aktuellen Anfrage (1-basiert). Gib höchstens 5 Ereignisse mit hoher Highlight-Relevanz zurück. Score 0–100 ist eine redaktionelle Einschätzung, keine Viralitätsvorhersage.',
           'Antwort ausschließlich im vorgegebenen JSON-Schema.',
-        ].join('\\n');
-        const user = 'Video: ' + job.video.name + '\\nProfil: ' + profile + '\\nDie Bilder folgen exakt in dieser Reihenfolge:\\n' + frameList;
+        ].join('\n');
+        const user = 'Video: ' + job.video.name + '\nProfil: ' + profile + '\nDie Bilder folgen exakt in dieser Reihenfolge:\n' + frameList;
         emit({ type: 'progress', stage: 'vision', message: 'Visuelle Highlight-Erkennung ' + Math.min(offset + batch.length, frames.length) + '/' + frames.length + ' Bildern …' });
         try {
           const raw = await this.ollama.completeJson(model, [
             { role: 'system', content: system },
             { role: 'user', content: user, images },
           ], 4096, job.controller.signal, VISUAL_SCHEMA, { keepAlive: '4m', maxTokens: 1200 });
-          const parsed = JSON.parse(String(raw).replace(/^\\x60{3}(?:json)?\\s*/i, '').replace(/\\s*\\x60{3}$/, ''));
+          const parsed = JSON.parse(String(raw).replace(/^\x60{3}(?:json)?\\s*/i, '').replace(/\\s*\x60{3}$/, ''));
           const localFrames = batch.map((frame, index) => ({ index: index + 1, time: frame.time }));
           candidates.push(...createVisualCandidates(parsed.events, localFrames, job.video.duration,
             clamp(input.minDuration, 15, 90, 20), clamp(input.maxDuration, 15, 90, 60), profile));

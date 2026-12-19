@@ -164,6 +164,7 @@ Der Highlight-Score ist eine redaktionelle Einschätzung, keine Vorhersage von A
 - Eine Windows-Version von whisper.cpp mit whisper-cli.exe bereitstellen und auswählen.
 - Ein passendes lokales GGML-Whisper-Modell (.bin) auswählen. Ein kleines oder mittleres Modell ist ein sinnvoller Startpunkt; die Transkriptionsgeschwindigkeit hängt stark von CPU und Build ab.
 - Sicherstellen, dass Ollama läuft und ein lokales Modell installiert ist (standardmäßig qwen3:4b).
+- Für die optionale Bildanalyse zusätzlich `qwen2.5vl:3b` installieren. Das Ollama-Modell benötigt mindestens Ollama 0.7.0 und hat eine Downloadgröße von rund 3,2 GB. Bei älteren oder inkompatiblen Installationen Ollama über die offiziellen Einstellungen aktualisieren.
 
 Die ausgewählten Dateipfade werden lokal im Tasse-AI-User-Data-Ordner gespeichert. Videos, temporäre Audiodateien, Transkripte und fertige Clips werden nicht an einen Cloud-KI-Dienst gesendet. Vor der Transkription prüft Tasse AI den verfügbaren freien Speicher anhand einer konservativen WAV-Schätzung. Der erste Clip-Lauf kann je nach Videolänge und Whisper-Modell lange dauern.
 
