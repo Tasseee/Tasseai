@@ -2,12 +2,12 @@
 
 ## Geprüfter Branch-Stand
 - Branch: `feat/0.5.1-setup-clip-editor-templates-history`
-- Geprüfter Code-Commit: `d91698b1bfbf385e950749af89bd6e51cebd91fe`
+- Geprüfter Code-Commit: `7905349c2d23e000eb70e14b80b6d03d75b01d5d`
 - GitHub Actions Push-CI: **erfolgreich**
-- Automatisierte Tests: **82/82 bestanden, 0 fehlgeschlagen**
+- Automatisierte Tests: **90/90 bestanden, 0 fehlgeschlagen**
 - Vite-Renderer-Produktionsbuild: **erfolgreich**
 - Node-Syntaxchecks für Electron-, Script- und Testdateien: **erfolgreich**
-- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50483922317
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50487307390
 - Draft-PR 0.5.1: https://github.com/Tasseee/Tasseai/pull/3
 - Basis ist der bestehende 0.5.0-Branch `feat/0.5.0-verified-coding-chat-video`; PR #2 bleibt davon getrennt.
 - `main` wurde nicht verändert und nichts wurde gemergt.
@@ -38,3 +38,20 @@
 - Kompaktere Sidebar bei schmalen Desktop-Fenstern; Reduced-Motion-Regel für Animationen.
 - Vision-Modell-Synchronisierung nach späterem Ollama-Refresh; manuelle Einstellung bleibt unverändert.
 - Drei zusätzliche Regressionstests; CI für Code-Commit: 82/82 Tests, Vite-Build und Node-Syntax erfolgreich.
+
+## Automatische Clip-Einrichtung
+- `Start-TasseAI.cmd` ruft vor dem Fensterstart das automatische Werkzeug-Setup auf.
+- FFmpeg/FFprobe, whisper.cpp und ein mehrsprachiges Whisper-Modell werden im lokalen Windows-Benutzerordner abgelegt.
+- FFmpeg nutzt die veröffentlichte SHA-256-Liste; whisper.cpp und Whisper-Modell werden gegen festgelegte SHA-256-Prüfsummen geprüft.
+- Clip Studio zeigt Installationsstatus statt vier Dateiauswahl-Schaltflächen.
+- Erstinstallation lädt ca. 650–700 MB. Weitere Starts verwenden vorhandene, gültige Dateien.
+- Windows-PowerShell-Smoke-Test ist noch offen.
+
+## Code-Export und Debugging
+- Codeblöcke im Chat haben einen eigenen Exportknopf, der nur den Code mit passender Dateiendung speichert.
+- Separater Debug-Kontext für Stacktraces/Konsolenausgaben; Coding-Agent prüft Ursache, Aufrufkette und reproduzierbare Tests.
+- Die vollständige Chatantwort kann weiterhin unabhängig als Datei gespeichert werden.
+
+## Aktuelle CI
+- **90/90 Tests bestanden**, Vite-Build erfolgreich, Node-Syntaxchecks erfolgreich.
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50487307390
