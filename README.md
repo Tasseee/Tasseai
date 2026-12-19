@@ -22,7 +22,7 @@ Das Setup verwendet keinen `ollama pull` für das Startmodell. Dadurch wird der 
 
 Deep Research ist keine LLM-Cloud-API, benötigt jedoch normales Internet und sendet Suchbegriffe an DuckDuckGo sowie Seitenabrufe an die ausgewählten öffentlichen Websites. Private, lokale und reservierte Netzwerkziele werden blockiert. Inhalte der gefundenen Seiten werden als nicht vertrauenswürdige Quelldaten behandelt.
 
-## Funktionen in 0.3.0 Alpha
+## Bestehende Funktionen aus 0.3.0 Alpha
 
 ### Chat, Verlauf und Gedächtnis
 - Streaming-Chat mit Markdown- und Codeblockdarstellung.
@@ -124,9 +124,18 @@ npm run package:win
 
 ## Tests und bekannte Grenzen
 
-`npm test` führt automatisierte Node-Tests aus. Der lokale Testlauf für diese Lieferung: **39 Tests bestanden, 0 fehlgeschlagen**. Zusätzlich wurden Node-Syntaxprüfungen und TypeScript-Parserprüfungen für JSX ausgeführt.
+Die aktuelle Branch-Version wurde durch GitHub Actions auf Ubuntu mit Node.js 22.24.0 geprüft:
 
-In der hier verwendeten Arbeitsumgebung war kein vollständiger npm-Dependency-Installationslauf möglich; daher wurde kein echter Vite-Produktionsbuild, kein Electron-Windows-Fensterstart und kein Test der NVIDIA-GPU-Inferenz behauptet. Diese Prüfungen erfolgen beim ersten Start über das Windows-Setup auf dem Ziel-PC.
+- Automatisierte Tests: **48 bestanden, 0 fehlgeschlagen**.
+- Vite-Produktionsbuild: erfolgreich.
+- Node-Syntaxchecks für Electron-Dateien, Skripte und Tests: erfolgreich.
+- npm-Abhängigkeitsinstallation: erfolgreich.
+
+Der Renderer-Build meldet eine große gebündelte Monaco-/Editor-Datei. Der Build ist trotzdem erfolgreich; eine spätere Aufteilung in kleinere Bundles kann die Ladezeit verbessern.
+
+**Noch nicht auf dem Ziel-PC geprüft:** echter Electron-Desktopstart unter Windows 11, PowerShell-Setup, Ollama-Inferenz und GPU-Verhalten auf der GTX 1660 SUPER sowie die vollständige FFmpeg-/whisper.cpp-Videoverarbeitung. Diese Punkte benötigen einen Smoke-Test auf dem Windows-PC.
+
+Clip Studio bewertet Highlights in dieser Preview anhand von Transkript und Zeitstempeln. Visuelle Spielereignisse, Gesichtsausdrücke und Kamerabewegungen werden noch nicht erkannt. Untertitel werden als separate SRT-Dateien exportiert und noch nicht ins Video eingebrannt. TikTok-Upload ist nicht implementiert; Beiträge werden manuell geprüft und hochgeladen.
 
 ## Offizielle Modell-/Runtime-Quellen
 

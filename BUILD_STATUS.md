@@ -1,31 +1,45 @@
-# Build-Status Tasse AI 0.3.0 Alpha
+# Build-Status Tasse AI 0.4.0 Alpha Preview
 
-## Geprüft
-- `node --test tests/*.test.cjs`: 39/39 Tests bestanden.
-- `node --check` für Electron CJS-Dateien, Setup-/Entwicklungsskripte und Testdateien.
-- TypeScript-Parserprüfung für 6 Renderer-JS/JSX-Dateien.
-- Archivprüfung nach Erstellung.
+## GitHub Actions – aktueller Branch-Stand
 
-## Nicht erfolgreich / nicht ausgeführt
-- `npm install --no-audit --no-fund` hat in der isolierten Build-Umgebung das Zeitlimit erreicht; `node_modules` wurde nicht vollständig angelegt.
-- Daher schlägt `npm run build` hier erwartungsgemäß mit `vite: not found` fehl. Das ist kein gemeldeter Quellcode-Buildfehler, sondern die Folge fehlender installierter Abhängigkeiten.
-- Kein echter Electron-Start auf Windows 11 und kein Ollama-/GTX-1660-SUPER-Lauftest.
+Geprüfter Branch-Commit: 408268b40bef9a9901357e4d72606fee5f747d2b
 
-## Erforderliche Prüfung auf dem Windows-PC
-1. `Start-TasseAI.cmd` starten; das Setup installiert die npm-Abhängigkeiten.
-2. Nach erfolgreicher Einrichtung sollte `npm test` erneut ausgeführt und `npm run build` erfolgreich beendet werden.
-3. Anschließend Schnellmodus, Nachdenken (Qwen3), Deep Research, Coding Studio, Live Preview, Git, Modellmanager, Multi-Agent, PC-Aktionen und Sprachfunktionen einzeln testen.
+- Automatisierte Node-Tests: **48/48 bestanden**.
+- npm-Installation der Abhängigkeiten: erfolgreich.
+- Vite-Produktionsbuild: erfolgreich.
+- Node-Syntaxchecks für Electron-, Script- und Testdateien: erfolgreich.
+- Geprüfte GitHub-Actions-Läufe:
+  - Push: https://github.com/Tasseee/Tasseai/actions/runs/50472953640
+  - Pull Request: https://github.com/Tasseee/Tasseai/actions/runs/50472957344
 
+Der Renderer-Build meldet eine große Monaco-/Editor-Bundle-Datei als Größenwarnung. Der Build selbst ist erfolgreich.
 
-## Clip Studio – 0.4.0 Alpha Preview
-- Neue transkriptbasierte Clip-Pipeline, lokale Tool-Konfiguration und Clip-Exportoberfläche ergänzt.
-- Zusätzliche Unit-Tests für SRT-Parsing, Chunking, Zeitgrenzen, Deduplizierung und Untertitel-Zeitverschiebung hinzugefügt.
-- Der Testlauf dieser neuen Branch-Version ist noch auszuführen. Die vorherigen 39 Tests beziehen sich auf 0.3.0 Alpha.
-- FFmpeg-/whisper.cpp-Integrationslauf, echter Windows-Export, Audio-/Transkriptqualität und Electron-UI müssen auf Windows 11 geprüft werden.
+## Noch nicht auf Windows 11 ausgeführt
 
+- Echter Electron-Desktopstart und sichtbare Oberfläche.
+- PowerShell-Ersteinrichtung einschließlich Electron-Vorbereitung.
+- Ollama-Modelllauf und GPU-/VRAM-Verhalten auf der GTX 1660 SUPER.
+- FFmpeg-/FFprobe-Ausführung unter Windows.
+- whisper.cpp-Transkription mit einem lokal ausgewählten GGML-Modell.
+- Vollständiger Clip-Export mit echter Videodatei und Prüfung von Bild, Ton, Untertiteln und Cover.
 
-## CI-Konfiguration
-- GitHub Actions Workflow: .github/workflows/ci.yml
-- Prüft Node-Tests, Vite-Renderer-Build und Syntax der Electron-/Script-/Testdateien.
-- Der Workflow wurde für Pushes auf main und feat/* sowie Pull Requests nach main eingerichtet.
-- Ergebnis dieser Branch-Version erst nach Ausführung des Workflows bestätigen.
+## Clip Studio – aktueller Funktionsumfang
+
+- Videoauswahl und Metadatenprüfung über FFprobe.
+- Lokale Audioextraktion und whisper.cpp-Transkription.
+- Transkriptbasierte Highlight-Bewertung durch ein lokales Ollama-Modell.
+- Profile: Universal, Gaming/Minecraft, Podcast/Stream, Reaction und Tutorial/Wissen.
+- Manuelle Auswahl der Highlight-Vorschläge und lokaler MP4-Export in 9:16 oder Originalformat.
+- Separater Export von Cover-JPG, SRT, Beschreibung/Hashtags und Exportübersicht.
+- Keine automatische TikTok-Veröffentlichung.
+- Keine visuelle Spielereignis-Erkennung und keine fest eingebrannten Untertitel in dieser Preview.
+
+## Sicherheits- und Betriebsgrenzen
+
+- Medienwerkzeuge müssen lokal vorhanden und in Clip Studio ausgewählt werden.
+- Es wird nur eine Analyse gleichzeitig ausgeführt.
+- Große Videos über 40 GB werden abgewiesen; vor der WAV-Extraktion wird der verfügbare Speicher grob geprüft.
+- Temporäre WAV-Dateien werden nach der Transkription entfernt, auch bei Fehler oder Abbruch.
+- Keine automatische Veröffentlichung auf Social-Media-Konten.
+- Materialrechte und Kampagnenregeln müssen vor dem Upload geprüft werden.
+
