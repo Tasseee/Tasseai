@@ -594,6 +594,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .clip-export-cover img { display:block; width:100%; height:100%; object-fit:cover; }
 .clip-cover-time { display:block; margin:7px 9px 0; color:#99a5bc; font-size:8px; }
 .clip-copy-post { justify-content:flex-start; margin:8px 9px 0; font-size:8px; }
+.clip-post-actions { display:flex; flex-wrap:wrap; gap:7px; margin:8px 9px 0; }
+.clip-post-actions .clip-copy-post { margin:0; }
+.clip-prepare-post { font-size:8px; }
 .clip-export-cover span { color:#8f98ab; font-size:8px; }
 .clip-export-item>strong,.clip-export-item>p,.clip-export-item>small { display:block; margin:8px 9px 0; }
 .clip-export-item>strong { color:#e0e4ed; font-size:9px; }
