@@ -13,7 +13,7 @@ const TOOL_OPTIONS = [
   { id: 'ffmpeg', label: 'FFmpeg', help: 'Video schneiden und umwandeln' },
   { id: 'ffprobe', label: 'FFprobe', help: 'Video prüfen und Zeitlänge lesen' },
   { id: 'whisperCli', label: 'whisper-cli.exe', help: 'Lokale Spracherkennung von whisper.cpp' },
-  { id: 'whisperModel', label: 'Whisper-Modell (.bin)', help: 'GGML-Modell für lokale Transkription' },
+  { id: 'whisperModel', label: 'Whisper-Modell', help: 'Mehrsprachige lokale Transkription' },
 ];
 
 function formatDuration(seconds) {
@@ -50,7 +50,6 @@ export default function ClipStudioView({ health }) {
   const [visualEnabled, setVisualEnabled] = useState(() => (health?.models || []).some(item => /vision|qwen.*vl|\bvl\b|moondream|llava|gemma4/i.test(item.name)));
   const [visualPreferenceTouched, setVisualPreferenceTouched] = useState(false);
   const [simpleMode, setSimpleMode] = useState(true);
-  const [showToolSetup, setShowToolSetup] = useState(false);
   const [visionModel, setVisionModel] = useState('qwen2.5vl:3b');
   const [frameInterval, setFrameInterval] = useState('5');
   const [burnSubtitles, setBurnSubtitles] = useState(true);
@@ -128,14 +127,6 @@ export default function ClipStudioView({ health }) {
       setVisionPullStatus('');
       setError((e.message || 'Vision-Modell konnte nicht installiert werden.') + ' Du kannst ein passendes Vision-GGUF auch über Einstellungen → Modellmanager importieren.');
     }
-  };
-
-  const configureTool = async key => {
-    setError(''); setWarning('');
-    try {
-      const result = await window.tasse.setClipTool(key);
-      if (result) setTools(result);
-    } catch (e) { setError(e.message || 'Werkzeug konnte nicht gespeichert werden.'); }
   };
 
   const chooseVideo = async () => {
@@ -229,21 +220,21 @@ export default function ClipStudioView({ health }) {
         </div>
         <div className={`clip-ready-line ${tools?.ready ? 'ready' : 'needs-setup'}`}>
           <span className="clip-ready-dot"/>
-          <span>{tools?.ready ? 'Video-Werkzeuge sind startklar.' : 'Einmalige Einrichtung nötig, bevor du Clips erstellen kannst.'}</span>
-          {!tools?.ready && <button className="quiet-button" onClick={() => setShowToolSetup(value => !value)}>{showToolSetup ? 'Einrichtung schließen' : 'Jetzt einrichten'}</button>}
+          <span>{tools?.ready ? 'Clip Studio ist vollständig eingerichtet und startklar.' : 'Die automatische Clip-Einrichtung ist noch nicht vollständig.'}</span>
+          <button className="quiet-button" onClick={refreshTools} disabled={busy}><RefreshCw size={12}/> Status prüfen</button>
         </div>
-        {(showToolSetup || !simpleMode) && <div className="clip-tool-setup">
-          <p>Diese Programme werden nur einmal ausgewählt. Falls du nicht weißt, wo sie liegen, frag jemanden, der dir beim Einrichten hilft.</p>
+        {!simpleMode && <div className="clip-tool-setup">
+          <p>Du musst nichts herunterladen oder auswählen. Tasse AI richtet diese Programme beim Start über Start-TasseAI.cmd automatisch ein und prüft sie bei jedem Start.</p>
           <div className="clip-tools-grid">
             {TOOL_OPTIONS.map(tool => {
               const item = tools?.tools?.[tool.id];
               return <div className="clip-tool" key={tool.id}>
-                <div><span className={item?.available ? 'clip-tool-dot ok' : 'clip-tool-dot'}/><strong>{tool.label}</strong><small>{item?.available ? 'Bereits eingerichtet' : tool.help}</small></div>
-                <button className="quiet-button" onClick={() => configureTool(tool.id)} disabled={busy}>{item?.available ? 'Ändern' : 'Datei auswählen'}</button>
+                <div><span className={item?.available ? 'clip-tool-dot ok' : 'clip-tool-dot'}/><strong>{tool.label}</strong><small>{item?.available ? 'Installiert und gefunden' : 'Wird beim nächsten App-Start automatisch eingerichtet'}</small></div>
+                <span className="clip-tool-state">{item?.available ? 'Bereit' : 'Wartet'}</span>
               </div>;
             })}
           </div>
-          <p className="clip-footnote">Clip Studio benötigt FFmpeg/FFprobe und whisper.cpp (whisper-cli.exe) mit einem Whisper-Modell. Die Programme werden aus Sicherheitsgründen nicht automatisch von unbekannten Quellen installiert.</p>
+          <p className="clip-footnote">Die Programme liegen im lokalen Tasse-AI-Ordner deines Windows-Benutzers. Bereits korrekt installierte Dateien werden nicht erneut heruntergeladen.</p>
         </div>}
       </section>
 
