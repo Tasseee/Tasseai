@@ -122,7 +122,10 @@ test('agent creates proposal only after reading an existing file and never appli
       JSON.stringify({kind:'plan',steps:['Datei lesen','Änderung vorschlagen']}),
       JSON.stringify({tool:'read_file',path:'main.js'}),
       JSON.stringify({tool:'propose_write',path:'main.js',content:'const number = 2;\n'}),
-      JSON.stringify({tool:'finish',summary:'Vorschlag erstellt.'}),
+      JSON.stringify({decision:'pass',summary:'Diff geprüft; keine konkreten blocker/major Befunde.',issues:[]}),
+      JSON.stringify({tool:'finish',summary:'Vorschlag erstellt; Testvorschlag folgt.'}),
+      JSON.stringify({tool:'propose_terminal',command:'npm test',cwd:'.'}),
+      JSON.stringify({tool:'finish',summary:'Code-Review bestanden. npm test wurde als freizugebender Vorschlag erstellt, aber noch nicht ausgeführt.'}),
     ];
     const fakeOllama={completeJson:async()=>responses.shift()};
     const agent=new AgentService(f.workspaceService,f.proposals,fakeOllama);
@@ -192,7 +195,10 @@ test('agent can search the project and create an exact patch proposal for a larg
       JSON.stringify({ tool: 'search_files', query: 'export const mode' }),
       JSON.stringify({ tool: 'read_file', path: 'large-module.js', startLine: 880, endLine: 905 }),
       JSON.stringify({ tool: 'propose_patch', path: 'large-module.js', edits: [{ find: 'export const mode = "old";', replace: 'export const mode = "new";' }] }),
-      JSON.stringify({ tool: 'finish', summary: 'Patch-Vorschlag erstellt.' }),
+      JSON.stringify({ decision: 'pass', summary: 'Patch geprüft; keine konkreten blocker/major Befunde.', issues: [] }),
+      JSON.stringify({ tool: 'finish', summary: 'Patch-Vorschlag erstellt; Testvorschlag folgt.' }),
+      JSON.stringify({ tool: 'propose_terminal', command: 'npm test', cwd: '.' }),
+      JSON.stringify({ tool: 'finish', summary: 'Patch-Review bestanden. npm test wartet auf Nutzerfreigabe.' }),
     ];
     const fakeOllama = { completeJson: async () => responses.shift() };
     const agent = new AgentService(f.workspaceService, f.proposals, fakeOllama);
@@ -212,6 +218,47 @@ test('agent can search the project and create an exact patch proposal for a larg
     assert.equal(f.proposals.list().length, 1);
     assert.ok(events.some(event => event.type === 'search' && event.matches === 1));
     assert.ok(events.some(event => event.type === 'proposal' && event.proposal.relativePath === 'large-module.js'));
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
+
+
+test('independent self-review rejects a concrete bug and asks the coding agent to retry', async () => {
+  const { AgentService } = require('../electron/agent.cjs');
+  const f = await fixture();
+  try {
+    const file = path.join(f.root, 'review.js');
+    await fs.writeFile(file, 'export const value = 1;\n');
+    const responses = [
+      JSON.stringify({ kind: 'plan', steps: ['Datei lesen', 'Code vorschlagen', 'Review korrigieren'] }),
+      JSON.stringify({ tool: 'read_file', path: 'review.js' }),
+      JSON.stringify({ tool: 'propose_write', path: 'review.js', content: 'export const value = missingName;\n' }),
+      JSON.stringify({ decision: 'revise', summary: 'Der neue Bezeichner ist nicht definiert.', issues: [{ severity: 'major', description: 'missingName ist nicht definiert und führt beim Verwenden zu einem Fehler.', recommendation: 'Verwende einen vorhandenen Wert oder definiere den Bezeichner.' }] }),
+      JSON.stringify({ tool: 'read_file', path: 'review.js' }),
+      JSON.stringify({ tool: 'propose_write', path: 'review.js', content: 'export const value = 2;\n' }),
+      JSON.stringify({ decision: 'pass', summary: 'Die konkrete Änderung wurde erneut geprüft.', issues: [] }),
+      JSON.stringify({ tool: 'finish', summary: 'Korrigierter Vorschlag erstellt.' }),
+      JSON.stringify({ tool: 'propose_terminal', command: 'npm test', cwd: '.' }),
+      JSON.stringify({ tool: 'finish', summary: 'Review bestanden; Tests warten auf Freigabe.' }),
+    ];
+    const fakeOllama = { completeJson: async () => responses.shift() };
+    const agent = new AgentService(f.workspaceService, f.proposals, fakeOllama);
+    const events = [];
+    agent.start({ workspaceId: f.workspace.id, task: 'Erzeuge eine gültige Änderung.' }, event => events.push(event));
+    await new Promise((resolve, reject) => {
+      const start = Date.now();
+      const poll = () => {
+        if (events.some(event => event.type === 'complete')) resolve();
+        else if (events.some(event => event.type === 'error')) reject(new Error(events.find(event => event.type === 'error').message));
+        else if (Date.now() - start > 5000) reject(new Error('Agent self-review test timeout'));
+        else setTimeout(poll, 10);
+      };
+      poll();
+    });
+    assert.equal(f.proposals.list().length, 1, 'the rejected proposal must be discarded');
+    assert.equal(f.proposals.list()[0].newContent, 'export const value = 2;\n');
+    assert.equal(events.filter(event => event.type === 'self_review' && event.status === 'revise').length, 1);
+    assert.ok(events.some(event => event.type === 'self_review' && event.status === 'pass'));
+    assert.equal(await fs.readFile(file, 'utf8'), 'export const value = 1;\n');
   } finally { await fs.rm(f.base, { recursive: true, force: true }); }
 });
 

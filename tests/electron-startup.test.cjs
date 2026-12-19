@@ -5,11 +5,12 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const setup = fs.readFileSync(path.join(root, 'setup', 'Setup-TasseAI.ps1'), 'utf8').replace(/^\uFEFF/, '');
 const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'src', 'App.jsx'), 'utf8');
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const ensure = fs.readFileSync(path.join(root, 'scripts', 'ensure-electron.mjs'), 'utf8');
 
 test('Electron binary is explicitly preinstalled and verified before app start', () => {
-  assert.equal(packageJson.version, '0.3.0');
+  assert.equal(packageJson.version, '0.5.0-alpha.1');
   assert.equal(packageJson.scripts.prestart, 'node scripts/ensure-electron.mjs');
   assert.match(setup, /scripts\\ensure-electron\.mjs/);
   assert.match(ensure, /install\.js/);
@@ -54,13 +55,33 @@ test('optional GPU launcher is separate from safe default launcher', () => {
 test('release metadata and Electron retry documentation stay aligned', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'TASSE_AI_0.3.0_CHANGELOG.md'), 'utf8');
-  assert.equal(packageJson.version, '0.3.0');
+  assert.equal(packageJson.version, '0.5.0-alpha.1');
   assert.match(readme, /Electron wird durch `scripts\/ensure-electron\.mjs` vor dem App-Start separat vorbereitet/);
   assert.match(changelog, /Vier auswählbare Modi/);
   assert.match(changelog, /Projektbezogene Gedächtnisnotizen/);
-  assert.match(setup, /\$SetupVersion = '0\.3\.0'/);
+  assert.match(setup, /\$SetupVersion = '0\.5\.0-alpha\.1'/);
 });
 
+
+test('chat, coding and clip views share animated live status for actual work events', () => {
+  const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
+  const coding = fs.readFileSync(path.join(root, 'src', 'views', 'CodingView.jsx'), 'utf8');
+  const clips = fs.readFileSync(path.join(root, 'src', 'views', 'ClipStudioView.jsx'), 'utf8');
+  const generating = fs.readFileSync(path.join(root, 'src', 'components', 'Generating.jsx'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'src', 'styles.css'), 'utf8');
+  assert.match(chat, /<Generating label=\{researchStatus \|\| 'Antwort wird erstellt'\}/);
+  assert.match(chat, /tg-track/);
+  assert.match(coding, /agentActivityLabel\(events\.at\(-1\)\)/);
+  assert.match(clips, /<Generating label=\{progress\}/);
+  assert.match(generating, /aria-live="polite"/);
+  assert.match(styles, /@keyframes tg-spin/);
+  assert.match(styles, /prefers-reduced-motion: reduce/);
+});
+
+test('chat remains mounted in the background so chat video jobs can finish after navigation', () => {
+  assert.match(app, /display: page === 'chat' \? 'contents' : 'none'/);
+  assert.match(app, /<ChatView health=\{health\}/);
+});
 
 test('chat exposes Schnell, Nachdenken, Deep Research and Coding modes with explicit thinking', () => {
   const services = fs.readFileSync(path.join(root, 'electron', 'services.cjs'), 'utf8');

@@ -1,0 +1,308 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Generating from '../components/Generating.jsx';
+import { AlertCircle, CheckCircle2, Clapperboard, Film, FolderOpen, Play, RefreshCw, Scissors, Settings2, Square, Upload, Video, Eye, Captions, Download } from 'lucide-react';
+
+const PROFILE_OPTIONS = [
+  { id: 'universal', label: 'Universal' },
+  { id: 'gaming', label: 'Gaming / Minecraft' },
+  { id: 'podcast', label: 'Podcast / Stream' },
+  { id: 'reaction', label: 'Reaction' },
+  { id: 'tutorial', label: 'Tutorial / Wissen' },
+];
+const TOOL_OPTIONS = [
+  { id: 'ffmpeg', label: 'FFmpeg', help: 'Video schneiden und umwandeln' },
+  { id: 'ffprobe', label: 'FFprobe', help: 'Video prüfen und Zeitlänge lesen' },
+  { id: 'whisperCli', label: 'whisper-cli.exe', help: 'Lokale Spracherkennung von whisper.cpp' },
+  { id: 'whisperModel', label: 'Whisper-Modell (.bin)', help: 'GGML-Modell für lokale Transkription' },
+];
+
+function formatDuration(seconds) {
+  const value = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(value / 3600);
+  const m = Math.floor((value % 3600) / 60);
+  const s = value % 60;
+  return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0')
+    : m + ':' + String(s).padStart(2, '0');
+}
+
+export default function ClipStudioView({ health }) {
+  const [tools, setTools] = useState(null);
+  const [video, setVideo] = useState(null);
+  const [profile, setProfile] = useState('universal');
+  const [clipCount, setClipCount] = useState('5');
+  const [minDuration, setMinDuration] = useState('20');
+  const [maxDuration, setMaxDuration] = useState('60');
+  const [format, setFormat] = useState('vertical');
+  const [jobId, setJobId] = useState('');
+  const [candidates, setCandidates] = useState([]);
+  const [selected, setSelected] = useState([]);
+  const [exports, setExports] = useState([]);
+  const [outputDirectory, setOutputDirectory] = useState('');
+  const [progress, setProgress] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [analysisRunning, setAnalysisRunning] = useState(false);
+  const [error, setError] = useState('');
+  const [warning, setWarning] = useState('');
+  const [visualEnabled, setVisualEnabled] = useState(() => (health?.models || []).some(item => item.name === 'qwen2.5vl:3b'));
+  const [simpleMode, setSimpleMode] = useState(true);
+  const [showToolSetup, setShowToolSetup] = useState(false);
+  const [visionModel, setVisionModel] = useState('qwen2.5vl:3b');
+  const [frameInterval, setFrameInterval] = useState('5');
+  const [burnSubtitles, setBurnSubtitles] = useState(true);
+  const [visionPullId, setVisionPullId] = useState('');
+  const [visionPullStatus, setVisionPullStatus] = useState('');
+  const [knownModels, setKnownModels] = useState(() => (health?.models || []).map(item => item.name));
+  const visionModels = useMemo(() => knownModels.filter(name => /vision|\bvl\b|moondream|llava|gemma4/i.test(name)), [knownModels]);
+  const visionModelReady = knownModels.includes(visionModel);
+  const model = useMemo(() => {
+    const models = (health && health.models) || [];
+    return models.find(item => item.name === 'qwen3:4b')?.name || models[0]?.name || 'qwen3:4b';
+  }, [health]);
+  const modelReady = Boolean(health?.ok && health.models?.some(item => item.name === model));
+
+  const refreshTools = useCallback(async () => {
+    try { setTools(await window.tasse.clipStatus()); }
+    catch (e) { setError(e.message || 'Clip-Werkzeuge konnten nicht geprüft werden.'); }
+  }, []);
+
+  useEffect(() => { refreshTools(); }, [refreshTools]);
+  useEffect(() => setKnownModels((health?.models || []).map(item => item.name)), [health?.models]);
+  useEffect(() => window.tasse.onModelEvent(event => {
+    if (!visionPullId || event.id !== visionPullId) return;
+    if (event.type === 'progress') {
+      const progressValue = event.progress || {};
+      setVisionPullStatus(progressValue.status || progressValue.digest || 'Vision-Modell wird geladen …');
+    }
+    if (event.type === 'complete') {
+      setVisionPullId('');
+      setVisionPullStatus('');
+      window.tasse.health().then(result => {
+        if (result?.models) setKnownModels(result.models.map(item => item.name));
+      }).catch(() => undefined);
+    }
+    if (event.type === 'error' || event.type === 'cancelled') {
+      setVisionPullId('');
+      setVisionPullStatus('');
+      if (event.type === 'error') setError((event.message || 'Vision-Modell konnte nicht installiert werden.') + ' Du kannst ein passendes Vision-GGUF auch über Einstellungen → Modellmanager importieren.');
+    }
+  }), [visionPullId]);
+  useEffect(() => window.tasse.onClipEvent(event => {
+    if (jobId && event.jobId && event.jobId !== jobId) return;
+    if (event.type === 'progress' || event.type === 'export-progress') setProgress(event.message || 'Verarbeitung läuft …');
+    if (event.type === 'warning') setWarning(event.message || 'Ein Teil der Analyse war nicht verfügbar.');
+    if (event.type === 'complete') {
+      setCandidates(Array.isArray(event.candidates) ? event.candidates : []);
+      setSelected((event.candidates || []).map(item => item.id));
+      setProgress('Analyse abgeschlossen.');
+      setBusy(false);
+      setAnalysisRunning(false);
+      if (event.warning) setWarning(event.warning);
+    }
+    if (event.type === 'error') { setError(event.message || 'Clip-Analyse fehlgeschlagen.'); setBusy(false); setAnalysisRunning(false); setProgress(''); }
+    if (event.type === 'cancelled') { setBusy(false); setAnalysisRunning(false); setProgress('Analyse abgebrochen.'); }
+    if (event.type === 'export-complete') setOutputDirectory(event.outputDirectory || '');
+  }), [jobId]);
+
+
+  const installVisionModel = async () => {
+    if (visionPullId) return;
+    setError('');
+    setVisionPullStatus('Vision-Modell-Download wird gestartet …');
+    try {
+      const result = await window.tasse.pullModel(visionModel);
+      setVisionPullId(result.id);
+    } catch (e) {
+      setVisionPullStatus('');
+      setError((e.message || 'Vision-Modell konnte nicht installiert werden.') + ' Du kannst ein passendes Vision-GGUF auch über Einstellungen → Modellmanager importieren.');
+    }
+  };
+
+  const configureTool = async key => {
+    setError(''); setWarning('');
+    try {
+      const result = await window.tasse.setClipTool(key);
+      if (result) setTools(result);
+    } catch (e) { setError(e.message || 'Werkzeug konnte nicht gespeichert werden.'); }
+  };
+
+  const chooseVideo = async () => {
+    setError(''); setWarning(''); setExports([]); setCandidates([]); setSelected([]); setJobId('');
+    try {
+      const result = await window.tasse.pickClipVideo();
+      if (result) setVideo(result);
+    } catch (e) { setError(e.message || 'Video konnte nicht geöffnet werden.'); }
+  };
+
+  const startAnalysis = async () => {
+    if (!video || !tools?.ready || busy) return;
+    setError(''); setWarning(''); setCandidates([]); setSelected([]); setExports([]);
+    setBusy(true); setAnalysisRunning(true); setProgress('Analyse wird gestartet …');
+    try {
+      const result = await window.tasse.startClipAnalysis({
+        videoPath: video.path,
+        model,
+        profile,
+        clipCount: Number(clipCount),
+        minDuration: Number(minDuration),
+        maxDuration: Number(maxDuration),
+        contextLength: 4096,
+        visual: visualEnabled,
+        visionModel,
+        frameInterval: Number(frameInterval),
+      });
+      setJobId(result.jobId);
+    } catch (e) { setError(e.message || 'Analyse konnte nicht gestartet werden.'); setBusy(false); setAnalysisRunning(false); setProgress(''); }
+  };
+
+  const cancelAnalysis = async () => {
+    if (!jobId) return;
+    try { await window.tasse.cancelClipAnalysis(jobId); }
+    catch (e) { setError(e.message || 'Analyse konnte nicht abgebrochen werden.'); }
+  };
+
+  const toggleSelected = id => setSelected(current => current.includes(id)
+    ? current.filter(value => value !== id) : [...current, id]);
+
+  const exportSelected = async () => {
+    if (!jobId || !selected.length || busy) return;
+    setBusy(true); setError(''); setProgress('Export wird vorbereitet …'); setOutputDirectory('');
+    try {
+      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, burnSubtitles });
+      if (result) {
+        setExports(result.clips || []);
+        setOutputDirectory(result.outputDirectory || '');
+        const subtitleWarnings = [...new Set((result.clips || []).map(item => item.subtitleWarning).filter(Boolean))];
+        if (subtitleWarnings.length) setWarning(subtitleWarnings.join(' '));
+        setProgress((result.clips || []).length + ' Clips wurden exportiert.');
+      } else setProgress('Export abgebrochen.');
+    } catch (e) { setError(e.message || 'Clip-Export fehlgeschlagen.'); }
+    finally { setBusy(false); }
+  };
+
+  const openOutput = async () => {
+    if (!outputDirectory) return;
+    try { await window.tasse.openClipOutput(outputDirectory); }
+    catch (e) { setError(e.message || 'Exportordner konnte nicht geöffnet werden.'); }
+  };
+
+  const openTikTok = async () => {
+    try { await window.tasse.openTikTokUpload(); }
+    catch (e) { setError(e.message || 'TikTok konnte nicht geöffnet werden.'); }
+  };
+
+  return <section className="clip-page">
+    <header className="page-topbar clip-page-topbar">
+      <div><div className="eyebrow">VIDEO-ASSISTENT</div><h1>Video-Clips</h1><p className="topbar-subtitle">Wähle ein Video. Tasse AI findet spannende Stellen und macht fertige Kurzvideos daraus.</p></div>
+      <div className="clip-header-actions">
+        <button className="secondary-button" onClick={() => setSimpleMode(value => !value)}>{simpleMode ? <Settings2 size={13}/> : <CheckCircle2 size={13}/>} {simpleMode ? 'Mehr Einstellungen' : 'Einfache Ansicht'}</button>
+        {!simpleMode && <button className="secondary-button" onClick={refreshTools} disabled={busy}><RefreshCw size={13}/> Werkzeuge prüfen</button>}
+      </div>
+    </header>
+
+    <div className="clip-content">
+      <section className="clip-card clip-setup">
+        <div className="clip-card-heading"><div className="clip-heading-icon"><Clapperboard size={18}/></div><div><h2>Schritt 1 · Video auswählen</h2><p>Du brauchst nur dein Video. Den Rest erledigt Tasse AI.</p></div></div>
+        <div className="clip-source-row">
+          <div className="clip-source-info"><Video size={20}/><div><strong>{video ? video.name : 'Welches Video sollen wir bearbeiten?'}</strong><small>{video ? formatDuration(video.duration) + ' · ' + video.width + ' × ' + video.height : 'Unterstützt MP4, MOV, MKV, WebM und weitere Formate.'}</small></div></div>
+          <button className="primary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> {video ? 'Anderes Video wählen' : 'Video auswählen'}</button>
+        </div>
+        <div className={`clip-ready-line ${tools?.ready ? 'ready' : 'needs-setup'}`}>
+          <span className="clip-ready-dot"/>
+          <span>{tools?.ready ? 'Video-Werkzeuge sind startklar.' : 'Einmalige Einrichtung nötig, bevor du Clips erstellen kannst.'}</span>
+          {!tools?.ready && <button className="quiet-button" onClick={() => setShowToolSetup(value => !value)}>{showToolSetup ? 'Einrichtung schließen' : 'Jetzt einrichten'}</button>}
+        </div>
+        {(showToolSetup || !simpleMode) && <div className="clip-tool-setup">
+          <p>Diese Programme werden nur einmal ausgewählt. Falls du nicht weißt, wo sie liegen, frag jemanden, der dir beim Einrichten hilft.</p>
+          <div className="clip-tools-grid">
+            {TOOL_OPTIONS.map(tool => {
+              const item = tools?.tools?.[tool.id];
+              return <div className="clip-tool" key={tool.id}>
+                <div><span className={item?.available ? 'clip-tool-dot ok' : 'clip-tool-dot'}/><strong>{tool.label}</strong><small>{item?.available ? 'Bereits eingerichtet' : tool.help}</small></div>
+                <button className="quiet-button" onClick={() => configureTool(tool.id)} disabled={busy}>{item?.available ? 'Ändern' : 'Datei auswählen'}</button>
+              </div>;
+            })}
+          </div>
+          <p className="clip-footnote">Clip Studio benötigt FFmpeg/FFprobe und whisper.cpp (whisper-cli.exe) mit einem Whisper-Modell. Die Programme werden aus Sicherheitsgründen nicht automatisch von unbekannten Quellen installiert.</p>
+        </div>}
+      </section>
+
+      <section className="clip-card">
+        <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>Schritt 2 · Highlights finden</h2><p>Die KI sucht automatisch spannende Momente. Du kannst die Ergebnisse danach selbst auswählen.</p></div></div>
+        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>5 Clips · Hochformat für TikTok und Shorts · Untertitel eingeschaltet</span></div>}
+        {!simpleMode && <div className="clip-options">
+          <label><span>Profil</span><select value={profile} onChange={e => setProfile(e.target.value)}>{PROFILE_OPTIONS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+          <label><span>Anzahl der Clips</span><select value={clipCount} onChange={e => setClipCount(e.target.value)}>{['3', '5', '8', '12', '20'].map(x => <option key={x} value={x}>{x} Highlights</option>)}</select></label>
+          <label><span>Minimale Länge</span><select value={minDuration} onChange={e => setMinDuration(e.target.value)}>{['15', '20', '30'].map(x => <option key={x} value={x}>{x} Sekunden</option>)}</select></label>
+          <label><span>Maximale Länge</span><select value={maxDuration} onChange={e => setMaxDuration(e.target.value)}>{['45', '60', '75', '90'].map(x => <option key={x} value={x}>{x} Sekunden</option>)}</select></label>
+          <label><span>Exportformat</span><select value={format} onChange={e => setFormat(e.target.value)}><option value="vertical">9:16 · 1080 × 1920</option><option value="original">Originalformat</option></select></label>
+        </div>}
+        {!simpleMode && <div className="clip-enhanced-options">
+          <label className="clip-check-option">
+            <input type="checkbox" checked={visualEnabled} onChange={e => setVisualEnabled(e.target.checked)}/>
+            <span><Eye size={14}/><strong>Visuelle Highlights erkennen</strong><small>Bildinhalte, Spielereignisse und sichtbare Wendungen lokal analysieren</small></span>
+          </label>
+          <label className="clip-check-option">
+            <input type="checkbox" checked={burnSubtitles} onChange={e => setBurnSubtitles(e.target.checked)}/>
+            <span><Captions size={14}/><strong>Untertitel ins Video einbrennen</strong><small>Untertitel bleiben direkt sichtbar; SRT wird zusätzlich gespeichert</small></span>
+          </label>
+          {visualEnabled && <div className="clip-vision-settings">
+            <label><span>Lokales Vision-Modell</span><select value={visionModel} onChange={e => setVisionModel(e.target.value)}>
+              {[...new Set([visionModel, ...visionModels, 'qwen2.5vl:3b'])].map(name => <option key={name} value={name}>{name}{knownModels.includes(name) ? ' · installiert' : ' · nicht installiert'}</option>)}
+            </select></label>
+            <label><span>Bildabstand</span><select value={frameInterval} onChange={e => setFrameInterval(e.target.value)}>
+              <option value="2">2 Sekunden · genauer, langsamer</option>
+              <option value="5">5 Sekunden · empfohlen</option>
+              <option value="8">8 Sekunden · schneller</option>
+              <option value="12">12 Sekunden · grob</option>
+            </select></label>
+            {visionModelReady ? <small>Lokales Vision-Modell ist installiert.</small> : <small>Benötigt Ollama 0.7.0 oder neuer. Das Modell benötigt ca. 3,2 GB Download.</small>}
+            {!visionModelReady && <button className="secondary-button" onClick={installVisionModel} disabled={Boolean(visionPullId) || busy}>
+              <Download size={13}/>{visionPullId ? 'Vision-Modell wird geladen …' : 'Vision-Modell installieren · ca. 3,2 GB'}
+            </button>}
+            {visionPullStatus && <small className="clip-vision-progress">{visionPullStatus}</small>}
+          </div>}
+        </div>}
+        <div className="clip-action-row">
+          <span className="clip-model-note">{modelReady ? 'KI bereit' : 'Die lokale KI ist gerade nicht verbunden.'}{visualEnabled ? ' · Bildanalyse aktiv' : ' · Sprach- und Untertitelanalyse'}</span>{!modelReady && <span className="clip-model-note">Starte Ollama oder prüfe die Einstellungen.</span>}
+          {analysisRunning && jobId
+            ? <button className="stop-agent" onClick={cancelAnalysis}><Square size={12}/> Analyse stoppen</button>
+            : <button className="primary-button clip-main-action" disabled={!video || !tools?.ready || !modelReady || (visualEnabled && !visionModelReady) || busy} onClick={startAnalysis}><Play size={14}/> {busy ? 'Bitte kurz warten …' : 'Highlights für mich finden'}</button>}
+        </div>
+        {progress && <div className="clip-progress clip-generating"><Generating label={progress} /></div>}
+        {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
+        {candidates.length > 0 && <div className="clip-results">
+          <div className="clip-results-heading"><strong>{candidates.length} Highlights erkannt</strong><span>{simpleMode ? 'Die spannendsten Vorschläge zuerst' : 'Nach redaktionellem Potenzial sortiert'}</span></div>
+          {candidates.map((item, index) => <label className="clip-candidate" key={item.id}>
+            <input type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleSelected(item.id)}/>
+            <div className="clip-candidate-main">
+              <div className="clip-candidate-title"><strong>{index + 1}. {item.title}</strong><span>{simpleMode ? (item.source === 'visual' ? 'Im Bild erkannt' : 'Im Ton erkannt') : item.score + '/100 · ' + (item.source === 'visual' ? 'Bild' : 'Sprache')}</span></div>
+              <small>{formatDuration(item.start)} – {formatDuration(item.end)} · {formatDuration(item.end - item.start)}</small>
+              <p>{item.reason}</p>{item.source === 'visual' && <small className="clip-visual-label">{simpleMode ? 'Auch anhand des Bildes erkannt' : 'Visuell erkannt' + (item.eventType ? ' · ' + item.eventType : '')}</small>}
+              <div className="clip-caption-preview">{item.caption} {item.hashtags.map(tag => '#' + tag).join(' ')}</div>
+            </div>
+          </label>)}
+          <div className="clip-export-row">
+            <span>{selected.length} von {candidates.length} ausgewählt</span>
+            <button className="primary-button" disabled={!selected.length || busy} onClick={exportSelected}><Download size={13}/> {selected.length} Clips erstellen und speichern</button>
+          </div>
+        </div>}
+      </section>
+
+      {exports.length > 0 && <section className="clip-card">
+        <div className="clip-card-heading"><div className="clip-heading-icon"><CheckCircle2 size={18}/></div><div><h2>3. Fertige Clips</h2><p>Videodateien, Cover, Untertitel und Beschreibung liegen im Exportordner.</p></div><div className="clip-header-actions"><button className="secondary-button" onClick={openOutput}><FolderOpen size={13}/> Clips ansehen</button><button className="primary-button" onClick={openTikTok}><Upload size={13}/> TikTok öffnen</button></div></div>
+        <div className="clip-export-grid">
+          {exports.map(item => <article className="clip-export-item" key={item.id}>
+            <div className="clip-export-cover"><Film size={24}/><span>Cover gespeichert</span></div>
+            <strong>{item.title}</strong>
+            <p>{item.caption}</p>
+            <small>{item.hashtags.map(tag => '#' + tag).join(' ')}</small>
+            <div className="clip-file-links"><span>MP4</span><span>Cover JPG</span>{item.srtUrl && <span>SRT</span>}<span>Beschreibung TXT</span></div>
+          </article>)}
+        </div>
+      </section>}
+
+      <details className="clip-help-details"><summary><AlertCircle size={14}/> Noch Fragen? Was macht Tasse AI mit meinem Video?</summary><p>Dein Video wird lokal auf diesem Computer analysiert. Die KI findet mögliche Höhepunkte, aber garantiert keine Aufrufe. Prüfe jeden Clip vor dem Veröffentlichen und verwende nur Videos, die du bearbeiten und hochladen darfst. TikTok wird nur geöffnet – du entscheidest selbst, ob du etwas veröffentlichst.</p></details>
+      {error && <div className="inline-error"><AlertCircle size={14}/>{error}</div>}
+    </div>
+  </section>;
+}

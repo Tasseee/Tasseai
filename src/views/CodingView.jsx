@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
+import Generating from '../components/Generating.jsx';
 import {
   Braces, Check, ChevronDown, ChevronRight, FileCode2, Folder, FolderOpen,
   FolderPlus, Play, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Sparkles, X,
@@ -22,6 +23,54 @@ function languageFor(file) {
 function flatten(nodes) {
   return nodes.flatMap(node => node.kind === 'directory' ? flatten(node.children || []) : [node]);
 }
+const BEGINNER_TASKS = [
+  { title: 'Eine Website erstellen', prompt: 'Erstelle in meinem Projekt eine moderne, schöne und für Handys passende Website. Erkläre mir danach einfach, welche Dateien neu sind und wie ich die Website öffne.' },
+  { title: 'Einen Fehler beheben', prompt: 'Untersuche mein Projekt nach dem Fehler, finde die Ursache und schlage eine sichere Korrektur vor. Erkläre mir den Fehler in einfachen Worten.' },
+  { title: 'Mein Spiel verbessern', prompt: 'Schau dir mein Spielprojekt an und schlage eine kleine sinnvolle Verbesserung vor. Achte auf die vorhandene Technik und erkläre mir die Änderung einfach.' },
+  { title: 'Code erklären lassen', prompt: 'Erkläre mir mein Projekt in einfachen Worten. Zeige mir die wichtigsten Dateien und sage, wo ich typische Dinge ändern kann. Ändere noch nichts.' },
+];
+
+function beginnerEventTitle(event) {
+  if (!event) return 'Tasse AI arbeitet an deinem Projekt …';
+  if (event.type === 'plan') return 'Tasse AI hat einen Arbeitsplan erstellt.';
+  if (event.type === 'step') {
+    const label = String(event.label || '').toLowerCase();
+    if (label.includes('projektstruktur')) return 'Schaut sich dein Projekt an …';
+    if (label.includes('review') || label.includes('prüf')) return 'Prüft die vorgeschlagene Änderung …';
+    if (label.includes('datei') || label.includes('lese')) return 'Liest die passenden Projektdateien …';
+    return event.label || 'Bearbeitet den nächsten Schritt …';
+  }
+  if (event.type === 'search') return 'Sucht die passenden Stellen in deinem Projekt …';
+  if (event.type === 'file_read') return 'Schaut sich ' + event.relativePath + ' an …';
+  if (event.type === 'self_review') return event.status === 'revise'
+    ? 'Hat einen möglichen Fehler gefunden und verbessert den Vorschlag …'
+    : event.status === 'pass' ? 'Die zusätzliche Prüfung ist abgeschlossen.' : 'Prüft die Änderung noch genauer …';
+  if (event.type === 'proposal') return 'Eine Änderung ist bereit – du kannst sie jetzt prüfen.';
+  if (event.type === 'terminal_proposal') return 'Ein Test steht bereit. Du entscheidest, ob er gestartet wird.';
+  if (event.type === 'multiagent_progress') return event.role === 'Reviewer' ? 'Eine zweite KI-Prüfung läuft …' : 'Mehrere KI-Schritte arbeiten an deiner Aufgabe …';
+  if (event.type === 'complete') return 'Fertig! Schau dir die vorgeschlagenen Änderungen unten an.';
+  if (event.type === 'error') return 'Etwas hat nicht geklappt: ' + event.message;
+  if (event.type === 'cancelled') return 'Der Vorgang wurde gestoppt.';
+  return 'Tasse AI arbeitet an deinem Projekt …';
+}
+function agentActivityLabel(event) {
+  if (!event) return 'Coding-Agent arbeitet …';
+  if (event.type === 'step') return event.label || 'Nächsten Arbeitsschritt vorbereiten';
+  if (event.type === 'search') return `Durchsuche das Projekt nach „${event.query}“`;
+  if (event.type === 'file_read') return `Lese ${event.relativePath}`;
+  if (event.type === 'self_review') {
+    if (event.status === 'revise') return `Review hat Punkte gefunden – ${event.relativePath} wird überarbeitet`;
+    if (event.status === 'pass') return `Review prüft ${event.relativePath}: keine größeren Befunde`;
+    return `Prüfe Änderung an ${event.relativePath}`;
+  }
+  if (event.type === 'proposal') return `Änderungsvorschlag für ${event.proposal?.relativePath || 'Datei'} vorbereitet`;
+  if (event.type === 'terminal_proposal') return `Testbefehl ${event.proposal?.command || ''} wartet auf Freigabe`;
+  if (event.type === 'multiagent_progress') return `${event.role || 'Agent'}: ${event.message || 'arbeitet'}`;
+  if (event.type === 'multiagent_review') return 'Reviewer prüft die Änderungsvorschläge';
+  if (event.type === 'plan') return 'Arbeitsplan erstellt – Umsetzung wird vorbereitet';
+  return 'Coding-Agent arbeitet …';
+}
+
 
 function chooseAgentModel(selection, installed) {
   if (selection !== 'auto') return selection;
@@ -36,6 +85,7 @@ function chooseAgentModel(selection, installed) {
 
 export default function CodingView({ health }) {
   const [workspace, setWorkspace] = useState(null);
+  const [simpleMode, setSimpleMode] = useState(true);
   const [tree, setTree] = useState([]);
   const [selected, setSelected] = useState(null);
   const [value, setValue] = useState('');
@@ -334,19 +384,70 @@ ${selected.relativePath}`)) return;
   return (
     <section className="coding-page">
       <header className="page-topbar coding-topbar">
-        <div><div className="eyebrow">DEVELOPMENT STUDIO</div><h1>Coding Workspace</h1><p className="topbar-subtitle">Dein Projekt. Dein lokales Modell. Volle Kontrolle über Änderungen.</p></div>
+        <div><div className="eyebrow">DEIN PROGRAMMIER-ASSISTENT</div><h1>Code-Hilfe</h1><p className="topbar-subtitle">Beschreibe einfach, was du bauen oder reparieren möchtest. Tasse AI hilft dir Schritt für Schritt.</p></div>
         <div className="topbar-actions">
-          <span className={`connection ${health?.ok ? 'online' : 'offline'}`}>{health?.ok ? '● Ollama verbunden' : '● Modell offline'}</span>
-          <button className="primary-button" onClick={openFolder} disabled={busy || Boolean(activeRun)}><FolderPlus size={16}/> Projekt öffnen</button>
+          <span className={`connection ${health?.ok ? 'online' : 'offline'}`}>{health?.ok ? '● KI bereit' : '● KI offline'}</span>
+          <button className="secondary-button" onClick={() => setSimpleMode(value => !value)}>{simpleMode ? <Braces size={14}/> : <Sparkles size={14}/>} {simpleMode ? 'Expertenansicht' : 'Einfache Ansicht'}</button>
+          {(!simpleMode || !workspace) && <button className="primary-button" onClick={openFolder} disabled={busy || Boolean(activeRun)}><FolderPlus size={16}/> {workspace ? 'Projekt wechseln' : 'Projekt auswählen'}</button>}
         </div>
       </header>
       {(error || notice) && <div className={error ? 'inline-error' : 'inline-notice'} role="status">{error || notice}<button onClick={() => { setError(''); setNotice(''); }} aria-label="Meldung schließen"><X size={14}/></button></div>}
-      {workspace && <div className="workspace-feature-bar">
+      {workspace && !simpleMode && <div className="workspace-feature-bar">
         <details className="workspace-tool"><summary><GitBranch size={14}/> Git</summary><div className="workspace-tool-content"><div className="tool-button-row"><button onClick={refreshGit} disabled={toolBusy}>Status</button><button onClick={showGitDiff} disabled={toolBusy}>Diff</button><button onClick={showGitLog} disabled={toolBusy}>Verlauf</button></div>{gitStatus && <pre>{gitStatus.stdout || gitStatus.stderr || 'Git-Status leer.'}</pre>}{gitDiff && <pre>{gitDiff}</pre>}{gitLog && <pre>{gitLog}</pre>}<div className="git-commit-row"><input value={commitMessage} onChange={event => setCommitMessage(event.target.value)} placeholder="Commit-Nachricht" maxLength={120}/><button onClick={createCommit} disabled={toolBusy || !commitMessage.trim()}>Commit erstellen</button></div><small>Commit stagt alle Projektänderungen. Vorherige Bestätigung erforderlich.</small></div></details>
         <details className="workspace-tool"><summary><Database size={14}/> Projektgedächtnis ({projectMemory.length})</summary><div className="workspace-tool-content"><textarea value={memoryDraft} onChange={event => setMemoryDraft(event.target.value)} placeholder="Projektregel, Architekturhinweis oder wichtige Entscheidung …" rows={2}/><button onClick={saveProjectMemory} disabled={!memoryDraft.trim()}>Notiz speichern</button>{projectMemory.map(item => <article className="project-memory-item" key={item.id}><span>{item.text}</span><button onClick={() => deleteProjectMemory(item.id)} title="Notiz löschen"><Trash2 size={12}/></button></article>)}</div></details>
         <details className="workspace-tool"><summary><Monitor size={14}/> PC-Agent</summary><div className="workspace-tool-content"><p>Nur fest erlaubte Aktionen. Jede Aktion wird vor dem Start bestätigt.</p><div className="tool-button-row"><button onClick={openProjectOnPc}><FolderOpen size={12}/> Projekt öffnen</button><button onClick={openSelectedOnPc} disabled={!selected}><ExternalLink size={12}/> Datei öffnen</button></div><div className="tool-button-row"><button onClick={() => launchAllowedApp('notepad')}>Editor</button><button onClick={() => launchAllowedApp('calculator')}>Rechner</button></div></div></details>
       </div>}
-      <div className="coding-grid">
+      {simpleMode && <section className="beginner-coding">
+        <div className="beginner-coding-intro">
+          <span className="beginner-step">SCHRITT 1 · DEIN VORHABEN</span>
+          <h2>Was soll Tasse AI für dich machen?</h2>
+          <p>Du musst keine Programmiersprache kennen und keine Dateien selbst suchen. Beschreibe dein Ziel einfach in deinen eigenen Worten.</p>
+        </div>
+        <div className={`beginner-project-status ${workspace ? 'has-project' : ''}`}>
+          <div className="beginner-project-icon"><FolderOpen size={19}/></div>
+          <div><strong>{workspace ? workspace.displayName : 'Zuerst dein Projekt auswählen'}</strong><small>{workspace ? 'Projekt ist geöffnet. Tasse AI kann die Dateien lesen und Änderungen vorschlagen.' : 'Wähle den Ordner deiner Website, deines Spiels oder deiner App. Du hast noch keinen? Im Auswahlfenster kannst du einen neuen Ordner anlegen, zum Beispiel „MeineWebsite“.'}</small></div>
+          <button className={workspace ? 'secondary-button' : 'primary-button'} onClick={openFolder} disabled={busy || Boolean(activeRun)}><FolderPlus size={14}/>{workspace ? 'Wechseln' : 'Ordner auswählen'}</button>
+        </div>
+        <div className="beginner-task-label">Oder wähle eine Beispiel-Aufgabe:</div>
+        <div className="beginner-task-grid">
+          {BEGINNER_TASKS.map((item, index) => <button key={item.title} className={agentTask === item.prompt ? 'selected' : ''} onClick={() => setAgentTask(item.prompt)} disabled={Boolean(activeRun)}>
+            <span className="beginner-task-number">0{index + 1}</span><strong>{item.title}</strong><small>Zum Auswählen anklicken</small>
+          </button>)}
+        </div>
+        <label className="beginner-prompt-label" htmlFor="beginner-coding-task">Beschreibe deine eigene Idee</label>
+        <textarea id="beginner-coding-task" className="beginner-prompt" value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Zum Beispiel: Mach die Startseite schöner, füge einen Button hinzu oder finde heraus, warum mein Spiel nicht startet …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
+        {!workspace && <p className="beginner-hint">Du kannst deine Aufgabe schon vorbereiten. Zum Starten muss aber ein Projektordner ausgewählt sein.</p>}
+        <div className="beginner-start-row">
+          <span><ShieldCheck size={14}/> Tasse AI erklärt die Änderungen. Nichts wird ohne deine Bestätigung übernommen.</span>
+          <button className="run-agent beginner-run-button" disabled={!workspace || !agentTask.trim() || Boolean(activeRun) || busy || !health?.ok || !agentModelAvailable} onClick={runAgent}>
+            <Sparkles size={15}/>{activeRun ? 'Tasse AI arbeitet …' : !health?.ok ? 'KI nicht verbunden' : 'Für mich erledigen'}
+          </button>
+        </div>
+        {activeRun && <div className="beginner-live"><Generating label={beginnerEventTitle(events.at(-1))}/></div>}
+        {events.length > 0 && <div className="beginner-progress-list">
+          <h3>Das macht Tasse AI gerade</h3>
+          {events.slice(-6).map((event, index) => <div className={`beginner-progress-item ${event.type}`} key={`${event.runId || 'run'}-${events.length - 6 + index}`}>
+            <span className="beginner-progress-dot"/>
+            <span>{beginnerEventTitle(event)}</span>
+          </div>)}
+        </div>}
+        {proposals.length > 0 && <div className="beginner-proposals">
+          <div className="beginner-result-heading"><div><span className="beginner-step">SCHRITT 2 · DEINE ENTSCHEIDUNG</span><h3>{proposals.length === 1 ? 'Eine Änderung ist bereit' : proposals.length + ' Änderungen sind bereit'}</h3><p>Tasse AI hat Vorschläge vorbereitet. Deine bisherigen Dateien bleiben unverändert, bis du etwas übernimmst.</p></div></div>
+          {proposals.map(proposal => <article className="beginner-proposal" key={proposal.id}>
+            <div className="beginner-proposal-info"><FileCode2 size={16}/><div><strong>{proposal.isNewFile ? 'Neue Datei erstellen' : 'Datei verbessern'}</strong><small>{proposal.relativePath}</small></div></div>
+            <details><summary>Was wurde geändert?</summary><div className="diff-list">{proposal.diff.filter(line => line.kind !== 'equal').slice(0, 40).map((line, index) => <div key={index} className={`diff-row ${line.kind}`}><span>{line.kind === 'insert' ? '+' : '−'}</span><code>{line.line || ' '}</code></div>)}</div></details>
+            <div className="beginner-proposal-actions"><button className="quiet-button" onClick={() => discard(proposal)} disabled={busy}>Nicht übernehmen</button><button className="approve-button" onClick={() => apply(proposal)} disabled={busy}><Check size={13}/> Änderung übernehmen</button></div>
+          </article>)}
+        </div>}
+        {undo.length > 0 && <div className="beginner-undo"><h3>Zuletzt geändert</h3>{undo.slice(0, 3).map(item => <div key={item.undoId}><span>{item.relativePath}</span><button onClick={() => undoChange(item)} disabled={busy}><RotateCcw size={12}/> Rückgängig</button></div>)}</div>}
+        {events.filter(event => event.type === 'terminal_proposal').map((event, index) => <div className="beginner-test-note" key={event.proposal.id}>
+          <ShieldCheck size={15}/>
+          <span><strong>Tasse AI schlägt einen Test vor.</strong><br/>Der Test kann Programmcode aus deinem Projekt starten. Starte ihn nur, wenn du dem Projektordner vertraust.</span>
+          <button className="secondary-button" onClick={() => runTerminal(event.proposal)} disabled={busy}>Test ausführen</button>
+          <button className="quiet-button" onClick={() => discardTerminal(event.proposal)} disabled={busy}>Später</button>
+        </div>)}
+      </section>}
+      {!simpleMode && <div className="coding-grid">
         <aside className="file-sidebar">
           <div className="panel-heading"><span>EXPLORER <b>{flatFiles.length}</b></span>{workspace && <button className="mini-icon" onClick={() => refresh(workspace.id)} title="Aktualisieren"><RefreshCw size={14}/></button>}</div>
           {workspace ? <>
@@ -400,6 +501,7 @@ ${selected.relativePath}`)) return;
               <label className="multi-agent-toggle"><input type="checkbox" checked={multiAgentMode} onChange={event => setMultiAgentMode(event.target.checked)} disabled={Boolean(activeRun)}/> <Users size={13}/> Multi-Agent (Planner → Implementer → Reviewer)</label>
               <textarea value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Was soll Tasse AI in deinem Projekt erledigen? Zum Beispiel: Analysiere den Fehler, finde alle betroffenen Stellen, repariere ihn und schlage passende Tests vor …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
               <div className="agent-compose-footer"><span><ShieldCheck size={12}/> Änderungen werden erst nach deiner Freigabe übernommen.</span><button className="run-agent" disabled={!workspace || !agentTask.trim() || Boolean(activeRun) || busy || !health?.ok || !agentModelAvailable} onClick={runAgent}><Sparkles size={14}/>{activeRun ? 'Agent arbeitet …' : !agentModelAvailable ? 'Coding-Modell fehlt' : 'Aufgabe starten'}</button></div>
+              {activeRun && <div className="agent-live-activity"><Generating label={agentActivityLabel(events.at(-1))} /></div>}
               <div className="agent-events">{events.length === 0 ? <div className="subpanel-empty">Der Agent plant, sucht im Projekt, liest Dateien und erstellt überprüfbare Änderungsvorschläge.</div> : events.map((event, index) => (
                 <div className={`agent-event ${event.type}`} key={`${event.runId}-${index}`}>
                   <span className="event-mark"/>
@@ -407,7 +509,8 @@ ${selected.relativePath}`)) return;
                     : event.type === 'step' ? <div><strong>{event.label}</strong><small>{event.status}</small></div>
                     : event.type === 'search' ? <div><strong>Projekt durchsucht</strong><small>„{event.query}“ · {event.matches} Treffer in {event.scannedFiles} Dateien</small></div>
                     : event.type === 'file_read' ? <div><strong>Datei gelesen</strong><small>{event.relativePath} · {event.bytes.toLocaleString()} Bytes{event.startLine ? ` · Zeilen ${event.startLine}–${event.endLine}/${event.totalLines}` : ''}{event.complete ? ' · vollständig' : ' · Ausschnitt'}</small></div>
-                    : event.type === 'proposal' ? <div><strong>Änderung vorgeschlagen</strong><small>{event.proposal.relativePath}</small></div>
+                    : event.type === 'proposal' ? <div><strong>Änderung vorgeschlagen</strong><small>{event.proposal.relativePath}{event.review?.status ? ` · Review: ${event.review.status}` : ''}</small></div>
+                    : event.type === 'self_review' ? <div><strong>Unabhängiger Code-Review · {({ pass: 'bestanden', revise: 'Korrektur nötig', uncertain: 'unsicher', unavailable: 'nicht verfügbar', needs_manual_review: 'manuelle Prüfung nötig' })[event.status] || event.status}</strong><p>{event.relativePath}: {event.summary}</p>{event.issues?.map((issue, issueIndex) => <small key={issueIndex}>[{issue.severity}] {issue.description} – {issue.recommendation}</small>)}</div>
                     : event.type === 'terminal_proposal' ? <div><strong>Terminal-Vorschlag</strong><code>{event.proposal.command}</code><div className="terminal-actions"><button onClick={() => runTerminal(event.proposal)} disabled={busy}><Play size={12}/> Einzeln bestätigen</button><button onClick={() => discardTerminal(event.proposal)} disabled={busy}>Verwerfen</button></div></div>
                     : event.type === 'multiagent_progress' ? <div><strong>{event.role}: {event.status === 'started' ? 'arbeitet' : 'fertig'}</strong><p>{event.message}</p></div>
                     : event.type === 'multiagent_review' ? <div><strong>Reviewer-Bericht</strong><p>{event.review.summary}</p>{event.review.risks?.map((risk, riskIndex) => <small key={riskIndex}>Risiko: {risk}</small>)}{event.review.followUps?.map((item, followIndex) => <small key={`f-${followIndex}`}>Prüfen: {item}</small>)}</div>
@@ -426,7 +529,7 @@ ${result.stderr.slice(0, 8000)}`)}><Sparkles size={13}/> Mit Agent analysieren u
             </section>
           </div>
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

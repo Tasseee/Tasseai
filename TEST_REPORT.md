@@ -1,32 +1,35 @@
-# Tasse AI 0.3.0 Alpha – Testbericht
+# Tasse AI 0.5.0 Alpha 1 – Testbericht
 
-## Automatisierte Tests
+## GitHub Actions – geprüfter Stand
+Pull-Request-Lauf für Commit `37a6e99f36d731979a2b21584d14f3ca7378a4fc` ist erfolgreich:
+- **60 Tests bestanden, 0 fehlgeschlagen.**
+- npm-Abhängigkeitsinstallation erfolgreich.
+- Vite-Renderer-Produktionsbuild erfolgreich.
+- Node-Syntaxchecks für Electron-, Script- und Testdateien erfolgreich.
 
-- `node --test tests/*.test.cjs`: **39 bestanden, 0 fehlgeschlagen**.
-- Workspace-Pfadschutz, Symlink/Junction-Abwehr und Ausschluss von Geheimnisdateien.
-- Change Proposals, Dateirevisionen, Backups, explizite Freigabe und Undo.
-- Agent-Pläne, gezieltes Lesen, große Datei-Patches und Verbot automatischer Schreib-/Shell-Ausführung.
-- Lokale Ollama-Modell-Tags und explizite Reasoning-Steuerung.
-- Electron-Download-/Startprüfung und Software-Rendering-Standard.
-- Chat-/Gedächtnisspeicherung bei parallelen Schreibvorgängen.
-- Deep-Research-URL-Schutz gegen private/Loopback-Adressen und Weiterleitungen.
-- Live-Preview-Zugriffsschutz.
-- Multi-Agent-Abschluss erst nach Reviewer-Prüfung.
-- Windows-Setup mit gepinntem Qwen-GGUF, SHA-256-Prüfung und lokalem Ollama-Import.
+Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50480527499
 
-## Statische Prüfungen
-
-- Node-Syntaxprüfung der Electron-Main-/Preload-/Service-/Script-Dateien.
-- JSX/JavaScript-Parserprüfung der Renderer-Dateien.
-- Testmetadaten und Release-Dokumentation auf 0.3.0 aktualisiert.
+## Neue gezielte Tests
+- Coding-Agent: ein konkreter major-Review-Befund muss einen Vorschlag verwerfen und eine Korrektur auslösen.
+- Bestehende Coding-Agent-Tests prüfen Self-Review und den explizit freizugebenden `npm test`-Vorschlag.
+- Clip Studio: TikTok-Postpaket muss Dateinamen, Titel, Hashtags und manuelle Upload-Hinweise enthalten.
+- Chat-Videojobs bleiben beim Navigieren zwischen App-Bereichen aktiv.
+- Chat, Coding Studio und Clip Studio verwenden die gemeinsame Animationsanzeige; Tests prüfen die Statusbindung und Reduced-Motion-Regel.
 
 ## Nicht ausgeführt / bekannte Grenzen
-
-- Kein vollständiger `npm install` und damit kein verifizierter Vite-Produktionsbuild in dieser Umgebung.
 - Kein echter Electron-Desktopstart auf Windows 11.
-- Kein echter Ollama-Modelllauf und keine GPU-Performance-Messung auf der GTX 1660 SUPER.
-- Windows-spezifische PC-Aktionen und optionale Git-Integration müssen auf dem Ziel-PC mit installierten Programmen getestet werden.
-- Deep Research benötigt normalen Webzugriff; lokale LLM-Zusammenfassung bleibt auf Ollama.
-- Spracheingabe kann den in Chromium/Windows verfügbaren Speech-Dienst nutzen; vollständig offline Whisper/Piper ist nicht enthalten.
-- PC-Agent hat nur eine begrenzte Allowlist und ist keine freie Maus-/Tastatur-Automatisierung.
-- Multi-Agent ist in dieser Alpha sequenziell und nutzt ein lokales Modell, nicht mehrere parallel geladene Modelle.
+- Kein echter PowerShell-Setup-Smoke-Test auf dem Ziel-PC.
+- Kein echter Ollama-Modelllauf / Review-Pass und keine GPU-Performance-Messung auf der GTX 1660 SUPER.
+- Kein echter FFmpeg-/FFprobe-/whisper.cpp-End-to-End-Lauf mit einer Videodatei.
+- Keine automatische TikTok-Veröffentlichung: Videoexport und Upload sind getrennt; der Nutzer lädt selbst hoch.
+- Visuelle Analyse arbeitet mit bis zu 180 zeitgestempelten Bildstichproben; schnelle Ereignisse zwischen Stichproben können fehlen.
+- Untertitel-Einbrennen hängt vom `subtitles`-/libass-Filter in der installierten FFmpeg-Version ab.
+
+
+## Anfängerfreundliche Oberfläche – zusätzliche Tests
+Drei neue automatisierte UI-Tests prüfen:
+- Geführte Clip-Ansicht als Standard, fünf Clips, Hochformat und versteckte Detailoptionen.
+- Geführte Code-Hilfe als Standard, vier Beispielaufgaben und ausgeblendeten Datei-Explorer in der einfachen Ansicht.
+- Chat-Hinweise für Videoimport und Code-Hilfe sowie die verständlichen Navigationsnamen.
+
+Pull-Request-CI für Commit `bee821d5b5a949d8614b8450a8ebd3374280f52a` ist erfolgreich: **63 Tests bestanden, 0 fehlgeschlagen**. Vite-Produktionsbuild und Node-Syntaxchecks waren ebenfalls erfolgreich. Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50481116583

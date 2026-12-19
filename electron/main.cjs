@@ -5,6 +5,8 @@ const fsSync = require('node:fs');
 const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS } = require('./services.cjs');
 const { AgentService } = require('./agent.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
+const { ClipStudioService } = require('./clip-studio.cjs');
+const { saveAssistantArtifact } = require('./artifacts.cjs');
 
 let mainWindow;
 let disposeIpc = () => {};
@@ -20,6 +22,7 @@ let pcActions;
 let previewService;
 let hardwareService;
 let modelManager;
+let clipStudio;
 const activeChats = new Map();
 const activeModelPulls = new Map();
 const workspaceHistoryFile = () => path.join(app.getPath('userData'), 'workspace-history.json');
@@ -102,6 +105,7 @@ function registerIpc() {
   previewService = new PreviewService(workspaces);
   hardwareService = new HardwareService();
   modelManager = new ModelManagerService();
+  clipStudio = new ClipStudioService(app.getPath('userData'), ollama);
   // Events are pushed only to the single trusted main window.
   const channels = [
     'tasse:ollama:health', 'tasse:ollama:models', 'tasse:chat:start', 'tasse:chat:cancel',
@@ -115,6 +119,9 @@ function registerIpc() {
     'tasse:multiagent:start', 'tasse:multiagent:cancel',
     'tasse:model:pull', 'tasse:model:cancel-pull', 'tasse:model:delete', 'tasse:model:import-gguf',
     'tasse:preview:start', 'tasse:preview:update', 'tasse:preview:stop', 'tasse:system:hardware',
+    'tasse:clip:status', 'tasse:clip:set-tool', 'tasse:clip:pick-video', 'tasse:clip:pick-output',
+    'tasse:clip:analyze', 'tasse:clip:cancel', 'tasse:clip:export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
+    'tasse:file:save',
   ];
   for (const channel of channels) ipcMain.removeHandler(channel);
 
@@ -217,10 +224,65 @@ function registerIpc() {
   handle('tasse:preview:start', async (workspaceId, relativePath, content) => previewService.start(requireText(workspaceId, 'Workspace-ID', 100), requireText(relativePath, 'HTML-Dateipfad', 1024), typeof content === 'string' ? content : null));
   handle('tasse:preview:update', async (workspaceId, relativePath, content) => previewService.update(requireText(workspaceId, 'Workspace-ID', 100), requireText(relativePath, 'HTML-Dateipfad', 1024), content));
   handle('tasse:preview:stop', async workspaceId => previewService.stop(requireText(workspaceId, 'Workspace-ID', 100)));
+  handle('tasse:file:save', async input => saveAssistantArtifact(input, dialog, mainWindow, app.getPath('downloads')));
+  handle('tasse:clip:status', async () => clipStudio.status());
+  handle('tasse:clip:set-tool', async key => {
+    const allowed = ['ffmpeg', 'ffprobe', 'whisperCli', 'whisperModel'];
+    if (!allowed.includes(key)) throw new Error('Unbekanntes Clip-Werkzeug.');
+    const model = key === 'whisperModel';
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: model ? 'Whisper-Modell auswählen' : 'Programmdatei auswählen',
+      properties: ['openFile'],
+      filters: [{ name: model ? 'Whisper GGML-Modell' : 'Windows-Programm', extensions: model ? ['bin'] : ['exe'] }],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return clipStudio.setToolPath(key, result.filePaths[0]);
+  });
+  handle('tasse:clip:pick-video', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Video für Clip Studio auswählen',
+      properties: ['openFile'],
+      filters: [{ name: 'Videos', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v'] }],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return clipStudio.inspectVideo(result.filePaths[0]);
+  });
+  handle('tasse:clip:pick-output', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Exportordner für Clips auswählen',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
+  });
+  handle('tasse:clip:analyze', async input => clipStudio.startAnalysis(input, event => send('tasse:clip:event', event)));
+  handle('tasse:clip:cancel', async id => clipStudio.cancel(requireText(id, 'Clip-Auftrags-ID', 100)));
+  handle('tasse:clip:export', async input => {
+    if (!input || typeof input !== 'object') throw new Error('Clip-Export-Anfrage ungültig.');
+    const folder = await dialog.showOpenDialog(mainWindow, {
+      title: 'Zielordner für fertige Clips auswählen',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (folder.canceled || !folder.filePaths[0]) return null;
+    return clipStudio.exportClips({ ...input, outputDirectory: folder.filePaths[0] }, event => send('tasse:clip:event', event));
+  });
+  handle('tasse:clip:open-output', async directory => {
+    requireText(directory, 'Exportordner', 2048);
+    if (!path.isAbsolute(directory)) throw new Error('Exportordner muss ein absoluter Pfad sein.');
+    const stat = await fs.lstat(directory);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Exportordner ist ungültig.');
+    const error = await shell.openPath(directory);
+    if (error) throw new Error(error);
+    return { opened: true };
+  });
+  handle('tasse:clip:open-tiktok-upload', async () => {
+    await shell.openExternal('https://www.tiktok.com/upload');
+    return { opened: true, mode: 'manual-user-confirmation' };
+  });
   handle('tasse:open:ollama', async () => shell.openExternal('https://ollama.com/download/windows'));
   return () => {
     for (const id of activeChats.keys()) activeChats.get(id)?.abort();
     for (const controller of activeModelPulls.values()) controller.abort();
+    for (const id of clipStudio.active.keys()) { try { void clipStudio.cancel(id); } catch {} }
     for (const id of agent.runs.keys()) { try { agent.cancel(id); } catch {} }
     for (const id of multiAgent.runs.keys()) { try { multiAgent.cancel(id); } catch {} }
     void previewService.stopAll();
