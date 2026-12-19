@@ -58,3 +58,18 @@ test('the first-run UI is a setup helper, not an explain-me button', () => {
   assert.doesNotMatch(wizard, /Erklär mir das/);
   assert.doesNotMatch(wizard, /Erkläre mir das/);
 });
+
+
+test('clip studio explains context analysis and supports streamer camera layout and effects', () => {
+  const view = read('src/views/ClipStudioView.jsx');
+  const service = read('electron/clip-studio.cjs');
+  assert.match(view, /Worum geht es in deinem Video/);
+  assert.match(view, /Streamer-Kamera extra einblenden/);
+  assert.match(view, /Automatische Video-Effekte/);
+  assert.match(view, /includeStreamerCam/);
+  assert.match(view, /effectPreset/);
+  assert.match(service, /describeVideoContext/);
+  assert.match(service, /camera_insets/);
+  assert.match(service, /buildStreamerLayoutFilter/);
+  assert.match(service, /resolveEffectFilter/);
+});
