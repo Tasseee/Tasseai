@@ -483,12 +483,13 @@ class ClipStudioService {
       await fs.rm(oldest.directory, { recursive: true, force: true }).catch(() => undefined);
     }
     const id = crypto.randomUUID(), controller = new AbortController();
-    const job = { id, video, status: 'running', segments: [], candidates: [], controller, createdAt: Date.now(), visionModel,
+    const job = { id, video, status: 'running', segments: [], candidates: [], controller, createdAt: Date.now(), visionModel, model,
+      cameraObservations: [], cameraInset: null, sampledFrameCount: 0, visualSummaries: [], videoAnalysis: null,
       directory: path.join(this.root, 'jobs', id) };
     this.jobs.set(id, job); this.active.set(id, controller);
     const send = x => { try { emit(Object.assign({ jobId: id }, x)); } catch {} };
     void this.analyse(job, input, tools, send).then(warning => {
-      job.status = 'complete'; send({ type: 'complete', video, candidates: job.candidates, warning });
+      job.status = 'complete'; send({ type: 'complete', video, candidates: job.candidates, videoAnalysis: job.videoAnalysis, cameraInset: job.cameraInset, warning });
     }).catch(error => {
       job.status = 'error'; send({ type: controller.signal.aborted ? 'cancelled' : 'error', message: error.message });
     }).finally(() => this.active.delete(id));
@@ -531,11 +532,18 @@ class ClipStudioService {
     if (!segments.length) throw new Error('Whisper hat keine lesbaren Zeitstempel erzeugt. Prüfe Modell und Audio.');
     job.segments = segments;
     const profile = PROFILES[input.profile] ? input.profile : 'universal';
+    emit({ type: 'progress', message: 'Tasse AI ordnet ein, worum es im Video geht …' });
+    job.videoAnalysis = await this.describeVideoContext(segments, profile, job);
     let visualCandidates = [];
     let visualWarning = null;
     if (input.visual !== false) {
       try {
         visualCandidates = await this.detectVisualHighlights(job, input, tools, profile, emit);
+        job.cameraInset = aggregateCameraInset(job.cameraObservations, job.sampledFrameCount);
+        job.videoAnalysis.visualSummary = [...new Set(job.visualSummaries)].filter(Boolean).join(' ').slice(0, 700) || '';
+        job.videoAnalysis.cameraChecked = true;
+        job.videoAnalysis.cameraDetected = Boolean(job.cameraInset);
+        if (job.cameraInset) job.videoAnalysis.cameraLocation = job.cameraInset.location;
         if (!visualCandidates.length) visualWarning = 'Die Bildanalyse hat keine ausreichend klaren visuellen Highlights gefunden.';
       } catch (error) {
         if (job.controller.signal.aborted) throw error;
@@ -573,10 +581,56 @@ class ClipStudioService {
     job.candidates = removeOverlaps([...found, ...visualCandidates]).slice(0, clamp(input.clipCount, 1, 30, 8));
     if (!job.candidates.length) throw new Error('Keine gültigen Highlights erkannt. Wähle ein anderes Modell oder Profil.');
     await fs.writeFile(path.join(job.directory, 'analysis.json'), JSON.stringify({
-      video: { name: job.video.name, duration: job.video.duration }, profile, segments, visualModel: job.visionModel || null, candidates: job.candidates
+      video: { name: job.video.name, duration: job.video.duration }, profile, segments,
+      visualModel: job.visionModel || null, videoAnalysis: job.videoAnalysis,
+      cameraInset: job.cameraInset, candidates: job.candidates
     }, null, 2), 'utf8');
     const warnings = [failed ? failed + ' Transkriptabschnitte konnten nicht ausgewertet werden.' : null, visualWarning].filter(Boolean);
     return warnings.join(' ') || null;
+  }
+  async describeVideoContext(segments, profile, job) {
+    const stride = Math.max(1, Math.ceil(segments.length / 70));
+    const sampled = segments.filter((_, index) => index % stride === 0).slice(0, 70);
+    const transcript = sampled
+      .map(item => '[' + timestamp(item.start) + '] ' + item.text)
+      .join('\n')
+      .slice(0, 9000);
+    const fallbackCategories = {
+      gaming: 'gaming', podcast: 'podcast', reaction: 'reaction',
+      tutorial: 'tutorial', universal: 'other',
+    };
+    try {
+      const raw = await this.ollama.completeJson(job.model, [
+        { role: 'system', content: [
+          'Ordne den Inhalt des Videos anhand des Transkripts ein.',
+          'Fasse knapp zusammen, worum es tatsächlich geht. Nenne nur Themen, die im Transkript erkennbar sind.',
+          'Wähle die passendste Kategorie. Erfinde keine Namen, Spiele oder Ereignisse.',
+          'Antworte ausschließlich nach JSON-Schema.',
+        ].join(' ') },
+        { role: 'user', content: 'Videodatei: ' + job.video.name + '\nAusgewählte Stellen aus dem zeitlich verteilten Transkript:\n' + transcript }
+      ], 4096, job.controller.signal, VIDEO_CONTEXT_SCHEMA, { keepAlive: '4m', maxTokens: 500 });
+      const parsed = JSON.parse(String(raw).replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''));
+      const allowed = ['gaming', 'podcast', 'reaction', 'tutorial', 'vlog', 'other'];
+      return {
+        summary: String(parsed.summary || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 420),
+        category: allowed.includes(parsed.category) ? parsed.category : (fallbackCategories[profile] || 'other'),
+        tone: ['energetic', 'calm', 'informative', 'humorous', 'mixed'].includes(parsed.tone) ? parsed.tone : 'mixed',
+        topics: Array.isArray(parsed.topics) ? parsed.topics.map(x => String(x).replace(/[\r\n]/g, ' ').trim().slice(0, 36)).filter(Boolean).slice(0, 6) : [],
+        cameraChecked: false,
+        cameraDetected: false,
+      };
+    } catch (error) {
+      if (job.controller.signal.aborted) throw error;
+      return {
+        summary: 'Der Inhalt konnte nur anhand des Transkripts grob geprüft werden. Die Highlight-Auswahl läuft trotzdem weiter.',
+        category: fallbackCategories[profile] || 'other',
+        tone: 'mixed',
+        topics: [],
+        cameraChecked: false,
+        cameraDetected: false,
+        warning: 'Die automatische Inhalts-Zusammenfassung war nicht verfügbar.',
+      };
+    }
   }
   async detectVisualHighlights(job, input, tools, profile, emit) {
     const model = job.visionModel;
@@ -599,6 +653,7 @@ class ClipStudioService {
         .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
       if (!names.length) throw new Error('FFmpeg konnte keine Videobilder extrahieren.');
       const frames = names.map((name, index) => ({ index: index + 1, path: path.join(frameDirectory, name), time: index * interval }));
+      job.sampledFrameCount = frames.length;
       const candidates = [];
       const batchSize = 6;
       for (let offset = 0; offset < frames.length; offset += batchSize) {
@@ -607,11 +662,13 @@ class ClipStudioService {
         const images = await Promise.all(batch.map(frame => fs.readFile(frame.path, { encoding: 'base64' })));
         const frameList = batch.map((frame, index) => 'Bild ' + (index + 1) + ' entspricht Quellzeit ' + frame.time.toFixed(2) + ' Sekunden.').join('\n');
         const system = [
-          'Du bist ein sorgfältiger Video-Highlight-Analyst. Du erhältst mehrere echte Einzelbilder aus einem Videostream.',
+          'Du bist ein sorgfältiger Video- und Stream-Analyst. Du erhältst echte Einzelbilder aus einem Videostream.',
           PROFILES[profile],
-          'Erkenne nur sichtbare Ereignisse, die aus den Bildern tatsächlich hervorgehen: klare Wendungen, Spiel-Erfolge oder -Fehler, überraschende Situationen, sichtbare Aktionen, neue Orte/Entdeckungen oder interessante Szenen.',
-          'Erfinde keine Bewegungen zwischen zwei Bildern, keine Spielereignisse und keine Reaktionen, die nicht sichtbar sind. Wenn ein Bild nur ein gewöhnlicher Spielbildschirm ohne erkennbaren Höhepunkt ist, gib dafür kein Ereignis aus.',
-          'frame_index ist die lokale Bildnummer in der aktuellen Anfrage (1-basiert). Gib höchstens 5 Ereignisse mit hoher Highlight-Relevanz zurück. Score 0–100 ist eine redaktionelle Einschätzung, keine Viralitätsvorhersage.',
+          'Beschreibe kurz den sichtbaren Videoinhalt in summary. Erkenne nur sichtbare Ereignisse: klare Wendungen, Spiel-Erfolge oder -Fehler, überraschende Situationen, sichtbare Aktionen oder Entdeckungen.',
+          'Erfinde keine Bewegungen zwischen Bildern, keine Spielereignisse und keine Reaktionen, die nicht sichtbar sind.',
+          'Erkenne in camera_insets ausschließlich eine echte, separate Webcam-/Facecam-Einblendung mit einer Person aus dem Streamer-Setup. Nicht die Spielfigur, kein normales Video-Panel, kein Avatar und kein Vollbild-Gesicht.',
+          'Für jede erkannte Facecam gib den umschließenden Bereich als normalisierte Werte x, y, width, height von 0 bis 1 bezogen auf das ganze Bild an. frame_index ist die lokale Bildnummer dieser Anfrage (1-basiert).confidence muss mindestens 0.65 sein. Nur melden, wenn die kleine separate Kamera-Kachel tatsächlich sichtbar ist; sonst camera_insets leer lassen.',
+          'Gib höchstens 5 Ereignisse mit hoher Highlight-Relevanz zurück. Score ist redaktionelles Potenzial, keine Viralitätsvorhersage.',
           'Antwort ausschließlich im vorgegebenen JSON-Schema.',
         ].join('\n');
         const user = 'Video: ' + job.video.name + '\nProfil: ' + profile + '\nDie Bilder folgen exakt in dieser Reihenfolge:\n' + frameList;
@@ -622,6 +679,13 @@ class ClipStudioService {
             { role: 'user', content: user, images },
           ], 4096, job.controller.signal, VISUAL_SCHEMA, { keepAlive: '4m', maxTokens: 1200 });
           const parsed = JSON.parse(String(raw).replace(/^\x60{3}(?:json)?\\s*/i, '').replace(/\\s*\x60{3}$/, ''));
+          if (parsed.summary) job.visualSummaries.push(String(parsed.summary).replace(/[\r\n]+/g, ' ').trim().slice(0, 260));
+          for (const row of Array.isArray(parsed.camera_insets) ? parsed.camera_insets : []) {
+            const frame = batch[Number(row.frame_index) - 1];
+            if (!frame) continue;
+            const observation = normaliseCameraObservation(row, frame.index);
+            if (observation) job.cameraObservations.push(observation);
+          }
           const localFrames = batch.map((frame, index) => ({ index: index + 1, time: frame.time }));
           candidates.push(...createVisualCandidates(parsed.events, localFrames, job.video.duration,
             clamp(input.minDuration, 15, 90, 20), clamp(input.maxDuration, 15, 90, 60), profile));
