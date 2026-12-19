@@ -7,8 +7,8 @@ import SettingsView from './views/SettingsView.jsx';
 
 const NAV_ITEMS = [
   { id: 'chat', label: 'Chat', description: 'Gespräche & Ideen', icon: MessageSquare },
-  { id: 'coding', label: 'Coding Studio', description: 'Projekte entwickeln', icon: Code2 },
-  { id: 'clips', label: 'Clip Studio', description: 'Highlights schneiden', icon: Film },
+  { id: 'coding', label: 'Code-Hilfe', description: 'Websites, Spiele & Apps', icon: Code2 },
+  { id: 'clips', label: 'Video-Clips', description: 'TikTok & Shorts erstellen', icon: Film },
   { id: 'settings', label: 'Einstellungen', description: 'Modelle & Hardware', icon: Settings },
 ];
 
