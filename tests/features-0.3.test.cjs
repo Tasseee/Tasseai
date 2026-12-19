@@ -54,7 +54,7 @@ test('NoRisk launcher path is selected explicitly and persisted without arbitrar
     const service = new PcActionService({}, {}, base);
     assert.equal(await service.configuredAppPath('norisk'), null);
     await assert.rejects(service.setConfiguredAppPath('powershell', executable), /NoRisk Client|konfiguriert/i);
-    await assert.rejects(service.setConfiguredAppPath('norisk', wrongExtension), /\\.exe/i);
+    await assert.rejects(service.setConfiguredAppPath('norisk', wrongExtension), /\.exe/i);
     await assert.rejects(service.setConfiguredAppPath('norisk', path.join(base, 'missing.exe')), /reguläre Programmdatei/i);
     await service.setConfiguredAppPath('norisk', executable);
     const reloaded = new PcActionService({}, {}, base);
