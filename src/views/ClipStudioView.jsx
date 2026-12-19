@@ -363,6 +363,39 @@ export default function ClipStudioView({ health }) {
           <div className="clip-source-info"><Video size={20}/><div><strong>{video ? video.name : 'Welches Video sollen wir bearbeiten?'}</strong><small>{video ? formatDuration(video.duration) + ' · ' + video.width + ' × ' + video.height : 'Unterstützt MP4, MOV, MKV, WebM und weitere Formate.'}</small></div></div>
           <button className="primary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> {video ? 'Anderes Video wählen' : 'Video auswählen'}</button>
         </div>
+        <div className="clip-url-import">
+          <div className="clip-card-heading"><div className="clip-heading-icon"><Upload size={17}/></div><div><h3>Oder einen YouTube- / Twitch-Link einfügen</h3><p>Tasse AI lädt das Video herunter, findet Highlights und exportiert daraus automatisch bis zu 5 TikTok-Clips.</p></div></div>
+          <label className="clip-url-label" htmlFor="clip-source-url">Videolink</label>
+          <input
+            id="clip-source-url"
+            className="clip-url-input"
+            type="url"
+            inputMode="url"
+            autoComplete="url"
+            maxLength={2048}
+            placeholder="https://www.youtube.com/watch?v=… oder https://www.twitch.tv/videos/…"
+            value={sourceUrl}
+            onChange={event => setSourceUrl(event.target.value)}
+            disabled={busy}
+          />
+          <label className="clip-rights-confirm">
+            <input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)} disabled={busy}/>
+            <span>Ich habe das Video selbst erstellt oder besitze die erforderlichen Rechte und Erlaubnisse, es herunterzuladen und zu bearbeiten.</span>
+          </label>
+          <div className="clip-url-actions">
+            <button className="primary-button" onClick={startLinkPipeline} disabled={busy || !sourceUrl.trim() || !rightsConfirmed || !tools?.ready || !modelReady}>
+              <Scissors size={14}/>{busy && autoLinkPipelineRef.current ? 'Video wird verarbeitet …' : 'Link laden & TikTok-Clips erstellen'}
+            </button>
+            {downloadId && <button className="secondary-button" onClick={cancelDownload}><Square size={13}/> Download abbrechen</button>}
+          </div>
+          {downloadInfo && <small className="clip-download-info">
+            {downloadInfo.title || downloadInfo.sourceTitle || 'Video'}{downloadInfo.duration ? ' · ' + formatDuration(downloadInfo.duration) : ''}
+            {Number.isFinite(Number(downloadInfo.estimatedSize)) ? ' · ca. ' + Number(downloadInfo.estimatedSize).toFixed(2) + ' GB' : ''}
+            {downloadInfo.estimateExact === false ? ' · geschätzt' : ''}
+          </small>}
+          <small className="clip-footnote">Unterstützt öffentliche Einzelvideos, Twitch-VODs und Twitch-Clips. Keine Livestreams, Playlists, privaten Videos oder Umgehung von Login, DRM oder Bezahlschranken. Der Download und die Verarbeitung erfolgen lokal; TikTok veröffentlicht nichts automatisch. Ergebnisse landen unter Videos\\TasseAI-Clips.</small>
+          {busy && autoLinkPipelineRef.current && <div className="clip-url-progress" role="status"><Generating label={progress || 'Video wird verarbeitet …'}/></div>}
+        </div>
         <div className={`clip-ready-line ${tools?.ready ? 'ready' : 'needs-setup'}`}>
           <span className="clip-ready-dot"/>
           <span>{tools?.ready ? 'Clip Studio ist vollständig eingerichtet und startklar.' : 'Die automatische Clip-Einrichtung ist noch nicht vollständig.'}</span>
