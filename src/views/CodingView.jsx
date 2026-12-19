@@ -392,7 +392,7 @@ ${selected.relativePath}`)) return;
         </div>
       </header>
       {(error || notice) && <div className={error ? 'inline-error' : 'inline-notice'} role="status">{error || notice}<button onClick={() => { setError(''); setNotice(''); }} aria-label="Meldung schließen"><X size={14}/></button></div>}
-      {workspace && <div className="workspace-feature-bar">
+      {workspace && !simpleMode && <div className="workspace-feature-bar">
         <details className="workspace-tool"><summary><GitBranch size={14}/> Git</summary><div className="workspace-tool-content"><div className="tool-button-row"><button onClick={refreshGit} disabled={toolBusy}>Status</button><button onClick={showGitDiff} disabled={toolBusy}>Diff</button><button onClick={showGitLog} disabled={toolBusy}>Verlauf</button></div>{gitStatus && <pre>{gitStatus.stdout || gitStatus.stderr || 'Git-Status leer.'}</pre>}{gitDiff && <pre>{gitDiff}</pre>}{gitLog && <pre>{gitLog}</pre>}<div className="git-commit-row"><input value={commitMessage} onChange={event => setCommitMessage(event.target.value)} placeholder="Commit-Nachricht" maxLength={120}/><button onClick={createCommit} disabled={toolBusy || !commitMessage.trim()}>Commit erstellen</button></div><small>Commit stagt alle Projektänderungen. Vorherige Bestätigung erforderlich.</small></div></details>
         <details className="workspace-tool"><summary><Database size={14}/> Projektgedächtnis ({projectMemory.length})</summary><div className="workspace-tool-content"><textarea value={memoryDraft} onChange={event => setMemoryDraft(event.target.value)} placeholder="Projektregel, Architekturhinweis oder wichtige Entscheidung …" rows={2}/><button onClick={saveProjectMemory} disabled={!memoryDraft.trim()}>Notiz speichern</button>{projectMemory.map(item => <article className="project-memory-item" key={item.id}><span>{item.text}</span><button onClick={() => deleteProjectMemory(item.id)} title="Notiz löschen"><Trash2 size={12}/></button></article>)}</div></details>
         <details className="workspace-tool"><summary><Monitor size={14}/> PC-Agent</summary><div className="workspace-tool-content"><p>Nur fest erlaubte Aktionen. Jede Aktion wird vor dem Start bestätigt.</p><div className="tool-button-row"><button onClick={openProjectOnPc}><FolderOpen size={12}/> Projekt öffnen</button><button onClick={openSelectedOnPc} disabled={!selected}><ExternalLink size={12}/> Datei öffnen</button></div><div className="tool-button-row"><button onClick={() => launchAllowedApp('notepad')}>Editor</button><button onClick={() => launchAllowedApp('calculator')}>Rechner</button></div></div></details>
@@ -440,7 +440,12 @@ ${selected.relativePath}`)) return;
           </article>)}
         </div>}
         {undo.length > 0 && <div className="beginner-undo"><h3>Zuletzt geändert</h3>{undo.slice(0, 3).map(item => <div key={item.undoId}><span>{item.relativePath}</span><button onClick={() => undoChange(item)} disabled={busy}><RotateCcw size={12}/> Rückgängig</button></div>)}</div>}
-        {events.some(event => event.type === 'terminal_proposal') && <div className="beginner-test-note"><ShieldCheck size={15}/><span>Die KI möchte einen Test starten. Öffne die Expertenansicht, um den Befehl zu prüfen und einzeln zu bestätigen.</span></div>}
+        {events.filter(event => event.type === 'terminal_proposal').map((event, index) => <div className="beginner-test-note" key={event.proposal.id}>
+          <ShieldCheck size={15}/>
+          <span><strong>Tasse AI schlägt einen Test vor.</strong><br/>Der Test kann Programmcode aus deinem Projekt starten. Starte ihn nur, wenn du dem Projektordner vertraust.</span>
+          <button className="secondary-button" onClick={() => runTerminal(event.proposal)} disabled={busy}>Test ausführen</button>
+          <button className="quiet-button" onClick={() => discardTerminal(event.proposal)} disabled={busy}>Später</button>
+        </div>)}
       </section>}
       {!simpleMode && <div className="coding-grid">
         <aside className="file-sidebar">
