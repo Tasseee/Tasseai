@@ -737,7 +737,7 @@ function parseAction(raw) {
     const paths = new Set();
     for (const action of actions) {
       if (!['propose_write', 'propose_patch'].includes(action.tool)) throw invalidAction();
-      const key = action.path.replace(/\\/g, '/').replace(/\\/+/g, '/').replace(/^\\.\\//, '').toLocaleLowerCase('en-US');
+      const key = action.path.replace(/\\/g, '/').toLocaleLowerCase('en-US');
       if (paths.has(key)) throw new Error('Ein Mehrdatei-Auftrag darf dieselbe Datei nicht zweimal enthalten.');
       paths.add(key);
     }
