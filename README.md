@@ -43,7 +43,8 @@ Deep Research ist keine LLM-Cloud-API, benötigt jedoch normales Internet und se
 - Projektordner über den nativen Windows-Ordnerdialog auswählen.
 - Dateibaum, Dateisuche, Monaco-Editor und Syntaxhervorhebung für viele verbreitete Sprachen.
 - Coding-Agent mit strukturiertem Arbeitsplan, Projektdateisuche, gezieltem Zeilenlesen, vollständigen Änderungsvorschlägen und präzisen Patch-Vorschlägen.
-- Der Agent kann bis zu 48 Arbeitsschritte ausführen. Nach jeder vorgeschlagenen Änderung läuft ein unabhängiger Self-Review; am Ende gleicht eine separate Abschlussprüfung jeden Planpunkt mit den tatsächlichen Dateiänderungen ab.
+- Der Agent kann bis zu 48 Arbeitsschritte ausführen. Nach jeder vorgeschlagenen Änderung läuft ein unabhängiger Self-Review; dieser erhält auch unveränderte Kontextzeilen rund um geänderte Stellen.
+- Bei Projekten mit Testframework soll er passende Regressionstests als Änderungsvorschläge ergänzen, nicht nur einen Testbefehl vorschlagen.
 - Eine einzelne Schaltfläche oder ein Platzhalter reicht nicht als Abschlussbeleg. Bei offenen Anforderungen oder erreichtem Arbeitslimit meldet der Agent ausdrücklich „noch nicht abgeschlossen“ statt fälschlich „fertig“.
 - Große Dateien können über gezielte Patches bearbeitet werden, ohne sie vollständig in den Modellkontext zu laden.
 - Jede Dateiänderung wird zunächst als Diff-Vorschlag angezeigt. Bestehende Dateien benötigen eine passende Dateirevision. Anwenden erfordert ausdrückliche Freigabe; Backups und Undo sind vorhanden.
@@ -69,10 +70,11 @@ Deep Research ist keine LLM-Cloud-API, benötigt jedoch normales Internet und se
 
 ### Multi-Agent
 - Sequenzieller Ablauf: **Planner → Implementer → Reviewer**.
-- Der Planner erstellt Schritte, der bestehende Coding-Agent erzeugt Änderungsvorschläge, der Reviewer prüft Diff-Auszüge und nennt Risiken/Folgeprüfungen.
+- Der Planner erstellt Schritte, der Coding-Agent erzeugt Änderungsvorschläge, der Reviewer prüft die Änderungen unabhängig und bewertet, ob die Aufgabe wirklich abgeschlossen ist.
 - In dieser Alpha-Version laufen die Rollen nacheinander und verwenden dasselbe ausgewählte lokale Modell. Es handelt sich nicht um parallele Modelle oder drei separate KI-Dienste.
 - Der Reviewer markiert die Aufgabe erst nach seiner Prüfung als abgeschlossen.
 - Auch der Coding-Agent führt vor „Fertig“ eine separate Anforderungsprüfung durch. Unvollständige Läufe bleiben als offen markiert; der Agent kann bis zu 48 Aktionsschritte nutzen.
+- Wenn der Multi-Agent-Reviewer wesentliche Lücken oder unsichere Integration findet, meldet auch er „noch nicht abgeschlossen“ statt erfolgreich abzuschließen.
 
 ### Windows-PC-Agent
 - Kann den ausgewählten Projektordner im Explorer öffnen, ausgewählte Projektdateien mit der Windows-Standardanwendung öffnen und eine kleine feste Liste freigegebener Anwendungen (Editor, Rechner, Explorer) starten.
@@ -208,6 +210,13 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 - Ein Review ist eine zusätzliche Modellprüfung, kein formaler Beweis für Fehlerfreiheit oder ein Ersatz für Compiler, Tests und Laufzeittests.
 - Nach Codeänderungen schlägt der Agent einen passenden Test-/Build-Befehl vor. Testbefehle starten nicht automatisch: Der Nutzer muss jeden einzeln bestätigen. Projekt-Skripte können beliebigen Code ausführen; führe nur Tests in vertrauenswürdigen Projekten aus.
 - Änderungen bleiben Diff-Vorschläge und werden erst nach Nutzerfreigabe geschrieben.
+
+### Analyse- und Schnittqualität
+- Die Videoanalyse nutzt für die Themenzusammenfassung sowohl eine gleichmäßige Verteilung über die gesamte Laufzeit als auch besonders aussagekräftige Transkriptstellen.
+- Die Highlight-Auswahl achtet stärker auf Hook, verständlichen Kontext, Pointe/Ergebnis und vollständige Gedanken. Begrüßungen, Füllwörter, lange Pausen und fast gleiche Wiederholungen sollen seltener als Clips vorgeschlagen werden.
+- Kandidaten werden an nahe Whisper-Sprach-/Satzgrenzen angepasst, sofern die gewählte Mindest- und Höchstdauer eingehalten wird. Die finale Auswahl verteilt sich stärker über den gesamten Film und vermeidet Überschneidungen.
+- Die lokale Vision-Analyse verarbeitet kleinere Bildgruppen und Bildgrößen, damit sie auf Grafikkarten mit begrenztem VRAM stabiler läuft.
+- Untertitel werden automatisch in kurze, höchstens zweizeilige Blöcke umgebrochen und zeitlich aufgeteilt. Die fertigen Exporte erhalten Lautstärke-Normalisierung und werden nach dem Rendern auf Dauer und 1080×1920-Hochformat geprüft.
 
 ### Video-Link direkt in Clip Studio
 - Du kannst eine direkte YouTube-Video-/Shorts-Adresse, einen Twitch-VOD-Link oder einen Twitch-Clip-Link einfügen. Kanal-, Playlist-, Livestream- und private Links werden nicht akzeptiert.
