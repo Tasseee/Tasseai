@@ -279,8 +279,6 @@ export default function ClipStudioView({ health }) {
           edits: {},
           includeStreamerCam: true,
           effectPreset: 'auto',
-          sourceVideoPath: video?.path,
-          cleanupSource: true,
         }).then(result => {
           setExports(result?.clips || []);
           setOutputDirectory(result?.outputDirectory || '');
