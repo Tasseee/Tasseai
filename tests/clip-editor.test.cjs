@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCandidateEdit, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildTikTokPostGuide, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile } = require('../electron/clip-studio.cjs');
+const { applyCandidateEdit, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildTikTokPostGuide, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, subtitleCuesForRange } = require('../electron/clip-studio.cjs');
 
 const candidate = {
   id: 'clip-1', start: 10, end: 35, title: 'Alter Titel',
@@ -152,4 +152,21 @@ test('subtitle presets are whitelisted and produce distinct mobile caption desig
   assert.notEqual(tiktok, clean);
   assert.notEqual(clean, boxed);
   assert.equal(buildSubtitleFilter('captions.srt', 'invalid'), tiktok);
+});
+
+
+test('editor subtitle cues are cropped to the clip range and keep their original timestamps', () => {
+  const cues = subtitleCuesForRange([
+    { start: 2, end: 4, text: 'Vorher' },
+    { start: 9, end: 11, text: 'Schnittbeginn' },
+    { start: 11, end: 13, text: 'Mitten im Clip' },
+    { start: 18, end: 21, text: 'Schnittende' },
+    { start: 23, end: 25, text: 'Danach' },
+  ], 10, 20);
+  assert.deepEqual(cues, [
+    { start: 10, end: 11, text: 'Schnittbeginn' },
+    { start: 11, end: 13, text: 'Mitten im Clip' },
+    { start: 18, end: 20, text: 'Schnittende' },
+  ]);
+  assert.deepEqual(subtitleCuesForRange([], 0, 10), []);
 });

@@ -469,6 +469,10 @@ export default function ClipStudioView({ health }) {
   const editorCoverTime = editorCandidate
     ? Number(candidateValue(editorCandidate, 'coverTime') ?? (editorStart + editorEnd) / 2)
     : 0;
+  const previewSubtitleCue = editorCandidate?.subtitleCues?.find(cue =>
+    previewPosition >= cue.start && previewPosition < cue.end
+  );
+  const editorClipLength = Math.max(0.1, editorEnd - editorStart);
 
   useEffect(() => {
     const element = previewRef.current;
@@ -806,6 +810,7 @@ export default function ClipStudioView({ health }) {
                     onLoadedMetadata={() => seekPreview(editorStart)}
                     onTimeUpdate={handlePreviewTime}
                     aria-label="Lokale Videovorschau"/>
+                  {burnSubtitles && previewSubtitleCue && <div className={'clip-preview-caption-overlay clip-caption-' + subtitleStyle} aria-live="off">{previewSubtitleCue.text}</div>}
                 </div>
                 <div className="clip-preview-meta"><span>Originalvorschau</span><strong>{formatDuration(previewPosition)} / {formatDuration(video.duration)}</strong></div>
                 <small className="clip-preview-note">Die Vorschau zeigt das Quellvideo. Hochformat, Effekte und eingebrannte Untertitel werden beim Export in voller Qualität angewendet.</small>
@@ -813,6 +818,14 @@ export default function ClipStudioView({ health }) {
               <div className="clip-trim-panel">
                 <div className="clip-trim-title"><strong>{candidateValue(editorCandidate, 'title')}</strong><span>{formatDuration(Math.max(0, editorEnd - editorStart))} Schnittlänge</span></div>
                 <div className="clip-trim-ruler"><span>00:00</span><span>{formatDuration(video.duration / 2)}</span><span>{formatDuration(video.duration)}</span></div>
+                <div className="clip-caption-timeline" aria-label="Untertitel-Timeline">
+                  {(editorCandidate.subtitleCues || []).map((cue, index) => <i key={index} style={{
+                    left: (Math.max(0, cue.start - editorStart) / editorClipLength * 100) + '%',
+                    width: (Math.max(0.3, cue.end - cue.start) / editorClipLength * 100) + '%',
+                  }}/>)}
+                  <b style={{ left: (Math.max(0, Math.min(1, (previewPosition - editorStart) / editorClipLength)) * 100) + '%' }}/>
+                </div>
+                <small className="clip-caption-timeline-note">{(editorCandidate.subtitleCues || []).length} zeitlich passende Untertitel im Schnittbereich</small>
                 <div className="clip-trim-controls">
                   <label><span>IN · Start</span><input type="number" min="0" max={Math.max(0, editorEnd - 3)} step="0.1" value={Number(editorStart.toFixed(1))} onChange={event => updateEditorTrim('start', event.target.value)}/></label>
                   <label><span>OUT · Ende</span><input type="number" min={Math.min(video.duration, editorStart + 3)} max={video.duration} step="0.1" value={Number(editorEnd.toFixed(1))} onChange={event => updateEditorTrim('end', event.target.value)}/></label>
