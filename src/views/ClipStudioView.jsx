@@ -259,8 +259,8 @@ export default function ClipStudioView({ health }) {
             <span><Captions size={14}/><strong>Untertitel ins Video einbrennen</strong><small>Untertitel bleiben direkt sichtbar; SRT wird zusätzlich gespeichert</small></span>
           </label>
           <label className="clip-check-option">
-            <input type="checkbox" checked={includeStreamerCam} onChange={e => setIncludeStreamerCam(e.target.checked)} disabled={!videoAnalysis?.cameraDetected}/>
-            <span><Video size={14}/><strong>Streamer-Kamera extra einblenden</strong><small>{videoAnalysis?.cameraDetected ? 'Erkannt bei ' + videoAnalysis.cameraInset.location + ' · wird im Hochformat größer unten platziert' : 'Wird nur aktiv, wenn die Bildanalyse eine echte Kamera-Kachel sicher erkennt'}</small></span>
+            <input type="checkbox" checked={includeStreamerCam} onChange={e => setIncludeStreamerCam(e.target.checked)} disabled={!videoAnalysis?.cameraDetected || format === 'original'}/>
+            <span><Video size={14}/><strong>Streamer-Kamera extra einblenden</strong><small>{format === 'original' ? 'Die separate Kamera-Platzierung funktioniert nur im Hochformat.' : videoAnalysis?.cameraDetected ? 'Erkannt bei ' + videoAnalysis.cameraInset.location + ' · wird im Hochformat größer unten platziert' : 'Wird nur aktiv, wenn die Bildanalyse eine echte Kamera-Kachel sicher erkennt'}</small></span>
           </label>
           <label className="clip-check-option">
             <span><Film size={14}/><strong>Automatische Video-Effekte</strong><small>Farbe, Kontrast, Schärfe und dezente Vignette passend zum Videothema</small></span>
