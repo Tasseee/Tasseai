@@ -460,7 +460,7 @@ export default function ClipStudioView({ health }) {
     await copyPostDetails(item);
     await openOutput();
     await openTikTok();
-    setProgress('TikTok ist geöffnet. Wähle die MP4 aus dem geöffneten Ausgabeordner und prüfe vor dem Upload die Privatsphäre-Einstellung.');
+    setProgress('TikTok ist geöffnet. Wähle die MP4 aus dem Ausgabeordner, stelle die Sichtbarkeit auf „Nur du“ und bestätige den Upload selbst.');
   };
 
   return <section className="clip-page">
