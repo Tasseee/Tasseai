@@ -7,6 +7,14 @@ const FILE_EXTENSION_BY_LANGUAGE = Object.freeze({
   java: 'java', cs: 'cs', csharp: 'cs', c: 'c', cpp: 'cpp', go: 'go', rust: 'rs', rs: 'rs',
 });
 
+export function createCodeFilePayload(language, code) {
+  const key = String(language || '').toLowerCase();
+  const extension = FILE_EXTENSION_BY_LANGUAGE[key] || 'txt';
+  const content = String(code || '').replace(/\\s+$/, '');
+  if (!content.trim()) throw new Error('Der Codeblock ist leer.');
+  return { fileName: 'tasse-ai-code.' + extension, extension, content };
+}
+
 export function createAssistantFilePayload(markdown) {
   const text = String(markdown || '');
   const blocks = [...text.matchAll(/\x60{3}([a-z0-9+#.-]*)[ \t]*\r?\n([\s\S]*?)\r?\n\x60{3}/gi)];
