@@ -149,7 +149,7 @@ class AgentService {
     const revisions = new Map();
     const fullyRead = new Set();
     const reviewAttempts = new Map();
-    let unresolvedReview = false;
+    const unresolvedReviewPaths = new Set();
     let hasCodeProposal = false;
     let hasTestProposal = false;
     let testReminderSent = false;
@@ -188,7 +188,7 @@ class AgentService {
         messages.push({ role: 'assistant', content: JSON.stringify(action) });
 
         if (action.tool === 'finish') {
-          if (unresolvedReview) {
+          if (unresolvedReviewPaths.size > 0) {
             messages.push({ role: 'user', content: 'QUALITÄTSSPERRE: Der letzte Entwurf hatte konkrete blocker/major Review-Befunde. Du darfst noch nicht abschließen. Lies die betroffene Datei erneut, behebe die Befunde und erstelle einen neuen Änderungsvorschlag.' });
             emit({ type: 'step', runId, label: 'Abschluss blockiert: Self-Review-Befunde müssen behoben werden', status: 'blocked' });
             continue;
@@ -268,16 +268,23 @@ class AgentService {
           const proposal = await this.proposals.propose(req.workspaceId, action.path, action.content, revision);
           hasCodeProposal = true;
           const review = await this.reviewProposal(req, proposal, signal);
-          const attempts = (reviewAttempts.get(proposal.relativePath) || 0) + 1;
-          reviewAttempts.set(proposal.relativePath, attempts);
+          const attempts = review.status === 'revise' ? (reviewAttempts.get(proposal.relativePath) || 0) + 1 : 0;
+          if (review.status === 'revise') reviewAttempts.set(proposal.relativePath, attempts);
+          else {
+            reviewAttempts.delete(proposal.relativePath);
+            unresolvedReviewPaths.delete(proposal.relativePath);
+          }
           if (review.status === 'revise' && attempts <= 2) {
             this.proposals.discard(proposal.id);
-            unresolvedReview = true;
+            unresolvedReviewPaths.add(proposal.relativePath);
             emit({ type: 'self_review', runId, status: 'revise', relativePath: proposal.relativePath, summary: review.summary, issues: review.issues, attempt: attempts });
             messages.push({ role: 'user', content: `UNABHÄNGIGER SELF-REVIEW – VORSCHLAG VERWORFEN (Versuch ${attempts}/2) für ${proposal.relativePath}:\n${review.summary}\n${review.issues.map(issue => `- [${issue.severity}] ${issue.description} – ${issue.recommendation}`).join('\n')}\nLies die betroffene Datei erneut und behebe diese konkreten Befunde. Erstelle erst danach einen neuen Vorschlag. Der verworfene Vorschlag wurde NICHT übernommen.` });
             continue;
           }
-          unresolvedReview = false;
+          if (review.status === 'revise') {
+            unresolvedReviewPaths.delete(proposal.relativePath);
+            reviewAttempts.delete(proposal.relativePath);
+          }
           const finalReview = review.status === 'revise'
             ? { ...review, status: 'needs_manual_review', summary: 'Nach zwei Überarbeitungsversuchen bleiben Review-Befunde offen. Bitte Diff vor Freigabe besonders sorgfältig prüfen.' }
             : review;
@@ -300,16 +307,23 @@ class AgentService {
           const proposal = await this.proposals.proposePatch(req.workspaceId, action.path, action.edits, revision);
           hasCodeProposal = true;
           const review = await this.reviewProposal(req, proposal, signal);
-          const attempts = (reviewAttempts.get(proposal.relativePath) || 0) + 1;
-          reviewAttempts.set(proposal.relativePath, attempts);
+          const attempts = review.status === 'revise' ? (reviewAttempts.get(proposal.relativePath) || 0) + 1 : 0;
+          if (review.status === 'revise') reviewAttempts.set(proposal.relativePath, attempts);
+          else {
+            reviewAttempts.delete(proposal.relativePath);
+            unresolvedReviewPaths.delete(proposal.relativePath);
+          }
           if (review.status === 'revise' && attempts <= 2) {
             this.proposals.discard(proposal.id);
-            unresolvedReview = true;
+            unresolvedReviewPaths.add(proposal.relativePath);
             emit({ type: 'self_review', runId, status: 'revise', relativePath: proposal.relativePath, summary: review.summary, issues: review.issues, attempt: attempts });
             messages.push({ role: 'user', content: `UNABHÄNGIGER SELF-REVIEW – PATCH VERWORFEN (Versuch ${attempts}/2) für ${proposal.relativePath}:\n${review.summary}\n${review.issues.map(issue => `- [${issue.severity}] ${issue.description} – ${issue.recommendation}`).join('\n')}\nLies den betroffenen Code erneut und behebe diese konkreten Befunde. Der verworfene Patch wurde NICHT übernommen.` });
             continue;
           }
-          unresolvedReview = false;
+          if (review.status === 'revise') {
+            unresolvedReviewPaths.delete(proposal.relativePath);
+            reviewAttempts.delete(proposal.relativePath);
+          }
           const finalReview = review.status === 'revise'
             ? { ...review, status: 'needs_manual_review', summary: 'Nach zwei Überarbeitungsversuchen bleiben Review-Befunde offen. Bitte Diff vor Freigabe besonders sorgfältig prüfen.' }
             : review;
