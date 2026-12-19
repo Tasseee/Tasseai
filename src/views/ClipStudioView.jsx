@@ -47,7 +47,7 @@ export default function ClipStudioView({ health }) {
   const [analysisRunning, setAnalysisRunning] = useState(false);
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
-  const [visualEnabled, setVisualEnabled] = useState(() => (health?.models || []).some(item => /vision|\bvl\b|moondream|llava|gemma4/i.test(item.name)));
+  const [visualEnabled, setVisualEnabled] = useState(() => (health?.models || []).some(item => /vision|qwen.*vl|\bvl\b|moondream|llava|gemma4/i.test(item.name)));
   const [visualPreferenceTouched, setVisualPreferenceTouched] = useState(false);
   const [simpleMode, setSimpleMode] = useState(true);
   const [showToolSetup, setShowToolSetup] = useState(false);
@@ -57,7 +57,7 @@ export default function ClipStudioView({ health }) {
   const [visionPullId, setVisionPullId] = useState('');
   const [visionPullStatus, setVisionPullStatus] = useState('');
   const [knownModels, setKnownModels] = useState(() => (health?.models || []).map(item => item.name));
-  const visionModels = useMemo(() => knownModels.filter(name => /vision|\bvl\b|moondream|llava|gemma4/i.test(name)), [knownModels]);
+  const visionModels = useMemo(() => knownModels.filter(name => /vision|qwen.*vl|\bvl\b|moondream|llava|gemma4/i.test(name)), [knownModels]);
   const visionModelReady = knownModels.includes(visionModel);
   const model = useMemo(() => {
     const models = (health && health.models) || [];
@@ -73,7 +73,7 @@ export default function ClipStudioView({ health }) {
   useEffect(() => { refreshTools(); }, [refreshTools]);
   useEffect(() => {
     const names = (health?.models || []).map(item => item.name);
-    const availableVisionModels = names.filter(name => /vision|\bvl\b|moondream|llava|gemma4/i.test(name));
+    const availableVisionModels = names.filter(name => /vision|qwen.*vl|\bvl\b|moondream|llava|gemma4/i.test(name));
     setKnownModels(names);
     if (!visualPreferenceTouched) setVisualEnabled(availableVisionModels.length > 0);
     setVisionModel(current => current === 'qwen2.5vl:3b' && !names.includes(current) && availableVisionModels[0]
