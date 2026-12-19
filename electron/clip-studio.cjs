@@ -176,6 +176,7 @@ class ClipStudioService {
     this.ollama = ollama;
     this.jobs = new Map();
     this.active = new Map();
+    this.starting = false;
   }
   async settings() {
     try { return JSON.parse(await fs.readFile(this.settingsFile, 'utf8')); }
@@ -225,7 +226,9 @@ class ClipStudioService {
       width: Number(video.width) || 0, height: Number(video.height) || 0 };
   }
   async startAnalysis(input, emit) {
-    if (this.active.size > 0) throw new Error('Es läuft bereits eine Clip-Analyse. Warte, bis sie fertig ist oder stoppe sie zuerst.');
+    if (this.starting || this.active.size > 0) throw new Error('Es läuft bereits eine Clip-Analyse. Warte, bis sie fertig ist oder stoppe sie zuerst.');
+    this.starting = true;
+    try {
     const video = await this.inspectVideo(input.videoPath);
     const tools = await this.status();
     if (!tools.ready) throw new Error('Bitte FFmpeg, FFprobe, whisper-cli und ein GGML-Whisper-Modell konfigurieren.');
@@ -248,6 +251,9 @@ class ClipStudioService {
       job.status = 'error'; send({ type: controller.signal.aborted ? 'cancelled' : 'error', message: error.message });
     }).finally(() => this.active.delete(id));
     return { jobId: id, video };
+    } finally {
+      this.starting = false;
+    }
   }
   async analyse(job, input, tools, emit) {
     await fs.mkdir(job.directory, { recursive: true });
