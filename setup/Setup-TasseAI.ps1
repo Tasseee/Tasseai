@@ -24,7 +24,7 @@ $ModelName = 'qwen3:4b'
 $ModelFileName = 'Qwen3-4B-Q4_K_M.gguf'
 $ModelUrl = 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf'
 $ModelSha256 = '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5'
-$SetupVersion = '0.5.0-alpha.1'
+$SetupVersion = '0.5.1-alpha.1'
 $ModelRoot = Join-Path $LocalRoot 'models'
 $script:OllamaExe = $null
 
