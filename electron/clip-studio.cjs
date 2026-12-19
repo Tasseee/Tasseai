@@ -920,8 +920,8 @@ class ClipStudioService {
     const frameDirectory = path.join(job.directory, 'visual-frames');
     await fs.mkdir(frameDirectory, { recursive: true });
     const requestedInterval = clamp(input.frameInterval, 2, 20, 5);
-    const interval = visualSampleInterval(job.video.duration, requestedInterval, 96);
-    const maxFrames = Math.floor(clamp(96, 24, 240, 96));
+    const interval = visualSampleInterval(job.video.duration, requestedInterval, 180);
+    const maxFrames = Math.floor(clamp(180, 24, 240, 180));
     const pattern = path.join(frameDirectory, 'frame-%04d.jpg');
     emit({ type: 'progress', stage: 'vision', message: 'Visuelle Analyse: bis zu ' + maxFrames + ' Schlüsselbilder, ungefähr alle ' + interval.toFixed(1) + ' Sekunden …' });
     try {
