@@ -87,7 +87,7 @@ test('Clip Studio does not ask users to choose executable/model files but accept
   const view = read('src/views/ClipStudioView.jsx');
   assert.doesNotMatch(view, /FFmpeg.*Datei auswählen|Whisper.*Datei auswählen/);
   assert.doesNotMatch(view, /configureTool/);
-  assert.match(view, /Heruntergeladene Datei auswählen/);
+  assert.match(view, /Datei manuell auswählen/);
   assert.match(view, /Status prüfen/);
   assert.match(view, /beim Start über Start-TasseAI\.cmd automatisch ein/);
 });
