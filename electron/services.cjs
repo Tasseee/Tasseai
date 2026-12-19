@@ -399,14 +399,14 @@ class OllamaService {
             return { ...source, pageText: '', pageStatus: `Seite nicht lesbar (HTTP ${response.status}).` };
           }
           const safeHtml = html
-            .replace(/<(script|style|noscript|svg|nav|footer|header|form|iframe|aside)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, ' ')
-            .replace(/<meta\\b[^>]*>/gi, ' ')
+            .replace(/<(script|style|noscript|svg|nav|footer|header|form|iframe|aside)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+            .replace(/<meta\b[^>]*>/gi, ' ')
             .replace(/<[^>]+>/g, ' ');
           const decode = value => String(value || '')
             .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"')
             .replace(/&#39;|&#x27;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
-            .replace(/&#(\\d+);/g, (_match, number) => String.fromCodePoint(Number(number)));
-          const pageText = decode(safeHtml).replace(/\\s+/g, ' ').trim().slice(0, 1700);
+            .replace(/&#(\d+);/g, (_match, number) => String.fromCodePoint(Number(number)));
+          const pageText = decode(safeHtml).replace(/\s+/g, ' ').trim().slice(0, 1700);
           return { ...source, pageText, pageStatus: pageText ? 'Seiteninhalt geprüft und gekürzt.' : 'Kein lesbarer Seiteninhalt.' };
         } finally {
           clearTimeout(timeout);
