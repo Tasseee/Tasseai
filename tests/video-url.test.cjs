@@ -62,6 +62,12 @@ test('official download guidance only targets the platform creator dashboards', 
   const clip = service.prepareSourceLink({ url: 'https://clips.twitch.tv/SomeClipSlug_123', rightsConfirmed: true });
   assert.equal(clip.kind, 'twitch-clip');
   assert.equal(clip.officialPage, 'https://dashboard.twitch.tv/content/clips');
+
+  const vimeo = service.prepareSourceLink({ url: 'https://vimeo.com/123456789', rightsConfirmed: true });
+  assert.equal(vimeo.provider, 'vimeo');
+  assert.equal(vimeo.kind, 'vimeo-video');
+  assert.equal(vimeo.officialPage, 'https://vimeo.com/123456789');
+  assert.match(vimeo.message, /Eigentümer den Download freigegeben hat/);
 });
 
 test('official download guidance rejects missing rights confirmation and unsupported links', () => {
