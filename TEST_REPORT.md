@@ -1,12 +1,20 @@
 # Tasse AI 0.5.0 Alpha 1 – Testbericht
 
-## Automatisierte Prüfung
-Der CI-Lauf für den neuen Branch ist noch auszuwerten. Bis zum Abschluss werden keine neuen Testzahlen als bestanden ausgegeben.
+## GitHub Actions – geprüfter Stand
+Pull-Request-Lauf für Commit `37a6e99f36d731979a2b21584d14f3ca7378a4fc` ist erfolgreich:
+- **60 Tests bestanden, 0 fehlgeschlagen.**
+- npm-Abhängigkeitsinstallation erfolgreich.
+- Vite-Renderer-Produktionsbuild erfolgreich.
+- Node-Syntaxchecks für Electron-, Script- und Testdateien erfolgreich.
 
-Neue gezielte Tests:
+Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50480527499
+
+## Neue gezielte Tests
 - Coding-Agent: ein konkreter major-Review-Befund muss einen Vorschlag verwerfen und eine Korrektur auslösen.
-- Bestehende Coding-Agent-Tests müssen den Self-Review-Schritt und den explizit freizugebenden `npm test`-Vorschlag abbilden.
+- Bestehende Coding-Agent-Tests prüfen Self-Review und den explizit freizugebenden `npm test`-Vorschlag.
 - Clip Studio: TikTok-Postpaket muss Dateinamen, Titel, Hashtags und manuelle Upload-Hinweise enthalten.
+- Chat-Videojobs bleiben beim Navigieren zwischen App-Bereichen aktiv.
+- Chat, Coding Studio und Clip Studio verwenden die gemeinsame Animationsanzeige; Tests prüfen die Statusbindung und Reduced-Motion-Regel.
 
 ## Nicht ausgeführt / bekannte Grenzen
 - Kein echter Electron-Desktopstart auf Windows 11.
