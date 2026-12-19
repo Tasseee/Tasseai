@@ -261,6 +261,14 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 - Titel, Beschreibung und Hashtags werden begrenzt und bereinigt, bevor der Render-Vorgang startet.
 - Der eigentliche Schnitt erfolgt weiterhin mit lokalem FFmpeg. Es gibt keine automatische Veröffentlichung auf TikTok.
 
+### Video-Inhalt, Streamer-Kamera und Effekte
+- Tasse AI erstellt aus zeitlich verteilten Transkriptstellen eine kurze Inhalts-Zusammenfassung und ordnet das Video grob als Gaming, Podcast/Stream, Reaction, Tutorial, Vlog oder allgemein ein.
+- Wenn die lokale Bildanalyse aktiviert ist und ein lokales Vision-Modell installiert ist, werden zusätzlich bis zu 180 Bildstichproben geprüft. Die Analyse sucht dabei auch nach einer separaten Streamer-Webcam/Facecam-Kachel.
+- Eine Kamera-Position wird nur übernommen, wenn ähnliche Bildbereiche in mehreren Stichproben mit ausreichender Sicherheit erkannt wurden. Im 9:16-Export wird dieser Bereich als größeres Kamerafeld unten platziert; der ursprüngliche Bereich wird mit FFmpeg-Delogo geglättet.
+- Erkennt Tasse AI keine Kamera sicher, bleibt das normale Hochformat-Layout erhalten. Unterstützt die installierte FFmpeg-Version das Delogo-Layout nicht, fällt der Export automatisch auf das normale Hochformat zurück.
+- Die automatische Effektwahl passt Kontrast, Farbsättigung, Schärfe und bei manchen Profilen eine dezente Vignette an das erkannte Videothema an. In den erweiterten Einstellungen kann das Profil geändert oder der Farbfilter ausgeschaltet werden.
+- Im TikTok-Postpaket stehen zusätzlich das erkannte Videothema und Profil. TikTok wird weiterhin nicht automatisch veröffentlicht.
+
 ### Code-Hilfe: Vorlagen und Projekt-Verlauf
 - Neue Vorlagen: Website, Mini-Spiel, Portfolio und Dashboard.
 - Vorlagen werden zuerst als Dateiänderungsvorschläge erstellt. Jede Datei muss einzeln geprüft und freigegeben werden; vorhandene Dateien werden übersprungen.
@@ -273,3 +281,10 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 - Der Clip-Editor schneidet vorhandene Vorschläge; eine echte Vorschau mit frei bewegbarer Timeline und Frame-genauer Drag-and-drop-Steuerung ist noch nicht enthalten.
 - Projekt-Verlauf liegt lokal im Browser-Speicher der App und ist kein synchronisierter Cloud-Verlauf.
 - Windows-11-Desktopstart, echte FFmpeg-/Whisper-Verarbeitung und GPU-Auslastung müssen weiterhin auf dem Ziel-PC getestet werden.
+
+### Grenzen der Videoanalyse und Effekte
+- Die Inhalts-Zusammenfassung basiert auf Transkript-Stichproben und – falls aktiviert – ausgewählten Videobildern. Sie kann wichtige Details übersehen oder falsch einordnen.
+- Die Streamer-Kamera-Erkennung braucht ein installiertes lokales Vision-Modell und ist stichprobenbasiert. Kleine, wechselnde oder verdeckte Kamera-Fenster können übersehen werden.
+- Die Kamera wird im Hochformat als separates Feld neu angeordnet. Das ist keine perfekte Freistellung: Der ursprüngliche Bereich wird per FFmpeg-Delogo geglättet und kann dabei sichtbar weichgezeichnet sein.
+- Die Bild-Effekte sind leichte Farb-/Schärfe-Anpassungen, kein automatisches Filmschnitt-System mit Szenenwechseln, Motion-Tracking oder frei animierten Übergängen.
+- FFmpeg-Filter und Videoqualität müssen mit dem installierten Windows-Build auf dem Ziel-PC getestet werden.
