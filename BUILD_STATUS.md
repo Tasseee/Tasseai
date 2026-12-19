@@ -2,12 +2,12 @@
 
 ## Geprüfter Branch-Stand
 - Branch: `feat/0.5.1-setup-clip-editor-templates-history`
-- Commit: `bf22be347f88e61d7c50b6155896086b9609701a`
+- Geprüfter Code-Commit: `d91698b1bfbf385e950749af89bd6e51cebd91fe`
 - GitHub Actions Push-CI: **erfolgreich**
-- Automatisierte Tests: **79/79 bestanden, 0 fehlgeschlagen**
+- Automatisierte Tests: **82/82 bestanden, 0 fehlgeschlagen**
 - Vite-Renderer-Produktionsbuild: **erfolgreich**
 - Node-Syntaxchecks für Electron-, Script- und Testdateien: **erfolgreich**
-- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50482882142
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50483922317
 - Draft-PR 0.5.1: https://github.com/Tasseee/Tasseai/pull/3
 - Basis ist der bestehende 0.5.0-Branch `feat/0.5.0-verified-coding-chat-video`; PR #2 bleibt davon getrennt.
 - `main` wurde nicht verändert und nichts wurde gemergt.
@@ -32,3 +32,9 @@
 - Die Kamera-Neuplatzierung hängt vom FFmpeg-Delogo-Filter ab. Bei einem inkompatiblen Filter fällt Tasse AI auf das normale Hochformat zurück.
 - Die Effekte sind subtile FFmpeg-Bildfilter, kein vollständiges Auto-Editing mit Motion-Tracking oder animierten Übergängen.
 - TikTok-Veröffentlichung bleibt manuell.
+
+## Bedienungs- und Oberflächen-Polish
+- Schnellnavigation mit Strg+Umschalt+P, Suchfeld, Pfeiltasten und Enter.
+- Kompaktere Sidebar bei schmalen Desktop-Fenstern; Reduced-Motion-Regel für Animationen.
+- Vision-Modell-Synchronisierung nach späterem Ollama-Refresh; manuelle Einstellung bleibt unverändert.
+- Drei zusätzliche Regressionstests; CI für Code-Commit: 82/82 Tests, Vite-Build und Node-Syntax erfolgreich.
