@@ -414,7 +414,7 @@ class AgentService {
             reviewStatus: finalReview.status,
             diff: proposal.diff.filter(line => line.kind !== 'equal').slice(0, 140)
               .map(line => (line.kind === 'insert' ? '+ ' : '- ') + String(line.line || '').slice(0, 260))
-              .join('\\n').slice(0, 9000),
+              .join('\n').slice(0, 9000),
           });
           messages.push({ role: 'user', content: `TOOL-ERGEBNIS: Änderungsvorschlag ${proposal.relativePath} wurde erstellt und ist NICHT angewendet. Unabhängiger Self-Review: ${finalReview.status} – ${finalReview.summary}. Der Nutzer muss den Diff prüfen und ausdrücklich freigeben.` });
           continue;
@@ -461,7 +461,7 @@ class AgentService {
             reviewStatus: finalReview.status,
             diff: proposal.diff.filter(line => line.kind !== 'equal').slice(0, 140)
               .map(line => (line.kind === 'insert' ? '+ ' : '- ') + String(line.line || '').slice(0, 260))
-              .join('\\n').slice(0, 9000),
+              .join('\n').slice(0, 9000),
           });
           messages.push({ role: 'user', content: `TOOL-ERGEBNIS: Präziser Patch-Vorschlag für ${proposal.relativePath} wurde erstellt. Er ist NICHT angewendet. Unabhängiger Self-Review: ${finalReview.status} – ${finalReview.summary}. Prüfe den Diff und warte auf Freigabe.` });
           continue;
@@ -536,7 +536,7 @@ class AgentService {
 }
 
 function taskNeedsImplementation(task) {
-  return /\\b(?:baue?n?|erstelle?n?|entwickle?n?|programmiere?n?|implementiere?n?|füge\\s+.+\\s+hinzu|einbauen|hinzufügen|ändere?n?|repariere?n?|behebe?n?|überarbeite?n?|verbessere?n?|mache?n?|schreibe?n?)\\b/i.test(String(task || ''));
+  return /\b(?:baue?n?|erstelle?n?|entwickle?n?|programmiere?n?|implementiere?n?|füge\s+.+\s+hinzu|einbauen|hinzufügen|ändere?n?|repariere?n?|behebe?n?|überarbeite?n?|verbessere?n?|mache?n?|schreibe?n?)\b/i.test(String(task || ''));
 }
 
 function validateCompletionReview(value, planSteps, readPaths, proposalPaths, requiresImplementation = false) {
