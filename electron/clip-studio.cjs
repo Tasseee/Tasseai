@@ -427,9 +427,18 @@ class ClipStudioService {
   }
   async status() {
     const cfg = await this.settings();
+    const localRoot = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    const installRoot = path.join(localRoot, 'TasseAI');
+    const defaults = {
+      ffmpeg: path.join(installRoot, 'tools', 'ffmpeg', 'ffmpeg.exe'),
+      ffprobe: path.join(installRoot, 'tools', 'ffmpeg', 'ffprobe.exe'),
+      whisperCli: path.join(installRoot, 'tools', 'whisper', 'whisper-cli.exe'),
+      whisperModel: path.join(installRoot, 'models', 'whisper', 'ggml-small.bin'),
+    };
     const resolve = async (key, names) => {
-      if (typeof cfg[key] === 'string') {
-        try { if ((await fs.stat(cfg[key])).isFile()) return cfg[key]; } catch {}
+      for (const candidate of [cfg[key], defaults[key]]) {
+        if (typeof candidate !== 'string' || !candidate) continue;
+        try { if ((await fs.stat(candidate)).isFile()) return candidate; } catch {}
       }
       return findOnPath(names);
     };
@@ -437,11 +446,17 @@ class ClipStudioService {
       ffmpeg: await resolve('ffmpeg', ['ffmpeg']),
       ffprobe: await resolve('ffprobe', ['ffprobe']),
       whisperCli: await resolve('whisperCli', ['whisper-cli', 'main']),
-      whisperModel: cfg.whisperModel || null
+      whisperModel: await resolve('whisperModel', []),
     };
     const modelOk = Boolean(paths.whisperModel && await fs.stat(paths.whisperModel).then(x => x.isFile()).catch(() => false));
-    return { ready: Boolean(paths.ffmpeg && paths.ffprobe && paths.whisperCli && modelOk),
-      tools: Object.fromEntries(Object.entries(paths).map(([k, v]) => [k, { available: k === 'whisperModel' ? modelOk : Boolean(v), path: v }])) };
+    return {
+      ready: Boolean(paths.ffmpeg && paths.ffprobe && paths.whisperCli && modelOk),
+      automaticInstall: true,
+      tools: Object.fromEntries(Object.entries(paths).map(([key, value]) => [key, {
+        available: key === 'whisperModel' ? modelOk : Boolean(value),
+        path: value,
+      }])),
+    };
   }
   async setToolPath(key, file) {
     if (!['ffmpeg', 'ffprobe', 'whisperCli', 'whisperModel'].includes(key)) throw new Error('Unbekanntes Werkzeug.');
