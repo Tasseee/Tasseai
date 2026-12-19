@@ -47,7 +47,8 @@ export default function ClipStudioView({ health }) {
   const [analysisRunning, setAnalysisRunning] = useState(false);
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
-  const [visualEnabled, setVisualEnabled] = useState(() => (health?.models || []).some(item => item.name === 'qwen2.5vl:3b'));
+  const [visualEnabled, setVisualEnabled] = useState(() => (health?.models || []).some(item => /vision|\bvl\b|moondream|llava|gemma4/i.test(item.name)));
+  const [visualPreferenceTouched, setVisualPreferenceTouched] = useState(false);
   const [simpleMode, setSimpleMode] = useState(true);
   const [showToolSetup, setShowToolSetup] = useState(false);
   const [visionModel, setVisionModel] = useState('qwen2.5vl:3b');
@@ -70,7 +71,14 @@ export default function ClipStudioView({ health }) {
   }, []);
 
   useEffect(() => { refreshTools(); }, [refreshTools]);
-  useEffect(() => setKnownModels((health?.models || []).map(item => item.name)), [health?.models]);
+  useEffect(() => {
+    const names = (health?.models || []).map(item => item.name);
+    const availableVisionModels = names.filter(name => /vision|\bvl\b|moondream|llava|gemma4/i.test(name));
+    setKnownModels(names);
+    if (!visualPreferenceTouched) setVisualEnabled(availableVisionModels.length > 0);
+    setVisionModel(current => current === 'qwen2.5vl:3b' && !names.includes(current) && availableVisionModels[0]
+      ? availableVisionModels[0] : current);
+  }, [health?.models, visualPreferenceTouched]);
   useEffect(() => window.tasse.onModelEvent(event => {
     if (!visionPullId || event.id !== visionPullId) return;
     if (event.type === 'progress') {
@@ -251,7 +259,7 @@ export default function ClipStudioView({ health }) {
         </div>}
         {!simpleMode && <div className="clip-enhanced-options">
           <label className="clip-check-option">
-            <input type="checkbox" checked={visualEnabled} onChange={e => setVisualEnabled(e.target.checked)}/>
+            <input type="checkbox" checked={visualEnabled} onChange={e => { setVisualPreferenceTouched(true); setVisualEnabled(e.target.checked); }}/>
             <span><Eye size={14}/><strong>Visuelle Highlights erkennen</strong><small>Bildinhalte, Spielereignisse und sichtbare Wendungen lokal analysieren</small></span>
           </label>
           <label className="clip-check-option">
