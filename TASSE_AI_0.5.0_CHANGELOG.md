@@ -39,3 +39,9 @@
 - Video-Clips startet mit Video-Auswahl und einem einfachen Highlight-Button. Fünf vertikale Clips sind voreingestellt.
 - Technische Medienprogramme und Detailoptionen sind standardmäßig ausgeblendet und bei Bedarf aufklappbar.
 - Chat-Startseite erklärt, wie Videoimport und Coding funktionieren.
+
+
+## CI für die Einsteigeroberfläche
+- **63/63 Tests bestanden**.
+- Vite-Renderer-Produktionsbuild und Node-Syntaxchecks erfolgreich.
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50481116583
