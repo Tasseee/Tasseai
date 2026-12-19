@@ -25,6 +25,21 @@ function formatDuration(seconds) {
     : m + ':' + String(s).padStart(2, '0');
 }
 
+const PIPELINE_STEPS = [
+  'Link & Video laden',
+  'KI-Analyse & Highlights',
+  'TikTok-Schnitt, Kamera & Effekte',
+  'Untertitel, Caption & Cover',
+];
+
+function getPipelineStep(status) {
+  const value = String(status || '').toLocaleLowerCase('de');
+  if (/cover|caption|hashtags|postpaket|untertitel/.test(value)) return 3;
+  if (/clip \\d+\\/|clips? werden|render|export|bild-effekt|hochformat|schnitt/.test(value)) return 2;
+  if (/audio|whisper|transkript|highlight|visuell|bild(er)?|analyse|analysiert|ordnet/.test(value)) return 1;
+  return 0;
+}
+
 export default function ClipStudioView({ health }) {
   const [tools, setTools] = useState(null);
   const [video, setVideo] = useState(null);
@@ -391,8 +406,23 @@ export default function ClipStudioView({ health }) {
             </button>
           </div>
           <small className="clip-footnote">Yout.com öffnet den YouTube-Link vorausgefüllt; wähle MP4 und starte den Download. Bei Twitch liegt der Link nach dem Öffnen von Clipsey in deiner Zwischenablage. Füge ihn dort ein, starte den Download und wähle den Windows-Downloads-Ordner als Ziel. Sobald die MP4 fertig ist, startet Tasse AI automatisch Analyse, Schnitt und Export von bis zu fünf vertikalen TikTok-Clips mit Untertiteln. Clipsey unterstützt nur öffentliche VODs und Clips. Kein Login-, DRM- oder Bezahlschranken-Umgehen. Die Veröffentlichung bei TikTok bleibt manuell.</small>
-          {linkPrepared && <div className="clip-url-progress" role="status"><p>{progress}</p><button className="secondary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> Falls nicht erkannt: Datei manuell auswählen</button></div>}
-          {busy && autoLinkPipelineRef.current && <div className="clip-url-progress" role="status"><Generating label={progress || 'Video wird verarbeitet …'}/></div>}
+          {(linkPrepared || (busy && autoLinkPipelineRef.current)) && <div className="clip-pipeline-progress" role="status" aria-live="polite">
+            <div className="clip-pipeline-current">
+              <strong><Clapperboard size={14}/> Was Tasse AI gerade macht</strong>
+              <Generating label={progress || 'Workflow wird vorbereitet …'}/>
+            </div>
+            <div className="clip-pipeline-steps">
+              {PIPELINE_STEPS.map((step, index) => {
+                const activeStep = getPipelineStep(progress);
+                const complete = index < activeStep;
+                const active = index === activeStep;
+                return <div className={'clip-pipeline-step' + (complete ? ' done' : '') + (active ? ' active' : '')} key={step}>
+                  <span>{complete ? <CheckCircle2 size={12}/> : index + 1}</span><small>{step}</small>
+                </div>;
+              })}
+            </div>
+            {linkPrepared && !busy && <button className="secondary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> Falls nicht erkannt: Datei manuell auswählen</button>}
+          </div>}
         </div>
         <div className={`clip-ready-line ${tools?.ready ? 'ready' : 'needs-setup'}`}>
           <span className="clip-ready-dot"/>
