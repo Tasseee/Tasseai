@@ -52,6 +52,12 @@ test('source links open official creator pages and selecting the saved file star
   assert.ok(main.includes('tasse:clip:open-source-page'));
   assert.ok(main.includes('shell.openExternal(prepared.officialPage)'));
   assert.ok(preload.includes('openClipSourcePage'));
+  assert.ok(preload.includes('onClipDownloadEvent'));
+  assert.ok(main.includes('ClipDownloadWatcher'));
+  assert.ok(main.includes("directory: app.getPath('downloads')"));
+  assert.ok(main.includes('clipDownloadWatcher.start(prepared.provider)'));
+  assert.ok(view.includes('onClipDownloadEvent'));
+  assert.ok(view.includes('stopClipDownloadWatch'));
   assert.ok(view.includes('openClipSourcePage'));
   assert.ok(view.includes('startAnalysisForVideo(result, true)'));
   assert.ok(view.includes('autoExportClips'));
