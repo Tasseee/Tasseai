@@ -2,9 +2,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
 const {
   parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
-  visualSampleInterval, createVisualCandidates, sampleTranscriptForContext, snapClipToSpeech, selectDiverseCandidates, applyRankingFactors, buildSubtitleFilter, buildVerticalFilter, wrapSubtitleBlocks, buildTikTokPostGuide
+  visualSampleInterval, createVisualCandidates, sampleTranscriptForContext, snapClipToSpeech, selectDiverseCandidates, applyRankingFactors, buildSubtitleFilter, buildVerticalFilter, wrapSubtitleBlocks, buildTikTokPostGuide,
+  scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave
 } = require('../electron/clip-studio.cjs');
 
 test('parseSrt liest Zeitstempel, Text und Komma-/Punktformat', () => {
@@ -228,4 +232,97 @@ test('TikTok post package contains titles, hashtags and a manual-only publishing
   assert.match(guide, /#Minecraft #HugoSMP #Gaming/);
   assert.match(guide, /Erst nach deiner eigenen Kontrolle/);
   assert.match(guide, /lädt nicht automatisch hoch/);
+});
+
+
+test('Audio-Dynamik bewertet Lautstärkeanstiege gegenüber lokalem Pegel statt absolute Lautstärke', () => {
+  const steady = Array.from({ length: 25 }, (_, second) => ({ second, rmsDb: -18, peakDb: -8 }));
+  const withSpike = steady.map(row => row.second === 12 ? { ...row, rmsDb: -3, peakDb: -1 } : row);
+  const steadyScores = scoreAudioDynamics(steady);
+  const spikeScores = scoreAudioDynamics(withSpike);
+  assert.ok(spikeScores[12].score > steadyScores[12].score + 35);
+  assert.equal(spikeScores[12].second, 12);
+  assert.ok(spikeScores.every(row => row.score >= 0 && row.score <= 100));
+});
+
+test('Audio-Dynamik erkennt einen lauten Moment nach kurzer Ruhephase', () => {
+  const buckets = [
+    { second: 0, rmsDb: -72, peakDb: -60 },
+    { second: 1, rmsDb: -68, peakDb: -57 },
+    { second: 2, rmsDb: -4, peakDb: -1 },
+    { second: 3, rmsDb: -5, peakDb: -2 },
+  ];
+  const scores = scoreAudioDynamics(buckets);
+  assert.equal(scores[2].silenceBefore, true);
+  assert.ok(scores[2].score >= 50);
+});
+
+test('Audio-Fenster liefert nur Messwerte, die den Clip zeitlich überlappen', () => {
+  const dynamics = scoreAudioDynamics(Array.from({ length: 10 }, (_, second) => ({
+    second, rmsDb: second === 5 ? -2 : -20, peakDb: second === 5 ? -1 : -12,
+  })));
+  const window = scoreAudioWindow(dynamics, 5, 7);
+  assert.ok(window);
+  assert.equal(window.strongestSecond, 5);
+  assert.equal(scoreAudioWindow(dynamics, 20, 30), null);
+});
+
+test('Lokales Feedback bleibt klein, benötigt mehrere Entscheidungen und wirkt in beide Richtungen', () => {
+  assert.equal(calculateFeedbackAdjustment({ kept: 1, rejected: 0 }), 0);
+  assert.ok(calculateFeedbackAdjustment({ kept: 10, rejected: 0 }) > 0);
+  assert.ok(calculateFeedbackAdjustment({ kept: 0, rejected: 10 }) < 0);
+  assert.ok(Math.abs(calculateFeedbackAdjustment({ kept: 10, rejected: 0 })) <= 8);
+});
+
+test('Audio erhält nur 12 Prozent Gewicht und kann die redaktionelle Bewertung nicht ersetzen', () => {
+  const candidate = { start: 5, end: 9, score: 60, title: 'Ruhige Erklärung' };
+  const dynamics = [
+    { second: 5, rmsDb: -18, peakDb: -12, score: 0 },
+    { second: 6, rmsDb: -2, peakDb: -1, score: 100 },
+    { second: 7, rmsDb: -18, peakDb: -12, score: 0 },
+    { second: 8, rmsDb: -18, peakDb: -12, score: 0 },
+  ];
+  const result = applyAudioAndFeedback(candidate, dynamics, null);
+  assert.equal(result.editorialScore, 60);
+  assert.ok(result.score >= 60 && result.score <= 72);
+  assert.equal(result.scoreSignals.editorial, 60);
+  assert.ok(result.scoreSignals.audio >= 0 && result.scoreSignals.audio <= 100);
+});
+
+test('WAV analyser extracts local one-second RMS and peak buckets from mono PCM', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tasse-audio-analysis-'));
+  const filename = path.join(root, 'sample.wav');
+  try {
+    const sampleRate = 16000;
+    const seconds = 3;
+    const pcm = Buffer.alloc(sampleRate * seconds * 2);
+    for (let index = sampleRate; index < sampleRate * 2; index += 1) {
+      const sample = Math.round(Math.sin(2 * Math.PI * 440 * index / sampleRate) * 0.8 * 32767);
+      pcm.writeInt16LE(sample, index * 2);
+    }
+    const header = Buffer.alloc(44);
+    header.write('RIFF', 0, 'ascii');
+    header.writeUInt32LE(36 + pcm.length, 4);
+    header.write('WAVE', 8, 'ascii');
+    header.write('fmt ', 12, 'ascii');
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20);
+    header.writeUInt16LE(1, 22);
+    header.writeUInt32LE(sampleRate, 24);
+    header.writeUInt32LE(sampleRate * 2, 28);
+    header.writeUInt16LE(2, 32);
+    header.writeUInt16LE(16, 34);
+    header.write('data', 36, 'ascii');
+    header.writeUInt32LE(pcm.length, 40);
+    await fs.writeFile(filename, Buffer.concat([header, pcm]));
+    const buckets = await analysePcmWave(filename);
+    assert.equal(buckets.length, seconds);
+    assert.equal(buckets[1].second, 1);
+    assert.ok(buckets[1].peakDb > -3);
+    assert.ok(buckets[1].score > 50);
+    assert.equal(buckets[0].rmsDb, -90);
+    assert.equal(buckets[2].rmsDb, -90);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });

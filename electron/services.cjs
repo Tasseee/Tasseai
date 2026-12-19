@@ -213,6 +213,20 @@ class ProposalService {
     return this.propose(id, target.relativePath, nextContent, current.revision);
   }
   list(id) { return [...this.proposals.values()].filter(x => !id || x.proposal.workspaceId === id).map(x => x.proposal); }
+  describeProposal(id) {
+    const stored = this.proposals.get(id);
+    if (!stored) throw new Error('Änderungsvorschlag wurde nicht gefunden.');
+    const proposal = stored.proposal;
+    return {
+      id: proposal.id, workspaceId: proposal.workspaceId, relativePath: proposal.relativePath,
+      isNewFile: proposal.isNewFile, changedLines: proposal.diff.filter(line => line.kind !== 'equal').length,
+    };
+  }
+  describeUndo(undoId) {
+    const record = this.undos.get(undoId);
+    if (!record) throw new Error('Undo-Daten nicht mehr vorhanden.');
+    return { undoId, workspaceId: record.workspaceId, relativePath: record.relativePath, restoresExistingFile: record.existed };
+  }
   discard(id) { this.proposals.delete(id); }
   async apply(id) {
     const stored = this.proposals.get(id); if (!stored) throw new Error('Änderungsvorschlag wurde nicht gefunden.');

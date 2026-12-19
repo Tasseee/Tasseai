@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
 import Generating from '../components/Generating.jsx';
 import { chooseAgentModel } from '../utils/model-selection.mjs';
+import { buildAgentTimeline } from '../utils/agent-timeline.mjs';
 import {
   Braces, Check, ChevronDown, ChevronRight, FileCode2, Folder, FolderOpen,
   FolderPlus, Play, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Sparkles, X,
@@ -135,6 +136,7 @@ export default function CodingView({ health }) {
   const [activeRunType, setActiveRunType] = useState('single');
   const [projectMemory, setProjectMemory] = useState([]);
   const [memoryDraft, setMemoryDraft] = useState('');
+  const [editingMemoryId, setEditingMemoryId] = useState('');
   const [gitStatus, setGitStatus] = useState(null);
   const [gitDiff, setGitDiff] = useState('');
   const [gitLog, setGitLog] = useState('');
@@ -211,6 +213,7 @@ export default function CodingView({ health }) {
       if (!chosen) return;
       if (workspace && preview) await window.tasse.stopPreview(workspace.id).catch(() => {});
       setWorkspace(chosen); setSelected(null); setValue(''); setUndo([]); setEvents([]); setTermResults([]); setPreview(false); setPreviewUrl(''); setTreeQuery('');
+      setEditingMemoryId(''); setMemoryDraft('');
       await refresh(chosen.id);
       const [savedMemory, status] = await Promise.all([window.tasse.listMemory(chosen.id), window.tasse.gitStatus(chosen.id)]);
       setProjectMemory(savedMemory); setGitStatus(status);
@@ -246,13 +249,10 @@ export default function CodingView({ health }) {
       setError('Speichere oder verwirf zuerst deine lokalen Editoränderungen.');
       return;
     }
-    const confirmation = proposal.isNewFile
-      ? 'Neue Datei ' + proposal.relativePath + ' erstellen? Die Datei wird erst jetzt in dein Projekt geschrieben.'
-      : 'Änderung an ' + proposal.relativePath + ' übernehmen? Tasse AI erstellt vorher eine Sicherung außerhalb deines Projektordners. Du kannst die Änderung anschließend rückgängig machen.';
-    if (!window.confirm(confirmation)) return;
     setBusy(true); setError('');
     try {
       const result = await window.tasse.applyProposal(proposal.id);
+      if (result?.cancelled) return;
       setUndo(current => [result, ...current.filter(item => item.undoId !== result.undoId)]);
       setProposals(current => current.filter(item => item.id !== proposal.id));
       await refresh(workspace.id);
@@ -280,7 +280,8 @@ export default function CodingView({ health }) {
     }
     setBusy(true);
     try {
-      await window.tasse.undoProposal(item.undoId);
+      const result = await window.tasse.undoProposal(item.undoId);
+      if (result?.cancelled) return;
       setUndo(current => current.filter(entry => entry.undoId !== item.undoId));
       await refresh(workspace.id);
       if (selected?.relativePath === item.relativePath) {
@@ -362,11 +363,10 @@ export default function CodingView({ health }) {
   }, [activeRun, activeRunType]);
 
   const runTerminal = useCallback(async (proposal) => {
-    const explanation = `Tasse AI möchte diesen freigegebenen Befehl im Projekt ausführen:\n\n${proposal.command}\n\nArbeitsordner: ${proposal.cwdRelativePath}\n\nProjekt-Testbefehle können Skripte aus diesem Projekt starten. Nur fortfahren, wenn du dem Projekt und dem Befehl vertraust.`;
-    if (!window.confirm(explanation)) return;
     setBusy(true);
     try {
       const result = await window.tasse.runTerminal(proposal.id);
+      if (result?.cancelled) return;
       setTermResults(current => [result, ...current]);
       setNotice(result.exitCode === 0 ? 'Befehl erfolgreich abgeschlossen.' : `Befehl beendet (Exit-Code ${result.exitCode ?? 'unbekannt'}).`);
     } catch (e) { setError(e.message || 'Terminal-Befehl fehlgeschlagen.'); }
@@ -409,13 +409,32 @@ export default function CodingView({ health }) {
 
   const saveProjectMemory = useCallback(async () => {
     if (!workspace || !memoryDraft.trim()) return;
-    try { const entry = await window.tasse.addMemory(workspace.id, memoryDraft); setProjectMemory(current => [entry, ...current]); setMemoryDraft(''); }
-    catch (e) { setError(e.message || 'Projektgedächtnis konnte nicht gespeichert werden.'); }
-  }, [memoryDraft, workspace]);
-  const deleteProjectMemory = useCallback(async id => {
-    try { await window.tasse.deleteMemory(id); setProjectMemory(current => current.filter(item => item.id !== id)); }
-    catch (e) { setError(e.message || 'Gedächtnisnotiz konnte nicht gelöscht werden.'); }
+    try {
+      const entry = editingMemoryId
+        ? await window.tasse.updateMemory(workspace.id, editingMemoryId, memoryDraft)
+        : await window.tasse.addMemory(workspace.id, memoryDraft);
+      setProjectMemory(current => editingMemoryId
+        ? current.map(item => item.id === entry.id ? entry : item)
+        : [entry, ...current]);
+      setMemoryDraft('');
+      setEditingMemoryId('');
+    } catch (e) { setError(e.message || 'Projektgedächtnis konnte nicht gespeichert werden.'); }
+  }, [editingMemoryId, memoryDraft, workspace]);
+  const editProjectMemory = useCallback(item => {
+    setEditingMemoryId(item.id);
+    setMemoryDraft(item.text);
   }, []);
+  const cancelProjectMemoryEdit = useCallback(() => {
+    setEditingMemoryId('');
+    setMemoryDraft('');
+  }, []);
+  const deleteProjectMemory = useCallback(async id => {
+    try {
+      await window.tasse.deleteMemory(id);
+      setProjectMemory(current => current.filter(item => item.id !== id));
+      if (editingMemoryId === id) cancelProjectMemoryEdit();
+    } catch (e) { setError(e.message || 'Gedächtnisnotiz konnte nicht gelöscht werden.'); }
+  }, [cancelProjectMemoryEdit, editingMemoryId]);
   const refreshGit = useCallback(async () => {
     if (!workspace) return;
     setToolBusy(true);
@@ -439,16 +458,42 @@ export default function CodingView({ health }) {
   }, [workspace]);
   const createCommit = useCallback(async () => {
     if (!workspace || !commitMessage.trim()) return;
-    if (!window.confirm(`Git soll alle Änderungen im Projekt stagen und committen.
-
-Nachricht: ${commitMessage}
-
-Fortfahren?`)) return;
     setToolBusy(true);
-    try { const result = await window.tasse.gitCommit(workspace.id, commitMessage); setGitStatus(await window.tasse.gitStatus(workspace.id)); setGitDiff(''); setCommitMessage(''); setNotice(result.stdout || 'Git-Commit erstellt.'); }
-    catch (e) { setError(e.message || 'Git-Commit fehlgeschlagen.'); }
+    try {
+      const result = await window.tasse.gitCommit(workspace.id, commitMessage);
+      if (result?.cancelled) return;
+      setGitStatus(await window.tasse.gitStatus(workspace.id));
+      setGitDiff('');
+      setCommitMessage('');
+      setNotice(result.stdout || 'Git-Commit erstellt.');
+    } catch (e) { setError(e.message || 'Git-Commit fehlgeschlagen.'); }
     finally { setToolBusy(false); }
   }, [commitMessage, workspace]);
+  const openProjectOnPc = useCallback(async () => {
+    if (!workspace) return;
+    try {
+      const result = await window.tasse.openProjectFolder(workspace.id);
+      if (result?.cancelled) return;
+      setNotice('Projektordner im Explorer geöffnet.');
+    } catch (e) { setError(e.message || 'Projektordner konnte nicht geöffnet werden.'); }
+  }, [workspace]);
+  const openSelectedOnPc = useCallback(async () => {
+    if (!workspace || !selected) return;
+    try {
+      const result = await window.tasse.openProjectFile(workspace.id, selected.relativePath);
+      if (result?.cancelled) return;
+      setNotice('Datei in der Windows-Standardanwendung geöffnet.');
+    } catch (e) { setError(e.message || 'Datei konnte nicht geöffnet werden.'); }
+  }, [selected, workspace]);
+  const launchAllowedApp = useCallback(async appId => {
+    const labels = { notepad: 'Editor', calculator: 'Rechner', explorer: 'Explorer' };
+    try {
+      const result = await window.tasse.launchAllowedApp(appId);
+      if (result?.cancelled) return;
+      setNotice(`${labels[appId] || appId} wurde gestartet.`);
+    } catch (e) { setError(e.message || 'Anwendung konnte nicht gestartet werden.'); }
+  }, []);
+
   const openProjectOnPc = useCallback(async () => {
     if (!workspace) return;
     if (!window.confirm(`Projektordner „${workspace.displayName}“ im Windows-Explorer öffnen?`)) return;
@@ -483,7 +528,7 @@ ${selected.relativePath}`)) return;
       {(error || notice) && <div className={error ? 'inline-error' : 'inline-notice'} role="status">{error || notice}<button onClick={() => { setError(''); setNotice(''); }} aria-label="Meldung schließen"><X size={14}/></button></div>}
       {workspace && !simpleMode && <div className="workspace-feature-bar">
         <details className="workspace-tool"><summary><GitBranch size={14}/> Git</summary><div className="workspace-tool-content"><div className="tool-button-row"><button onClick={refreshGit} disabled={toolBusy}>Status</button><button onClick={showGitDiff} disabled={toolBusy}>Diff</button><button onClick={showGitLog} disabled={toolBusy}>Verlauf</button></div>{gitStatus && <pre>{gitStatus.stdout || gitStatus.stderr || 'Git-Status leer.'}</pre>}{gitDiff && <pre>{gitDiff}</pre>}{gitLog && <pre>{gitLog}</pre>}<div className="git-commit-row"><input value={commitMessage} onChange={event => setCommitMessage(event.target.value)} placeholder="Commit-Nachricht" maxLength={120}/><button onClick={createCommit} disabled={toolBusy || !commitMessage.trim()}>Commit erstellen</button></div><small>Commit stagt alle Projektänderungen. Vorherige Bestätigung erforderlich.</small></div></details>
-        <details className="workspace-tool"><summary><Database size={14}/> Projektgedächtnis ({projectMemory.length})</summary><div className="workspace-tool-content"><textarea value={memoryDraft} onChange={event => setMemoryDraft(event.target.value)} placeholder="Projektregel, Architekturhinweis oder wichtige Entscheidung …" rows={2}/><button onClick={saveProjectMemory} disabled={!memoryDraft.trim()}>Notiz speichern</button>{projectMemory.map(item => <article className="project-memory-item" key={item.id}><span>{item.text}</span><button onClick={() => deleteProjectMemory(item.id)} title="Notiz löschen"><Trash2 size={12}/></button></article>)}</div></details>
+        <details className="workspace-tool"><summary><Database size={14}/> Projektgedächtnis ({projectMemory.length})</summary><div className="workspace-tool-content"><textarea value={memoryDraft} onChange={event => setMemoryDraft(event.target.value)} placeholder="Projektregel, Architekturhinweis oder wichtige Entscheidung …" rows={2}/><div className="project-memory-editor-actions"><button onClick={saveProjectMemory} disabled={!memoryDraft.trim()}>{editingMemoryId ? 'Änderung speichern' : 'Notiz speichern'}</button>{editingMemoryId && <button className="quiet-button" onClick={cancelProjectMemoryEdit}>Abbrechen</button>}</div>{projectMemory.map(item => <article className="project-memory-item" key={item.id}><span>{item.text}</span><div className="project-memory-actions"><button onClick={() => editProjectMemory(item)} title="Notiz bearbeiten" aria-label="Notiz bearbeiten">✎</button><button onClick={() => deleteProjectMemory(item.id)} title="Notiz löschen" aria-label="Notiz löschen"><Trash2 size={12}/></button></div></article>)}</div></details>
         <details className="workspace-tool"><summary><Monitor size={14}/> PC-Agent</summary><div className="workspace-tool-content"><p>Nur fest erlaubte Aktionen. Jede Aktion wird vor dem Start bestätigt.</p><div className="tool-button-row"><button onClick={openProjectOnPc}><FolderOpen size={12}/> Projekt öffnen</button><button onClick={openSelectedOnPc} disabled={!selected}><ExternalLink size={12}/> Datei öffnen</button></div><div className="tool-button-row"><button onClick={() => launchAllowedApp('notepad')}>Editor</button><button onClick={() => launchAllowedApp('calculator')}>Rechner</button></div></div></details>
       </div>}
       {simpleMode && <section className="beginner-coding">
@@ -616,6 +661,11 @@ ${selected.relativePath}`)) return;
               <small className="agent-batch-hint">Größere Aufgaben dürfen mehrere Dateien enthalten. Jede Änderung bleibt ein eigener Vorschlag mit separater Prüfung.</small>
               <div className="agent-compose-footer"><span><ShieldCheck size={12}/> Änderungen werden erst nach deiner Freigabe übernommen.</span><button className="run-agent" disabled={!workspace || !agentTask.trim() || Boolean(activeRun) || busy || !health?.ok || !agentModelAvailable} onClick={runAgent}><Sparkles size={14}/>{activeRun ? 'Agent arbeitet …' : !agentModelAvailable ? 'Coding-Modell fehlt' : 'Aufgabe starten'}</button></div>
               {activeRun && <div className="agent-live-activity"><Generating label={agentActivityLabel(events.at(-1))} /></div>}
+              {events.length > 0 && <div className="agent-timeline" aria-label="Tatsächlicher Agent-Fortschritt">
+                {buildAgentTimeline(events, termResults, Boolean(activeRun)).map(stage => <div className={`agent-timeline-stage ${stage.status}`} key={stage.id}>
+                  <span className="agent-timeline-mark"/><strong>{stage.label}</strong><small>{stage.detail}</small>
+                </div>)}
+              </div>}
               <div className="agent-events">{events.length === 0 ? <div className="subpanel-empty">Der Agent plant, sucht im Projekt, liest Dateien und erstellt überprüfbare Änderungsvorschläge.</div> : events.map((event, index) => (
                 <div className={`agent-event ${event.type}`} key={`${event.runId}-${index}`}>
                   <span className="event-mark"/>

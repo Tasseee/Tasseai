@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
@@ -421,6 +422,63 @@ function snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, duration)
   };
 }
 
+function median(values) {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!sorted.length) return -90;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+function scoreAudioDynamics(buckets) {
+  const rows = Array.isArray(buckets) ? buckets.filter(row =>
+    Number.isFinite(row?.second) && Number.isFinite(row?.rmsDb) && Number.isFinite(row?.peakDb)
+  ).sort((a, b) => a.second - b.second) : [];
+  return rows.map((row, index) => {
+    const neighbours = rows.filter((other, otherIndex) => otherIndex !== index && Math.abs(other.second - row.second) <= 15).map(other => other.rmsDb);
+    const baselineDb = median(neighbours.length ? neighbours : [row.rmsDb]);
+    const energyRiseDb = Math.max(0, row.rmsDb - baselineDb);
+    const peakRiseDb = Math.max(0, row.peakDb - baselineDb);
+    const previous = rows.filter(other => other.second < row.second && other.second >= row.second - 3);
+    const silenceBefore = previous.length > 0 && previous.every(other => other.rmsDb <= -48) && row.rmsDb >= -42;
+    const energySignal = Math.max(0, Math.min(1, energyRiseDb / 18));
+    const peakSignal = Math.max(0, Math.min(1, Math.max(0, peakRiseDb - 3) / 32));
+    const score = Math.round(100 * (energySignal * 0.48 + peakSignal * 0.37 + (silenceBefore ? 0.15 : 0)));
+    return { second: row.second, rmsDb: row.rmsDb, peakDb: row.peakDb, baselineDb: Math.round(baselineDb * 10) / 10,
+      energyRiseDb: Math.round(energyRiseDb * 10) / 10, silenceBefore, score };
+  });
+}
+function scoreAudioWindow(dynamics, start, end) {
+  if (!Array.isArray(dynamics) || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+  const rows = dynamics.filter(row => row.second + 1 > start && row.second < end);
+  if (!rows.length) return null;
+  const average = rows.reduce((sum, row) => sum + row.score, 0) / rows.length;
+  const peak = rows.reduce((best, row) => row.score > best.score ? row : best, rows[0]);
+  const avgRmsDb = rows.reduce((sum, row) => sum + row.rmsDb, 0) / rows.length;
+  return { score: Math.round(average * 0.55 + peak.score * 0.45), averageScore: Math.round(average),
+    peakScore: peak.score, avgRmsDb: Math.round(avgRmsDb * 10) / 10,
+    peakDb: Math.max(...rows.map(row => row.peakDb)), strongestSecond: peak.second,
+    energyRiseDb: peak.energyRiseDb, silenceBefore: rows.some(row => row.silenceBefore), samples: rows.length };
+}
+function calculateFeedbackAdjustment(bucket) {
+  const kept = Math.max(0, Math.floor(Number(bucket?.kept) || 0));
+  const rejected = Math.max(0, Math.floor(Number(bucket?.rejected) || 0));
+  const total = kept + rejected;
+  if (total < 2) return 0;
+  const smoothedKeepRate = (kept + 2) / (total + 4);
+  const confidence = Math.min(1, total / 8);
+  return Math.round((smoothedKeepRate - 0.5) * 16 * confidence * 10) / 10;
+}
+function applyAudioAndFeedback(candidate, dynamics, feedbackBucket) {
+  const audio = scoreAudioWindow(dynamics, candidate.start, candidate.end);
+  const baseScore = Math.round(Math.max(0, Math.min(100, Number(candidate.score) || 0)));
+  const preferenceAdjustment = calculateFeedbackAdjustment(feedbackBucket);
+  const audioScore = audio ? Math.round(baseScore * 0.88 + audio.score * 0.12) : baseScore;
+  const score = Math.max(0, Math.min(100, Math.round(audioScore + preferenceAdjustment)));
+  const output = { ...candidate, editorialScore: baseScore, score,
+    scoreSignals: { editorial: baseScore, ...(audio ? { audio: audio.score } : {}), ...(preferenceAdjustment ? { feedbackAdjustment: preferenceAdjustment } : {}) } };
+  if (audio) output.audioSignal = audio;
+  if (preferenceAdjustment) output.feedbackAdjustment = preferenceAdjustment;
+  return output;
+}
 function applyRankingFactors(candidate, factors) {
   const keys = ['hook', 'context', 'payoff', 'pacing', 'standalone'];
   const scoreFactors = Object.fromEntries(keys.map(key => [
@@ -590,6 +648,75 @@ function buildTikTokPostGuide(clips, context = null) {
   );
   return lines.join('\n') + '\n';
 }
+async function analysePcmWave(file, signal) {
+  const handle = await fs.open(file, 'r');
+  let sampleRate = 0, channels = 0, bits = 0, format = 0, dataOffset = -1, dataSize = 0;
+  try {
+    const header = Buffer.alloc(65536);
+    const { bytesRead } = await handle.read(header, 0, header.length, 0);
+    if (bytesRead < 44 || header.toString('ascii', 0, 4) !== 'RIFF' || header.toString('ascii', 8, 12) !== 'WAVE') {
+      throw new Error('Audio-Dynamik konnte nicht gelesen werden: ungültiger WAV-Header.');
+    }
+    let offset = 12;
+    while (offset + 8 <= bytesRead) {
+      const id = header.toString('ascii', offset, offset + 4);
+      const size = header.readUInt32LE(offset + 4);
+      const payload = offset + 8;
+      if (id === 'fmt ' && size >= 16 && payload + 16 <= bytesRead) {
+        format = header.readUInt16LE(payload);
+        channels = header.readUInt16LE(payload + 2);
+        sampleRate = header.readUInt32LE(payload + 4);
+        bits = header.readUInt16LE(payload + 14);
+      }
+      if (id === 'data') { dataOffset = payload; dataSize = size; break; }
+      offset = payload + size + (size % 2);
+    }
+    if (format !== 1 || channels !== 1 || sampleRate !== 16000 || bits !== 16 || dataOffset < 0) {
+      throw new Error('Audio-Dynamik benötigt das lokale 16-kHz-Mono-PCM-Audioformat.');
+    }
+  } finally { await handle.close(); }
+  if (signal?.aborted) throw new Error('Abgebrochen.');
+  if (dataSize <= 0) return [];
+  const buckets = [];
+  let sampleCount = 0, sumSquares = 0, peak = 0, carry = Buffer.alloc(0), second = 0;
+  const pushBucket = () => {
+    if (!sampleCount) return;
+    const rms = Math.sqrt(sumSquares / sampleCount);
+    const rmsDb = Math.max(-90, 20 * Math.log10(Math.max(rms, 1e-5)));
+    const peakDb = Math.max(-90, 20 * Math.log10(Math.max(peak, 1e-5)));
+    buckets.push({ second, rmsDb, peakDb });
+    second += sampleCount / sampleRate;
+    sampleCount = 0; sumSquares = 0; peak = 0;
+  };
+  const stream = fsSync.createReadStream(file, { start: dataOffset, end: dataOffset + dataSize - 1, highWaterMark: 128 * 1024 });
+  await new Promise((resolve, reject) => {
+    let finished = false;
+    const finish = error => {
+      if (finished) return;
+      finished = true;
+      if (signal) signal.removeEventListener('abort', abort);
+      if (error) reject(error); else resolve();
+    };
+    const abort = () => { stream.destroy(new Error('Abgebrochen.')); finish(new Error('Abgebrochen.')); };
+    if (signal) signal.addEventListener('abort', abort, { once: true });
+    stream.on('data', chunk => {
+      const data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+      let offset = 0;
+      while (offset + 1 < data.length) {
+        const sample = data.readInt16LE(offset) / 32768;
+        sumSquares += sample * sample;
+        peak = Math.max(peak, Math.abs(sample));
+        sampleCount += 1;
+        offset += 2;
+        if (sampleCount === sampleRate) pushBucket();
+      }
+      carry = offset < data.length ? Buffer.from(data.subarray(offset)) : Buffer.alloc(0);
+    });
+    stream.once('error', error => finish(error));
+    stream.once('end', () => { if (sampleCount) pushBucket(); finish(); });
+  });
+  return scoreAudioDynamics(buckets);
+}
 function run(exe, args, options = {}) {
   return new Promise((resolve, reject) => {
     if (options.signal && options.signal.aborted) return reject(new Error('Abgebrochen.'));
@@ -673,6 +800,7 @@ class ClipStudioService {
   constructor(userData, ollama) {
     this.root = path.join(userData, 'clip-studio');
     this.settingsFile = path.join(this.root, 'tools.json');
+    this.feedbackFile = path.join(this.root, 'feedback.json');
     this.ollama = ollama;
     this.jobs = new Map();
     this.active = new Map();
@@ -681,6 +809,29 @@ class ClipStudioService {
   async settings() {
     try { return JSON.parse(await fs.readFile(this.settingsFile, 'utf8')); }
     catch (e) { if (e.code === 'ENOENT') return {}; throw e; }
+  }
+  async readFeedback() {
+    try {
+      const parsed = JSON.parse(await fs.readFile(this.feedbackFile, 'utf8'));
+      return parsed && parsed.buckets && typeof parsed.buckets === 'object' ? parsed : { version: 1, buckets: {} };
+    } catch { return { version: 1, buckets: {} }; }
+  }
+  async recordFeedback(input) {
+    if (!input || typeof input !== 'object' || typeof input.accepted !== 'boolean') throw new Error('Clip-Feedback ist ungültig.');
+    const profile = ['universal', 'gaming', 'podcast', 'reaction', 'tutorial'].includes(input.profile) ? input.profile : 'universal';
+    const source = input.source === 'visual' ? 'visual' : 'transcript';
+    const eventType = ['action', 'surprise', 'win', 'fail', 'build', 'discovery', 'social', 'other'].includes(input.eventType) ? input.eventType : 'other';
+    const data = await this.readFeedback();
+    const key = [profile, source, eventType].join(':');
+    const bucket = data.buckets[key] || { kept: 0, rejected: 0 };
+    if (input.accepted) bucket.kept += 1;
+    else bucket.rejected += 1;
+    data.buckets[key] = bucket;
+    await fs.mkdir(this.root, { recursive: true });
+    const temporary = this.feedbackFile + '.' + crypto.randomUUID() + '.tmp';
+    await fs.writeFile(temporary, JSON.stringify(data, null, 2), { encoding: 'utf8', flag: 'wx' });
+    await fs.rename(temporary, this.feedbackFile);
+    return { kept: bucket.kept, rejected: bucket.rejected, total: bucket.kept + bucket.rejected };
   }
   async status() {
     const cfg = await this.settings();
@@ -833,6 +984,14 @@ class ClipStudioService {
     try {
       await run(tools.tools.ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
         '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio], { signal: job.controller.signal, timeout: 5400000 });
+      try {
+        emit({ type: 'progress', stage: 'audio-analysis', message: 'Audio-Lautstärke und Dynamik werden lokal ausgewertet …' });
+        job.audioDynamics = await analysePcmWave(audio, job.controller.signal);
+      } catch (audioError) {
+        if (job.controller.signal.aborted) throw audioError;
+        job.audioDynamics = [];
+        emit({ type: 'warning', message: 'Audio-Dynamik konnte nicht ausgewertet werden. Die redaktionelle Clip-Bewertung läuft ohne dieses Zusatzsignal weiter.' });
+      }
       emit({ type: 'progress', stage: 'transcription', percent: 0, currentSeconds: 0, duration: job.video.duration,
         message: 'Whisper transkribiert das Video lokal …' });
       const threads = Math.max(1, Math.min(8, (os.cpus() || []).length - 1));
@@ -924,7 +1083,13 @@ class ClipStudioService {
     const uniqueCandidates = removeOverlaps([...alignedCandidates]);
     const requestedCount = Math.floor(clamp(input.clipCount, 1, 30, 5));
     const ranking = await this.refineCandidateRanking(uniqueCandidates, segments, requestedCount, job, emit);
-    const rankedCandidates = ranking.candidates;
+    const feedbackData = await this.readFeedback();
+    const rankedCandidates = ranking.candidates.map(candidate => {
+      const profile = ['universal', 'gaming', 'podcast', 'reaction', 'tutorial'].includes(input.profile) ? input.profile : 'universal';
+      const source = candidate.source === 'visual' ? 'visual' : 'transcript';
+      const eventType = ['action', 'surprise', 'win', 'fail', 'build', 'discovery', 'social', 'other'].includes(candidate.eventType) ? candidate.eventType : 'other';
+      return applyAudioAndFeedback(candidate, job.audioDynamics, feedbackData.buckets[[profile, source, eventType].join(':')]);
+    });
     const qualifiedCount = rankedCandidates.filter(candidate =>
       clamp(candidate.score, 0, 100, 0) >= MIN_HIGHLIGHT_SCORE).length;
     job.candidates = selectDiverseCandidates(rankedCandidates, requestedCount, job.video.duration);
@@ -935,6 +1100,7 @@ class ClipStudioService {
       requested: requestedCount,
       selected: job.candidates.length,
       reranked: ranking.reranked,
+      audioSecondsAnalysed: job.audioDynamics?.length || 0,
       minimumScore: MIN_HIGHLIGHT_SCORE,
     };
     if (!job.candidates.length && failed === chunks.length && chunks.length) {
@@ -944,6 +1110,7 @@ class ClipStudioService {
     await fs.writeFile(path.join(job.directory, 'analysis.json'), JSON.stringify({
       video: { name: job.video.name, duration: job.video.duration }, profile, segments,
       visualModel: job.visionModel || null, videoAnalysis: job.videoAnalysis,
+      audioSecondsAnalysed: job.audioDynamics?.length || 0,
       cameraInset: job.cameraInset, candidateStats: job.candidateStats, candidates: job.candidates
     }, null, 2), 'utf8');
     const warnings = [failed ? failed + ' Transkriptabschnitte konnten nicht ausgewertet werden.' : null, visualWarning, ranking.warning,
@@ -1285,4 +1452,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, VIDEO_EXT };
+module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, VIDEO_EXT };

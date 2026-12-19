@@ -30,6 +30,6 @@ jobs:
         run: npm run build
       - name: Check Node syntax
         run: |
-          for file in electron/*.cjs scripts/*.mjs tests/*.test.cjs; do
+          for file in electron/*.cjs scripts/*.mjs src/utils/*.mjs tests/*.test.cjs; do
             node --check "$file"
           done

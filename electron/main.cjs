@@ -278,6 +278,20 @@ function registerIpc() {
     return pcActions.launch(appId);
   };
 
+  const confirmMainProcessAction = async ({ title, message, detail, confirmLabel = 'Fortfahren' }) => {
+    const approval = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title,
+      message,
+      detail: String(detail || '').slice(0, 7000),
+      buttons: [confirmLabel, 'Abbrechen'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+    return approval.response === 0;
+  };
+
   // Events are pushed only to the single trusted main window.
   const channels = [
     'tasse:ollama:health', 'tasse:ollama:models', 'tasse:chat:start', 'tasse:chat:cancel',
@@ -285,14 +299,14 @@ function registerIpc() {
     'tasse:proposal:list', 'tasse:proposal:create', 'tasse:proposal:apply', 'tasse:proposal:discard', 'tasse:proposal:undo',
     'tasse:agent:start', 'tasse:agent:cancel', 'tasse:terminal:run', 'tasse:terminal:discard', 'tasse:open:ollama',
     'tasse:history:list', 'tasse:history:get', 'tasse:history:save', 'tasse:history:delete',
-    'tasse:memory:list', 'tasse:memory:add', 'tasse:memory:delete',
+    'tasse:memory:list', 'tasse:memory:add', 'tasse:memory:update', 'tasse:memory:delete',
     'tasse:git:status', 'tasse:git:diff', 'tasse:git:log', 'tasse:git:commit',
     'tasse:pc:open-project', 'tasse:pc:open-file', 'tasse:pc:launch-app',
     'tasse:multiagent:start', 'tasse:multiagent:cancel',
     'tasse:model:pull', 'tasse:model:cancel-pull', 'tasse:model:delete', 'tasse:model:import-gguf',
     'tasse:preview:start', 'tasse:preview:update', 'tasse:preview:stop', 'tasse:system:hardware',
     'tasse:clip:status', 'tasse:clip:set-tool', 'tasse:clip:pick-video', 'tasse:clip:pick-output', 'tasse:clip:download-event', 'tasse:clip:stop-download-watch',
-    'tasse:clip:open-source-page', 'tasse:clip:analyze', 'tasse:clip:cancel',
+    'tasse:clip:open-source-page', 'tasse:clip:analyze', 'tasse:clip:feedback', 'tasse:clip:cancel',
     'tasse:clip:yout-key:set', 'tasse:clip:yout-key:remove', 'tasse:clip:yout-usage-confirm', 'tasse:clip:yout-cancel',
     'tasse:clip:export', 'tasse:clip:auto-export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
     'tasse:file:save', 'tasse:pc:permission-status', 'tasse:pc:set-approval-mode',
@@ -362,19 +376,58 @@ function registerIpc() {
   handle('tasse:workspace:read', async (id, rel) => workspaces.read(requireText(id,'Workspace-ID',100),requireText(rel,'Dateipfad',1024)));
   handle('tasse:proposal:list', async id => proposals.list(id));
   handle('tasse:proposal:create', async (id, rel, content, revision) => proposals.propose(requireText(id,'Workspace-ID',100),requireText(rel,'Dateipfad',1024),content,revision));
-  handle('tasse:proposal:apply', async id => proposals.apply(requireText(id,'Vorschlags-ID',100)));
+  handle('tasse:proposal:apply', async rawId => {
+    const id = requireText(rawId, 'Vorschlags-ID', 100);
+    const proposal = proposals.describeProposal(id);
+    const approved = await confirmMainProcessAction({
+      title: proposal.isNewFile ? 'Neue Projektdatei erstellen?' : 'Projektdatei ändern?',
+      message: `${proposal.relativePath} wirklich übernehmen?`,
+      detail: `Geänderte Zeilen: ${proposal.changedLines}\n\nDie Änderung wird im ausgewählten Projektordner geschrieben. Vorhandene Dateien werden vorher außerhalb des Projektordners gesichert; Undo bleibt verfügbar.`,
+      confirmLabel: proposal.isNewFile ? 'Datei erstellen' : 'Änderung übernehmen',
+    });
+    if (!approved) return { cancelled: true };
+    return proposals.apply(id);
+  });
   handle('tasse:proposal:discard', async id => proposals.discard(requireText(id,'Vorschlags-ID',100)));
-  handle('tasse:proposal:undo', async id => proposals.undo(requireText(id,'Undo-ID',100)));
+  handle('tasse:proposal:undo', async rawId => {
+    const id = requireText(rawId, 'Undo-ID', 100);
+    const undo = proposals.describeUndo(id);
+    const approved = await confirmMainProcessAction({
+      title: 'Projektänderung rückgängig machen?',
+      message: `${undo.relativePath} auf den gesicherten Stand zurücksetzen?`,
+      detail: undo.restoresExistingFile ? 'Die Datei wird aus dem Backup wiederhergestellt. Neuere manuelle Änderungen verhindern Undo.' : 'Die von Tasse AI neu erstellte Datei wird entfernt.',
+      confirmLabel: 'Rückgängig machen',
+    });
+    if (!approved) return { cancelled: true };
+    return proposals.undo(id);
+  });
   handle('tasse:agent:start', async input => {
     if(!input || typeof input!=='object') throw new Error('Agent-Anfrage ist ungültig.');
     const model=requireText(input.model||'qwen3:4b','Coding-Modell',120);
     const workspaceId = requireText(input.workspaceId,'Workspace-ID',100);
     const savedMemory = await memories.list(workspaceId);
-    const memoryContext = savedMemory.length ? `\n\nPROJEKTGEDÄCHTNIS (vom Nutzer gespeichert):\n${savedMemory.map(item => `- ${item.text}`).join('\n').slice(0, 5000)}` : '';
-    return { id:agent.start({workspaceId,task:requireText(input.task,'Aufgabe',20000) + memoryContext,model,contextLength:Number(input.contextLength)||4096,maxSteps:Number(input.maxSteps)||64},event=>send('tasse:agent:event',event)) };
+    return { id: agent.start({
+      workspaceId,
+      task: requireText(input.task, 'Aufgabe', 20000),
+      projectMemory: savedMemory,
+      model,
+      contextLength: Number(input.contextLength) || 4096,
+      maxSteps: Number(input.maxSteps) || 64,
+    }, event => send('tasse:agent:event', event)) };
   });
   handle('tasse:agent:cancel', async id => agent.cancel(requireText(id,'Agent-Lauf-ID',100)));
-  handle('tasse:terminal:run', async id => agent.runTerminal(requireText(id,'Terminal-Vorschlags-ID',100)));
+  handle('tasse:terminal:run', async rawId => {
+    const id = requireText(rawId, 'Terminal-Vorschlags-ID', 100);
+    const proposal = agent.getTerminalProposal(id);
+    const approved = await confirmMainProcessAction({
+      title: 'Projektbefehl ausführen?',
+      message: proposal.command,
+      detail: `Arbeitsordner: ${proposal.cwdRelativePath}\n\nProjekt-Testbefehle können Code aus dem geöffneten Projekt starten und auf Dateien zugreifen, die deinem Windows-Benutzerkonto zugänglich sind. Starte den Befehl nur, wenn du dem Projekt und dem Befehl vertraust.`,
+      confirmLabel: 'Befehl ausführen',
+    });
+    if (!approved) return { cancelled: true };
+    return agent.runTerminal(id);
+  });
   handle('tasse:terminal:discard', async id => agent.discardTerminal(requireText(id,'Terminal-Vorschlags-ID',100)));
   handle('tasse:history:list', async () => conversations.list());
   handle('tasse:history:get', async id => conversations.get(requireText(id, 'Gesprächs-ID', 100)));
@@ -385,22 +438,78 @@ function registerIpc() {
     if (scope !== 'global') workspaces.get(requireText(scope, 'Workspace-ID', 100));
     return memories.add(scope || 'global', requireText(text, 'Gedächtnisnotiz', 1500));
   });
+  handle('tasse:memory:update', async (scope, id, text) => {
+    const safeScope = scope || 'global';
+    if (safeScope !== 'global') workspaces.get(requireText(safeScope, 'Workspace-ID', 100));
+    return memories.update(safeScope, requireText(id, 'Gedächtnis-ID', 100), requireText(text, 'Gedächtnisnotiz', 1500));
+  });
   handle('tasse:memory:delete', async id => memories.remove(requireText(id, 'Gedächtnis-ID', 100)));
   handle('tasse:git:status', async id => gitService.status(requireText(id, 'Workspace-ID', 100)));
   handle('tasse:git:diff', async id => gitService.diff(requireText(id, 'Workspace-ID', 100)));
   handle('tasse:git:log', async id => gitService.log(requireText(id, 'Workspace-ID', 100)));
-  handle('tasse:git:commit', async (id, message) => gitService.commit(requireText(id, 'Workspace-ID', 100), requireText(message, 'Commit-Nachricht', 120)));
-  handle('tasse:pc:open-project', async id => pcActions.openProject(requireText(id, 'Workspace-ID', 100)));
-  handle('tasse:pc:open-file', async (id, relativePath) => pcActions.openFile(requireText(id, 'Workspace-ID', 100), requireText(relativePath, 'Dateipfad', 1024)));
-  handle('tasse:pc:launch-app', async appId => pcActions.launch(requireText(appId, 'Programmkennung', 40)));
+  handle('tasse:git:commit', async (rawId, rawMessage) => {
+    const id = requireText(rawId, 'Workspace-ID', 100);
+    const message = requireText(rawMessage, 'Commit-Nachricht', 120);
+    const workspace = workspaces.get(id);
+    const status = await gitService.status(id);
+    if (!status.ok) throw new Error(status.stderr || 'Git-Status konnte nicht gelesen werden.');
+    const approved = await confirmMainProcessAction({
+      title: 'Git-Commit erstellen?',
+      message,
+      detail: `Projekt: ${workspace.displayName}\n\nGit-Status:\n${String(status.stdout || 'Keine Statusdaten.').slice(0, 4500)}\n\nAlle aktuellen Projektänderungen werden gestaged und mit dieser Nachricht committed.`,
+      confirmLabel: 'Commit erstellen',
+    });
+    if (!approved) return { cancelled: true };
+    return gitService.commit(id, message);
+  });
+  handle('tasse:pc:open-project', async rawId => {
+    const id = requireText(rawId, 'Workspace-ID', 100);
+    const workspace = workspaces.get(id);
+    const approved = await confirmMainProcessAction({
+      title: 'Projektordner öffnen?',
+      message: `„${workspace.displayName}“ im Windows-Explorer öffnen?`,
+      detail: 'Dadurch wird nur der ausgewählte Projektordner geöffnet.',
+      confirmLabel: 'Explorer öffnen',
+    });
+    if (!approved) return { cancelled: true };
+    return pcActions.openProject(id);
+  });
+  handle('tasse:pc:open-file', async (rawId, rawPath) => {
+    const id = requireText(rawId, 'Workspace-ID', 100);
+    const relativePath = requireText(rawPath, 'Dateipfad', 1024);
+    const workspace = workspaces.get(id);
+    const approved = await confirmMainProcessAction({
+      title: 'Projektdatei in Windows öffnen?',
+      message: relativePath,
+      detail: `Projekt: ${workspace.displayName}\nDie Datei wird mit der unter Windows zugeordneten Standardanwendung geöffnet.`,
+      confirmLabel: 'Datei öffnen',
+    });
+    if (!approved) return { cancelled: true };
+    return pcActions.openFile(id, relativePath);
+  });
+  handle('tasse:pc:launch-app', async rawAppId => {
+    const appId = requireText(rawAppId, 'Programmkennung', 40);
+    const labels = { notepad: 'Editor', calculator: 'Rechner', explorer: 'Explorer', norisk: 'NoRisk Client' };
+    const approved = await confirmMainProcessAction({
+      title: 'Windows-Anwendung starten?',
+      message: `${labels[appId] || appId} starten?`,
+      detail: 'Tasse AI startet nur eine Anwendung aus der festgelegten Programmliste.',
+      confirmLabel: 'Anwendung starten',
+    });
+    if (!approved) return { cancelled: true };
+    return pcActions.launch(appId);
+  });
   handle('tasse:multiagent:start', async input => {
     if (!input || typeof input !== 'object') throw new Error('Multi-Agent-Aufgabe ist ungültig.');
     const workspaceId = requireText(input.workspaceId, 'Workspace-ID', 100);
     workspaces.get(workspaceId);
     const model = requireText(input.model || 'qwen3:4b', 'Modell', 120);
     const savedMemory = await memories.list(workspaceId);
-    const memoryContext = savedMemory.length ? `\n\nPROJEKTGEDÄCHTNIS (vom Nutzer gespeichert):\n${savedMemory.map(item => `- ${item.text}`).join('\n').slice(0, 5000)}` : '';
-    return multiAgent.start({ workspaceId, task: requireText(input.task, 'Aufgabe', 20000) + memoryContext, model, contextLength: Number(input.contextLength) || 4096, maxSteps: Number(input.maxSteps) || 64 }, event => send('tasse:agent:event', event));
+    return multiAgent.start({
+      workspaceId, task: requireText(input.task, 'Aufgabe', 20000), projectMemory: savedMemory,
+      model, contextLength: Number(input.contextLength) || 4096,
+      maxSteps: Number(input.maxSteps) || 64,
+    }, event => send('tasse:agent:event', event));
   });
   handle('tasse:multiagent:cancel', async id => multiAgent.cancel(requireText(id, 'Multi-Agent-ID', 100)));
   handle('tasse:model:pull', async model => {
@@ -413,7 +522,20 @@ function registerIpc() {
     return { id };
   });
   handle('tasse:model:cancel-pull', async id => { const controller = activeModelPulls.get(requireText(id, 'Download-ID', 100)); if (!controller) throw new Error('Modell-Download läuft nicht mehr.'); controller.abort(); });
-  handle('tasse:model:delete', async model => ollama.deleteModel(requireText(model, 'Modellname', 120)));
+  handle('tasse:model:delete', async rawModel => {
+    const model = requireText(rawModel, 'Modellname', 120);
+    const current = await ollama.health();
+    if ((current.models || []).length <= 1) throw new Error('Das letzte lokale Modell kann nicht gelöscht werden.');
+    if (!(current.models || []).some(item => item.name === model)) throw new Error('Dieses Modell ist nicht mehr installiert.');
+    const approved = await confirmMainProcessAction({
+      title: 'Lokales KI-Modell löschen?',
+      message: `Das Modell „${model}“ von diesem PC entfernen?`,
+      detail: 'Der Modell-Download kann später erneut gestartet werden. Deine Projektdateien werden dadurch nicht verändert.',
+      confirmLabel: 'Modell löschen',
+    });
+    if (!approved) return { cancelled: true };
+    return ollama.deleteModel(model);
+  });
   handle('tasse:model:import-gguf', async modelName => {
     const name = requireText(modelName, 'Modellname', 100);
     const result = await dialog.showOpenDialog(mainWindow, { title: 'Lokale GGUF-Datei für Tasse AI auswählen', properties: ['openFile'], filters: [{ name: 'GGUF-Modell', extensions: ['gguf'] }] });
@@ -512,6 +634,7 @@ function registerIpc() {
   });
   handle('tasse:clip:analyze', async input => { clipDownloadWatcher.stop(); return clipStudio.startAnalysis(input, event => send('tasse:clip:event', event)); });
   handle('tasse:clip:stop-download-watch', async () => { clipDownloadWatcher.stop(); youtApi.cancelAll(); return { stopped: true }; });
+  handle('tasse:clip:feedback', async input => clipStudio.recordFeedback(input));
   handle('tasse:clip:cancel', async id => clipStudio.cancel(requireText(id, 'Clip-Auftrags-ID', 100)));
   handle('tasse:clip:export', async input => {
     if (!input || typeof input !== 'object') throw new Error('Clip-Export-Anfrage ungültig.');
@@ -524,8 +647,17 @@ function registerIpc() {
   });
   handle('tasse:clip:auto-export', async input => {
     if (!input || typeof input !== 'object') throw new Error('Automatischer Clip-Export ist ungültig.');
+    const outputDirectory = clipStudio.defaultOutputDirectory();
+    const clipCount = Array.isArray(input.clipIds) ? input.clipIds.length : 0;
+    const approved = await confirmMainProcessAction({
+      title: 'Clips automatisch exportieren?',
+      message: `${clipCount || 'Die ausgewählten'} Clips in den Standard-Exportordner schreiben?`,
+      detail: `Zielordner: ${outputDirectory}\nFormat: ${String(input.format || 'mp4').slice(0, 20)}\n\nEs werden neue Videodateien im Exportordner erstellt. Bereits vorhandene Dateien werden nicht ungefragt überschrieben.`,
+      confirmLabel: 'Clips exportieren',
+    });
+    if (!approved) return { cancelled: true };
     return clipStudio.exportClips(
-      { ...input, outputDirectory: clipStudio.defaultOutputDirectory() },
+      { ...input, outputDirectory },
       event => send('tasse:clip:event', event),
     );
   });

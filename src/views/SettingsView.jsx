@@ -91,9 +91,13 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
 
   async function removeModel(model) {
     if (installed.length <= 1) { setError('Das letzte lokale Modell kann nicht gelöscht werden.'); return; }
-    if (!window.confirm(`Das lokale Modell „${model}“ von diesem PC löschen? Das Modell kann später erneut installiert werden.`)) return;
     setBusyDelete(model); setError(''); setSuccess('');
-    try { await window.tasse.deleteModel(model); setSuccess(`${model} wurde gelöscht.`); await onRefresh(); }
+    try {
+      const result = await window.tasse.deleteModel(model);
+      if (result?.cancelled) return;
+      setSuccess(`${model} wurde gelöscht.`);
+      await onRefresh();
+    }
     catch (e) { setError(e.message || 'Modell konnte nicht gelöscht werden.'); }
     finally { setBusyDelete(''); }
   }
@@ -115,6 +119,8 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
   const gpuText = hardware?.gpus?.length
     ? hardware.gpus.map(gpu => `${gpu.name}${gpu.vramGiB ? ` · ${gpu.vramGiB} GB VRAM` : ''}`).join(' / ')
     : 'Keine NVIDIA-GPU über nvidia-smi erkannt';
+  const formatPercent = value => Number.isFinite(value) ? `${value.toLocaleString('de-DE', { maximumFractionDigits: 1 })}%` : 'Nicht verfügbar';
+  const gpuTelemetry = (hardware?.gpus || []).filter(gpu => gpu.vramUsagePercent !== null || gpu.gpuUtilizationPercent !== null);
   const contextHint = hardware?.suggestedContext || 4096;
 
   return (
@@ -174,7 +180,19 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
 
         <section className="settings-card hardware-card">
           <div className="settings-title"><div className="settings-icon green"><SlidersHorizontal size={18}/></div><div><h2>Automatische Hardwareerkennung</h2><p>Das Profil wird beim Start anhand deines PCs ermittelt.</p></div><button className="quiet-button" onClick={() => window.tasse.hardware().then(setHardware).catch(e => setError(e.message))}><RefreshCw size={12}/> Erkennen</button></div>
-          <div className="hardware-grid"><div><span>Grafikkarte</span><strong>{gpuText}</strong></div><div><span>Arbeitsspeicher</span><strong>{hardware ? `${hardware.ramGiB} GB RAM` : 'Wird erkannt …'}</strong></div><div><span>Prozessor</span><strong>{hardware ? `${hardware.cpuModel} · ${hardware.logicalCores} Threads` : 'Wird erkannt …'}</strong></div><div><span>Empfohlener Kontext</span><strong>{contextHint.toLocaleString('de-DE')} Tokens</strong></div></div>
+          <div className="hardware-grid">
+            <div><span>Grafikkarte</span><strong>{gpuText}</strong>
+              {gpuTelemetry.map(gpu => <div className="hardware-telemetry" key={gpu.name}>
+                {gpu.vramUsagePercent !== null && <><small>VRAM belegt · {formatPercent(gpu.vramUsagePercent)}</small><div className="hardware-meter"><i style={{ width: `${Math.max(0, Math.min(100, gpu.vramUsagePercent))}%` }}/></div></>}
+                {gpu.gpuUtilizationPercent !== null && <small>GPU-Auslastung · {formatPercent(gpu.gpuUtilizationPercent)}</small>}
+              </div>)}
+            </div>
+            <div><span>Arbeitsspeicher</span><strong>{hardware ? `${hardware.ramUsedGiB} / ${hardware.ramGiB} GB belegt` : 'Wird erkannt …'}</strong>
+              {hardware?.ramUsagePercent !== null && hardware?.ramUsagePercent !== undefined && <div className="hardware-telemetry"><small>RAM-Auslastung · {formatPercent(hardware.ramUsagePercent)}</small><div className="hardware-meter"><i style={{ width: `${Math.max(0, Math.min(100, hardware.ramUsagePercent))}%` }}/></div></div>}
+            </div>
+            <div><span>Prozessor</span><strong>{hardware ? `${hardware.cpuModel} · ${hardware.logicalCores} Threads` : 'Wird erkannt …'}</strong></div>
+            <div><span>Empfohlener Kontext</span><strong>{contextHint.toLocaleString('de-DE')} Tokens</strong></div>
+          </div>
           <p className="settings-footnote">Die automatische Empfehlung ist bewusst konservativ. Größere Kontextfenster und Modelle können auf 6 GB VRAM langsamer werden und in den gemeinsamen RAM ausweichen. Nach einem Hardware-Upgrade kannst du das Profil neu erkennen lassen.</p>
         </section>
       </div>

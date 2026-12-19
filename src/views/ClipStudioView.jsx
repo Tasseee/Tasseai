@@ -51,6 +51,7 @@ export default function ClipStudioView({ health }) {
   const [jobId, setJobId] = useState('');
   const [candidates, setCandidates] = useState([]);
   const [candidateStats, setCandidateStats] = useState(null);
+  const [feedbackVotes, setFeedbackVotes] = useState({});
   const [candidateEdits, setCandidateEdits] = useState({});
   const [videoAnalysis, setVideoAnalysis] = useState(null);
   const [includeStreamerCam, setIncludeStreamerCam] = useState(true);
@@ -197,7 +198,7 @@ export default function ClipStudioView({ health }) {
     if (!nextVideo?.path || !tools?.ready) throw new Error('Das Video oder die Clip-Werkzeuge sind noch nicht bereit.');
     if (!modelReady) throw new Error('Ollama oder das lokale Textmodell ist noch nicht bereit.');
     setVideo(nextVideo);
-    setError(''); setWarning(''); setCandidates([]); setCandidateStats(null); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setExports([]);
+    setError(''); setWarning(''); setCandidates([]); setCandidateStats(null); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setExports([]); setFeedbackVotes({});
     setTranscriptionProgress(null);
     setJobId('');
     setAnalysisRunning(true);
@@ -220,7 +221,7 @@ export default function ClipStudioView({ health }) {
   }, [tools?.ready, modelReady, model, profile, clipCount, minDuration, maxDuration, visualEnabled, visionModel, visionModelReady, frameInterval]);
 
   const chooseVideo = async () => {
-    setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateStats(null); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setJobId('');
+    setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateStats(null); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setJobId(''); setFeedbackVotes({});
     try {
       const result = await window.tasse.pickClipVideo();
       if (!result) return;
@@ -425,6 +426,19 @@ export default function ClipStudioView({ health }) {
 
   const toggleSelected = id => setSelected(current => current.includes(id)
     ? current.filter(value => value !== id) : [...current, id]);
+  const rateCandidate = async (item, accepted) => {
+    if (feedbackVotes[item.id]) return;
+    try {
+      await window.tasse.rateClipCandidate({
+        profile,
+        source: item.source === 'visual' ? 'visual' : 'transcript',
+        eventType: item.eventType || 'other',
+        accepted,
+      });
+      setFeedbackVotes(current => ({ ...current, [item.id]: accepted ? 'kept' : 'rejected' }));
+      setProgress(accepted ? 'Dein positives Clip-Feedback wurde lokal gespeichert.' : 'Dein Clip-Feedback wurde lokal gespeichert.');
+    } catch (e) { setError(e.message || 'Clip-Feedback konnte nicht gespeichert werden.'); }
+  };
   const updateCandidate = (id, field, value) => setCandidateEdits(current => ({
     ...current,
     [id]: { ...(current[id] || {}), [field]: value },
@@ -687,7 +701,7 @@ export default function ClipStudioView({ health }) {
         {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
         {candidates.length > 0 && <div className="clip-results">
           <div className="clip-results-heading"><strong>{candidates.length} beste Highlights</strong><span>Nach Eignung sortiert · beste zuerst</span></div>
-          {candidateStats && <p className="clip-candidate-summary">{candidateStats.scored} Kandidaten bewertet · {candidateStats.reranked || 0} davon im Gesamtvergleich nachbewertet · {candidateStats.qualified} erreichten mindestens 60/100 · {candidateStats.selected} beste Clips ausgewählt.{candidateStats.selected < candidateStats.requested ? ' Es gab nicht genug ausreichend starke Momente für die gewünschte Anzahl.' : ''}</p>}
+          {candidateStats && <p className="clip-candidate-summary">{candidateStats.scored} Kandidaten bewertet · {candidateStats.reranked || 0} davon im Gesamtvergleich nachbewertet · {candidateStats.qualified} erreichten mindestens 60/100 · {candidateStats.selected} beste Clips ausgewählt.{candidateStats.audioSecondsAnalysed ? ` · Audio-Dynamik lokal für ${candidateStats.audioSecondsAnalysed} Sekunden ausgewertet.` : ''}{candidateStats.selected < candidateStats.requested ? ' Es gab nicht genug ausreichend starke Momente für die gewünschte Anzahl.' : ''}</p>}
           {candidates.map((item, index) => <article className="clip-candidate" key={item.id}>
             <input aria-label={`Clip ${index + 1} auswählen`} type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleSelected(item.id)}/>
             <div className="clip-candidate-main">
@@ -707,12 +721,23 @@ export default function ClipStudioView({ health }) {
                     ['Tempo', 'pacing'],
                     ['Eigenständig', 'standalone'],
                   ].map(([label, key]) => <span key={key}><small>{label}</small><strong>{item.scoreFactors[key]}/100</strong></span>)}
+                  {Number.isFinite(item.scoreSignals?.audio) && <span><small>Audio-Dynamik · 12 % Gewichtung</small><strong>{item.scoreSignals.audio}/100</strong></span>}
                 </div>
                 {item.scoreNote && <p>{item.scoreNote}</p>}
+              </details>}
+              {item.audioSignal && <details className="clip-audio-signal">
+                <summary>Gemessene Audio-Dynamik · {item.audioSignal.score}/100</summary>
+                <p>Lokale Lautstärkeanalyse: durchschnittlicher Pegelanstieg {item.audioSignal.energyRiseDb} dB, stärkster Ausschlag bei {formatDuration(item.audioSignal.strongestSecond)}.{item.audioSignal.silenceBefore ? ' Davor wurde eine kurze Ruhephase gemessen.' : ''}</p>
+                <small>Das misst Pegelspitzen und Ruhe-zu-laut-Wechsel, erkennt aber nicht automatisch Schreien, Lachen oder Emotionen.</small>
               </details>}
               <small>{formatDuration(Number(candidateValue(item, 'start')))} – {formatDuration(Number(candidateValue(item, 'end')))} · {formatDuration(Number(candidateValue(item, 'end')) - Number(candidateValue(item, 'start')))}</small>
               <p>{item.reason}</p>{item.source === 'visual' && <small className="clip-visual-label">{simpleMode ? 'Auch anhand des Bildes erkannt' : 'Visuell erkannt' + (item.eventType ? ' · ' + item.eventType : '')}</small>}
               <div className="clip-caption-preview">{candidateValue(item, 'caption')} {String(candidateValue(item, 'hashtags')).split(/[\s,]+/).filter(Boolean).map(tag => '#' + tag.replace(/^#+/, '')).join(' ')}</div>
+              <div className="clip-feedback-actions">
+                {feedbackVotes[item.id]
+                  ? <small>{feedbackVotes[item.id] === 'kept' ? 'Als guter Vorschlag lokal gemerkt.' : 'Als unpassend lokal gemerkt.'}</small>
+                  : <><button type="button" className="quiet-button" onClick={() => rateCandidate(item, true)}>Guter Vorschlag</button><button type="button" className="quiet-button" onClick={() => rateCandidate(item, false)}>Nicht interessant</button></>}
+              </div>
               <details className="clip-candidate-editor">
                 <summary>Clip bearbeiten</summary>
                 <div className="clip-editor-fields">

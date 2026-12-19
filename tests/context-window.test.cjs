@@ -1,0 +1,42 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+test('context summary preserves the original user goal when old turns leave the active window', async () => {
+  const { selectContextWindow } = await import('../src/utils/context-window.mjs');
+  const messages = [
+    { role: 'user', content: 'Baue für mein Spiel ein Inventar mit 20 Slots und Drag-and-drop.' },
+    { role: 'assistant', content: 'Wir nutzen die vorhandene React-Struktur und speichern den Zustand lokal.' },
+    ...Array.from({ length: 30 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: `Folge-Nachricht Nummer ${index}. ` + 'Details zum aktuellen Arbeitsschritt. '.repeat(60) })),
+    { role: 'user', content: 'Prüfe jetzt die Tests.' },
+  ];
+  const selected = selectContextWindow(messages, 4096);
+  assert.match(selected[0].content, /EXTRAKTIVE ZUSAMMENFASSUNG/);
+  assert.match(selected[0].content, /Inventar mit 20 Slots/);
+  assert.equal(selected.at(-1).content, 'Prüfe jetzt die Tests.');
+});
+
+test('context summary remains extractive and bounded', async () => {
+  const { selectContextWindow } = await import('../src/utils/context-window.mjs');
+  const messages = [
+    { role: 'user', content: 'Mein Projekt heißt Tasse.' },
+    ...Array.from({ length: 25 }, (_, index) => ({ role: 'assistant', content: `Antwort ${index}. ` + 'Unveränderte Fakten. '.repeat(100) })),
+    { role: 'user', content: 'Letzte Frage?' },
+  ];
+  const selected = selectContextWindow(messages, 4096);
+  assert.ok(selected[0].content.length < 1800);
+  assert.match(selected[0].content, /Mein Projekt heißt Tasse/);
+  assert.equal(selected.at(-1).content, 'Letzte Frage?');
+});
+
+test('context selection handles an empty chat and an oversized final message', async () => {
+  const { selectContextWindow } = await import('../src/utils/context-window.mjs');
+  assert.deepEqual(selectContextWindow([], 4096), []);
+  const selected = selectContextWindow([
+    { role: 'user', content: 'Goal' },
+    { role: 'user', content: 'Start ' + 'x'.repeat(30000) + ' Ende' },
+  ], 4096);
+  assert.ok(selected.at(-1).content.includes('Start'));
+  assert.ok(selected.at(-1).content.includes('Ende'));
+});

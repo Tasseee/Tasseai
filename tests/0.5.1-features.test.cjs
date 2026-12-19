@@ -43,10 +43,16 @@ test('coding templates create reviewable proposals and skip existing project fil
   assert.match(view, /Dateivorschläge erstellt/);
 });
 
-test('coding changes require confirmation and the project history persists locally', () => {
+test('coding file changes are confirmed by the Electron main process and retain backup undo', () => {
   const view = read('src/views/CodingView.jsx');
-  assert.match(view, /window\.confirm\(confirmation\)/);
-  assert.match(view, /Sicherung außerhalb deines Projektordners/);
+  const main = read('electron/main.cjs');
+  const service = read('electron/services.cjs');
+  assert.match(main, /confirmMainProcessAction/);
+  assert.match(main, /proposals\.describeProposal/);
+  assert.match(main, /proposals\.describeUndo/);
+  assert.match(service, /describeProposal/);
+  assert.match(service, /describeUndo/);
+  assert.match(main, /außerhalb des Projektordners gesichert/);
   assert.match(view, /tasse\.projectHistory\./);
   assert.match(view, /Projekt-Verlauf/);
   assert.match(view, /Aufgabe erneut verwenden/);
@@ -74,4 +80,38 @@ test('clip studio explains context analysis and supports streamer camera layout 
   assert.match(service, /camera_insets/);
   assert.match(service, /buildStreamerLayoutFilter/);
   assert.match(service, /resolveEffectFilter/);
+});
+
+
+test('editable project memory is routed through main-process storage', () => {
+  const view = read('src/views/CodingView.jsx');
+  const main = read('electron/main.cjs');
+  const preload = read('electron/preload.cjs');
+  const store = read('electron/features.cjs');
+  assert.match(view, /updateMemory/);
+  assert.match(view, /Notiz bearbeiten/);
+  assert.match(main, /tasse:memory:update/);
+  assert.match(preload, /updateMemory/);
+  assert.match(store, /async update\(scope, id, text\)/);
+});
+
+test('Git commit and terminal execution require native main-process approval', () => {
+  const main = read('electron/main.cjs');
+  assert.match(main, /title: 'Projektbefehl ausführen\?'/);
+  assert.match(main, /title: 'Git-Commit erstellen\?'/);
+  assert.match(main, /title: 'Projektdatei ändern\?'/);
+});
+
+
+test('global memory is passed as user data and never embedded in the system prompt', () => {
+  const view = read('src/views/ChatView.jsx');
+  assert.match(view, /NUTZERGEDÄCHTNIS \(ausdrücklich gespeicherte Präferenzen/);
+  assert.match(view, /role: 'user',[\s\S]*content: 'NUTZERGEDÄCHTNIS/);
+  assert.doesNotMatch(view, /memoryText = memory\.length/);
+});
+
+test('automatic clip export requires native approval before writing output files', () => {
+  const main = read('electron/main.cjs');
+  assert.match(main, /title: 'Clips automatisch exportieren\?'/);
+  assert.match(main, /if \(!approved\) return \{ cancelled: true \};[\s\S]*clipStudio\.exportClips/);
 });

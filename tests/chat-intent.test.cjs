@@ -62,3 +62,35 @@ test('explicit PC actions use the local tool loop while how-to questions remain 
   assert.equal(shouldPreferPcTools('Wie installiere ich Minecraft?'), false);
   assert.equal(shouldPreferPcTools('Was ist OpenCode?'), false);
 });
+
+
+test('fixed intent regression set covers 20 everyday prompt shapes', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { inferChatIntent, shouldPreferPcTools, shouldAutoResearch } = await import(moduleUrl);
+  const cases = [
+    ['Was ist ein API?', 'explain'],
+    ['Erkläre mir Git kurz.', 'explain'],
+    ['Minecraft Server', 'explain'],
+    ['JavaScript Grundlagen', 'explain'],
+    ['Wie funktioniert RAM?', 'explain'],
+    ['Warum ist mein Code langsam?', 'explain'],
+    ['Was bedeutet HTTP 404?', 'explain'],
+    ['Wie erstelle ich eine Website?', 'how_to'],
+    ['Installiere Python', 'how_to'],
+    ['Baue mir ein kleines Spiel', 'how_to'],
+    ['Schreib mir einen Lebenslauf', 'how_to'],
+    ['Starte den Editor', 'how_to'],
+    ['Gib mir zehn Ideen', 'direct'],
+    ['Hallo Tasse', 'direct'],
+    ['Danke!', 'direct'],
+    ['Finde aktuelle Infos zu Node.js 22', 'direct'],
+    ['Erstelle eine To-do-Liste', 'how_to'],
+    ['Wie kann ich den PC neu starten?', 'how_to'],
+    ['Kannst du Discord öffnen?', 'direct'],
+    ['Wie klicke ich auf Speichern?', 'direct'],
+  ];
+  for (const [message, expected] of cases) assert.equal(inferChatIntent(message), expected, message);
+  assert.equal(shouldPreferPcTools('Starte den Editor'), true);
+  assert.equal(shouldPreferPcTools('Wie starte ich den Editor?'), false);
+  assert.equal(shouldAutoResearch('Hallo'), false);
+});
