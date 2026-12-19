@@ -176,7 +176,7 @@ function registerIpc() {
     const workspaceId = requireText(input.workspaceId,'Workspace-ID',100);
     const savedMemory = await memories.list(workspaceId);
     const memoryContext = savedMemory.length ? `\n\nPROJEKTGEDÄCHTNIS (vom Nutzer gespeichert):\n${savedMemory.map(item => `- ${item.text}`).join('\n').slice(0, 5000)}` : '';
-    return { id:agent.start({workspaceId,task:requireText(input.task,'Aufgabe',20000) + memoryContext,model,contextLength:Number(input.contextLength)||4096,maxSteps:Number(input.maxSteps)||24},event=>send('tasse:agent:event',event)) };
+    return { id:agent.start({workspaceId,task:requireText(input.task,'Aufgabe',20000) + memoryContext,model,contextLength:Number(input.contextLength)||4096,maxSteps:Number(input.maxSteps)||48},event=>send('tasse:agent:event',event)) };
   });
   handle('tasse:agent:cancel', async id => agent.cancel(requireText(id,'Agent-Lauf-ID',100)));
   handle('tasse:terminal:run', async id => agent.runTerminal(requireText(id,'Terminal-Vorschlags-ID',100)));
@@ -205,7 +205,7 @@ function registerIpc() {
     const model = requireText(input.model || 'qwen3:4b', 'Modell', 120);
     const savedMemory = await memories.list(workspaceId);
     const memoryContext = savedMemory.length ? `\n\nPROJEKTGEDÄCHTNIS (vom Nutzer gespeichert):\n${savedMemory.map(item => `- ${item.text}`).join('\n').slice(0, 5000)}` : '';
-    return multiAgent.start({ workspaceId, task: requireText(input.task, 'Aufgabe', 20000) + memoryContext, model, contextLength: Number(input.contextLength) || 4096, maxSteps: Number(input.maxSteps) || 24 }, event => send('tasse:agent:event', event));
+    return multiAgent.start({ workspaceId, task: requireText(input.task, 'Aufgabe', 20000) + memoryContext, model, contextLength: Number(input.contextLength) || 4096, maxSteps: Number(input.maxSteps) || 48 }, event => send('tasse:agent:event', event));
   });
   handle('tasse:multiagent:cancel', async id => multiAgent.cancel(requireText(id, 'Multi-Agent-ID', 100)));
   handle('tasse:model:pull', async model => {
