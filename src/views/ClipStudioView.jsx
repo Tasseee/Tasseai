@@ -29,7 +29,7 @@ export default function ClipStudioView({ health }) {
   const [tools, setTools] = useState(null);
   const [video, setVideo] = useState(null);
   const [profile, setProfile] = useState('universal');
-  const [clipCount, setClipCount] = useState('8');
+  const [clipCount, setClipCount] = useState('5');
   const [minDuration, setMinDuration] = useState('20');
   const [maxDuration, setMaxDuration] = useState('60');
   const [format, setFormat] = useState('vertical');
