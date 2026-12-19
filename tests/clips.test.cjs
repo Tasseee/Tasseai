@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
-  visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, wrapSubtitleBlocks, buildTikTokPostGuide
+  visualSampleInterval, createVisualCandidates, sampleTranscriptForContext, snapClipToSpeech, selectDiverseCandidates, wrapSubtitleBlocks, buildTikTokPostGuide
 } = require('../electron/clip-studio.cjs');
 
 test('parseSrt liest Zeitstempel, Text und Komma-/Punktformat', () => {
@@ -21,6 +21,23 @@ test('parseSrt ignoriert defekte oder leere Untertitel', () => {
 test('timestamp formatiert Millisekunden und Stunden stabil', () => {
   assert.equal(timestamp(61.234), '00:01:01,234');
   assert.equal(timestamp(3661.007), '01:01:01,007');
+});
+
+
+test('video context sampling covers the whole transcript and includes informative moments', () => {
+  const segments = Array.from({ length: 140 }, (_, index) => ({
+    start: index * 2,
+    end: index * 2 + 1,
+    text: index === 86
+      ? 'Und dann kam plötzlich die unerwartete Wendung, deshalb hat niemand damit gerechnet!'
+      : 'Kurzer Satz ' + index,
+  }));
+  const sampled = sampleTranscriptForContext(segments, 70);
+  assert.equal(sampled.length, 70);
+  assert.equal(sampled[0].start, 0);
+  assert.equal(sampled[sampled.length - 1].start, 278);
+  assert.ok(sampled.some(item => item.start === 172));
+  assert.deepEqual(sampled.map(item => item.start), [...sampled.map(item => item.start)].sort((a, b) => a - b));
 });
 
 test('chunksOf teilt lange Transkripte, ohne Segmente zu verlieren', () => {
