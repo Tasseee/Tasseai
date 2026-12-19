@@ -240,7 +240,12 @@ function registerIpc() {
   handle('tasse:clip:open-source-page', async input => {
     if (!input || typeof input !== 'object') throw new Error('Video-Link-Anfrage ist ungültig.');
     const prepared = clipStudio.prepareSourceLink(input);
-    clipDownloadWatcher.start(prepared.provider);
+    let monitorWarning = '';
+    try {
+      clipDownloadWatcher.start(prepared.provider);
+    } catch (error) {
+      monitorWarning = error?.message || 'Der Download-Ordner konnte nicht überwacht werden.';
+    }
     try {
       await shell.openExternal(prepared.officialPage);
     } catch (error) {
@@ -252,6 +257,7 @@ function registerIpc() {
       kind: prepared.kind,
       message: prepared.message,
       downloadDirectory: clipDownloadWatcher.directory,
+      monitorWarning,
     };
   });
   handle('tasse:clip:set-tool', async key => {
