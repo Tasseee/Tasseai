@@ -8,6 +8,7 @@ const { WorkspaceService } = require('../electron/services.cjs');
 const {
   ConversationStore,
   MemoryStore,
+  PcActionService,
   MultiAgentService,
   selectReviewerModel,
   PreviewService,
@@ -41,6 +42,26 @@ test('conversation saves remain atomic when several chats are saved concurrently
     })));
     assert.equal((await conversations.list()).length, 15);
   } finally { await fs.rm(base, { recursive: true, force: true }); }
+});
+
+test('NoRisk launcher path is selected explicitly and persisted without arbitrary app paths', async () => {
+  const base = await temporaryDirectory('tasse-pc-actions-');
+  const executable = path.join(base, 'NoRiskClient.exe');
+  const wrongExtension = path.join(base, 'launcher.txt');
+  await fs.writeFile(executable, 'test executable');
+  await fs.writeFile(wrongExtension, 'not an executable');
+  try {
+    const service = new PcActionService({}, {}, base);
+    assert.equal(await service.configuredAppPath('norisk'), null);
+    await assert.rejects(service.setConfiguredAppPath('powershell', executable), /NoRisk Client|konfiguriert/i);
+    await assert.rejects(service.setConfiguredAppPath('norisk', wrongExtension), /\\.exe/i);
+    await assert.rejects(service.setConfiguredAppPath('norisk', path.join(base, 'missing.exe')), /reguläre Programmdatei/i);
+    await service.setConfiguredAppPath('norisk', executable);
+    const reloaded = new PcActionService({}, {}, base);
+    assert.equal(await reloaded.configuredAppPath('norisk'), await fs.realpath(executable));
+  } finally {
+    await fs.rm(base, { recursive: true, force: true });
+  }
 });
 
 test('research URL guard blocks private, loopback and non-HTTPS targets', async () => {
