@@ -110,7 +110,7 @@ test('normal ChatView requests automatic lookups and main process uses quickRese
   assert.match(chat, /setResearchSources\(\[\]\)/);
   assert.match(main, /ollama\.quickResearch\(messages, opts/);
   assert.match(main, /Array\.isArray\(result\?\.sources\)/);
-  assert.match(main, /ollama\.chatWithTools\(messages, opts, onDelta, onProgress, controller\.signal\)/);
+  assert.match(main, /ollama\.chatWithTools\(messages, opts, onDelta, onProgress, controller\.signal, executeDesktopTool\)/);
   assert.match(services, /Behalte die Originalschreibweise/);
   assert.match(services, /private oder persönliche Daten/);
   assert.match(services, /Wenn die Treffer keine belastbare Zuordnung erlauben/);
@@ -264,12 +264,12 @@ test('normal chat exposes approval-gated NoRisk and Minecraft preparation action
           function: { name: 'minecraft_prepare_join', arguments: {} },
         }] },
         done: true,
-      }) + '\\n', { headers: { 'content-type': 'application/x-ndjson' } });
+      }) + '\n', { headers: { 'content-type': 'application/x-ndjson' } });
     }
     return new Response(JSON.stringify({
       message: { content: 'NoRisk wurde geöffnet. HugoSMP.net liegt in der Zwischenablage; der Serverbeitritt ist noch manuell nötig.' },
       done: true,
-    }) + '\\n', { headers: { 'content-type': 'application/x-ndjson' } });
+    }) + '\n', { headers: { 'content-type': 'application/x-ndjson' } });
   };
   const actions = [];
   try {
