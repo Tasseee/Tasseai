@@ -20,14 +20,14 @@
 - Bestehende Backup- und Undo-Mechanik bleibt aktiv.
 - Lokaler Projekt-Verlauf mit Aufgaben, Dateiänderungen, Rücknahmen und Vorlagen. Aufgaben können erneut verwendet werden.
 
-## YouTube-/Twitch-Link zu TikTok-Clips
-- Clip Studio akzeptiert direkte YouTube-Videos, Shorts, Twitch-VODs und Twitch-Clips. Kanal-, Playlist-, Livestream- und private Links werden abgewiesen.
-- Vor dem vollständigen Download liest yt-dlp Metadaten aus, prüft die Videolänge (5 Sekunden bis 8 Stunden), schätzt die Dateigröße und kontrolliert verfügbaren Speicherplatz.
-- Download-Limit: maximal 40 GB, höchstens 1080p. yt-dlp nutzt das bereits installierte lokale FFmpeg zum Zusammenführen der Streams.
-- Der vollständige Download startet automatisch die lokale Whisper-/Ollama-Analyse und exportiert bis zu fünf Hochformat-Clips inklusive Untertiteln, Titeln, Hashtags und TikTok-Postpaket nach `Videos\\TasseAI-Clips`.
-- yt-dlp wird über das offizielle GitHub-Release geladen und gegen `SHA2-256SUMS` geprüft. Für die YouTube-Extraktion wird Node.js als JavaScript-Laufzeit verwendet.
-- Die Quelldatei bleibt lokal unter `%LOCALAPPDATA%\\TasseAI\\downloads`, damit Bearbeitungen und erneute Exporte möglich bleiben. Unvollständige oder abgebrochene Downloads werden entfernt.
-- Die Oberfläche verlangt die Bestätigung eigener Rechte/Erlaubnis und der Plattformzulässigkeit. Es gibt keinen Login-, DRM- oder Paywall-Bypass; TikTok wird nicht automatisch veröffentlicht.
+## YouTube-/Twitch-Link-Assistent
+- Clip Studio erkennt direkte YouTube-Videos/Shorts, Twitch-VODs und Twitch-Clips; Playlists, Livestreams und Kanaladressen werden abgewiesen.
+- Nach ausdrücklicher Rechtebestätigung öffnet Tasse AI ausschließlich die offizielle Creator-Seite: YouTube Studio, Twitch Video Producer oder Twitch Clip Manager.
+- Es wird kein `yt-dlp`-Scraper installiert oder verwendet. Tasse AI lädt keine Plattformvideos automatisiert herunter und umgeht keine Anmeldung, DRM- oder Bezahlschranke.
+- Der Nutzer verwendet die offizielle Downloadfunktion der Plattform, sofern diese für das konkrete Video bereitgestellt wird, und wählt die gespeicherte Datei anschließend in Clip Studio aus.
+- Ab der Dateiauswahl laufen die lokale Whisper-/Ollama-Analyse und der automatische Export von bis zu fünf Hochformat-Clips mit Untertiteln, Titeln, Hashtags und TikTok-Postpaket nach `Videos\\TasseAI-Clips`.
+- Die bereits benötigten lokalen Werkzeuge (FFmpeg, FFprobe, whisper.cpp und Sprachmodell) werden beim App-Start weiterhin geprüft und bei Bedarf aus festgelegten Quellen geladen und per SHA-256 verifiziert.
+- TikTok wird nicht automatisch veröffentlicht. Die Plattform muss den Download erlauben; eigene Rechtebestätigung allein ersetzt keine Plattformfreigabe.
 
 ## Coding-Agent: längere Aufgaben und echte Abschlussprüfung
 - Arbeitslimit auf bis zu 48 einzelne Agentenaktionen erhöht; der Plan enthält 3 bis 8 konkrete, überprüfbare Punkte.
@@ -80,7 +80,7 @@
 
 
 ## Automatische Clip-Einrichtung
-- Beim Start über `Start-TasseAI.cmd` werden FFmpeg, FFprobe, whisper.cpp, das mehrsprachige Whisper-Modell und yt-dlp automatisch geprüft und bei Bedarf installiert.
+- Beim Start über `Start-TasseAI.cmd` werden FFmpeg, FFprobe, whisper.cpp und das mehrsprachige Whisper-Modell automatisch geprüft und bei Bedarf installiert.
 - FFmpeg wird aus dem FFmpeg-Builds-GitHub-Release mit der dort veröffentlichten Prüfsummenliste bezogen.
 - whisper.cpp wird aus dem festgelegten Windows-x64-Release bezogen und gegen eine hinterlegte SHA-256-Prüfsumme geprüft.
 - Das Whisper-Modell wird aus dem versionierten Hugging-Face-Repository bezogen und ebenfalls per SHA-256 geprüft.
