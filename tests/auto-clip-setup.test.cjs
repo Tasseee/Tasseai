@@ -17,7 +17,7 @@ test('one-click Windows setup automatically runs the clip tools installer before
   assert.match(launcher, /Setup-TasseAI\.ps1/);
   assert.match(setup, /Ensure-ClipTools\.ps1/);
   assert.match(setup, /Richte Clip Studio automatisch ein/);
-  assert.match(setup, /Ensure-QwenModel[\s\S]*Ensure-ClipTools\.ps1[\s\S]*npm run build[\s\S]*npm start/);
+  assert.match(setup, /Ensure-QwenModel[\s\S]*Ensure-ClipTools\.ps1[\s\S]*\\$NpmCmd run build[\s\S]*\\$NpmCmd start/);
   assert.match(installer, /FFmpeg-Builds\/FFmpeg-Builds/);
   assert.match(installer, /ggml-org\/whisper\.cpp/);
   assert.match(installer, /huggingface\.co\/ggerganov\/whisper\.cpp/);
