@@ -62,6 +62,13 @@ test('automatic model selection prefers reasoning-capable models for chat and co
   assert.equal(chooseAgentModel('qwen2.5-coder:3b', installed), 'qwen2.5-coder:3b');
 });
 
+test('automatic selection refuses vision-only models when no text model is installed', async () => {
+  const { chooseChatModel, chooseAgentModel } = await import('../src/utils/model-selection.mjs');
+  const visionOnly = ['llava:7b', 'qwen2.5vl:3b'];
+  assert.equal(chooseChatModel(visionOnly), '');
+  assert.equal(chooseAgentModel('auto', visionOnly), '');
+});
+
 test('automatic selection falls back to installed usable models and avoids vision-only models', async () => {
   const { chooseChatModel, chooseAgentModel } = await import('../src/utils/model-selection.mjs');
   assert.equal(chooseChatModel(['llava:7b', 'mistral-nemo:12b']), 'mistral-nemo:12b');

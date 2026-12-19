@@ -36,7 +36,7 @@ function firstAvailable(models, preference) {
 }
 
 function isUsableLocalModel(name) {
-  return !/(?:vision|\bvl\b|embed|rerank)/i.test(name);
+  return !/(?:vision|(?:^|[-_.])vl(?:[-_.:]|$)|vl:|llava|moondream|bakllava|embed|rerank|clip)/i.test(name);
 }
 
 export function chooseChatModel(installed, preferred = '') {
@@ -46,7 +46,6 @@ export function chooseChatModel(installed, preferred = '') {
   if (preferredModel) return preferredModel;
   return models.find(name => isUsableLocalModel(name) && /^(?:qwen|deepseek-r1|gemma|llama|mistral|phi)/i.test(name))
     || models.find(isUsableLocalModel)
-    || models[0]
     || '';
 }
 
@@ -57,6 +56,5 @@ export function chooseAgentModel(selection, installed) {
   if (preferredModel) return preferredModel;
   return models.find(name => isUsableLocalModel(name) && /(?:coder|starcoder|code|qwen3)/i.test(name))
     || models.find(isUsableLocalModel)
-    || models[0]
     || '';
 }
