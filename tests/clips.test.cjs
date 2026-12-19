@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
-  visualSampleInterval, createVisualCandidates
+  visualSampleInterval, createVisualCandidates, buildTikTokPostGuide
 } = require('../electron/clip-studio.cjs');
 
 test('parseSrt liest Zeitstempel, Text und Komma-/Punktformat', () => {
@@ -100,4 +100,23 @@ test('createVisualCandidates maps actual frame timestamps into bounded clips', (
   assert.equal(candidates[0].start, 17);
   assert.equal(candidates[0].end, 57);
   assert.deepEqual(candidates[0].hashtags, ['Gaming', 'Minecraft']);
+});
+
+test('TikTok post package contains titles, hashtags and a manual-only publishing checklist', () => {
+  const guide = buildTikTokPostGuide([
+    {
+      fileName: '01-minecraft-win.mp4',
+      coverFileName: '01-minecraft-win-cover.jpg',
+      srtFileName: '01-minecraft-win.srt',
+      title: 'Unerwarteter Sieg',
+      caption: 'Der letzte Moment war knapp!',
+      hashtags: ['Minecraft', '#HugoSMP', 'Gaming'],
+      burnedInSubtitles: true,
+    },
+  ]);
+  assert.match(guide, /01-minecraft-win\.mp4/);
+  assert.match(guide, /Unerwarteter Sieg/);
+  assert.match(guide, /#Minecraft #HugoSMP #Gaming/);
+  assert.match(guide, /Erst nach deiner eigenen Kontrolle/);
+  assert.match(guide, /lädt nicht automatisch hoch/);
 });
