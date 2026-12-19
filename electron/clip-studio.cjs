@@ -18,7 +18,7 @@ const PROFILES = {
 };
 const SCHEMA = {
   type: 'object',
-  properties: { highlights: { type: 'array', maxItems: 5, items: {
+  properties: { highlights: { type: 'array', maxItems: 12, items: {
     type: 'object',
     properties: {
       start_seconds: { type: 'number', minimum: 0 }, end_seconds: { type: 'number', minimum: 0 },
@@ -31,6 +31,7 @@ const SCHEMA = {
   }}},
   required: ['highlights'], additionalProperties: false
 };
+const MIN_HIGHLIGHT_SCORE = 60;
 const VIDEO_CONTEXT_SCHEMA = {
   type: 'object',
   properties: {
@@ -46,7 +47,7 @@ const VISUAL_SCHEMA = {
   type: 'object',
   properties: {
     summary: { type: 'string', maxLength: 260 },
-    events: { type: 'array', maxItems: 5, items: {
+    events: { type: 'array', maxItems: 8, items: {
       type: 'object',
       properties: {
         frame_index: { type: 'integer', minimum: 1 },
@@ -311,7 +312,6 @@ function createVisualCandidates(events, frames, duration, minSeconds, maxSeconds
     const frame = frames.find(item => item.index === frameIndex);
     if (!frame || !Number.isFinite(frame.time) || frame.time < 0 || frame.time >= duration) continue;
     const score = Math.round(clamp(event.score, 0, 100, 50));
-    if (score < 45) continue;
     const start = Math.max(0, Math.min(Math.max(0, duration - clipLength), frame.time - clipLength * 0.45));
     const end = Math.min(duration, start + clipLength);
     if (end <= start) continue;
@@ -387,7 +387,8 @@ function snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, duration)
 function selectDiverseCandidates(rows, limit, duration) {
   const maxItems = Math.floor(clamp(limit, 1, 30, 5));
   const safeDuration = clamp(duration, 1, 60 * 60 * 24, 1);
-  const remaining = removeOverlaps(Array.isArray(rows) ? [...rows] : []);
+  const remaining = removeOverlaps(Array.isArray(rows) ? [...rows] : [])
+    .filter(candidate => clamp(candidate.score, 0, 100, 0) >= MIN_HIGHLIGHT_SCORE);
   const selected = [];
   const targetSpacing = safeDuration / Math.max(2, maxItems * 1.35);
 
@@ -408,13 +409,18 @@ function selectDiverseCandidates(rows, limit, duration) {
         : targetSpacing;
       const diversityBonus = selected.length ? Math.min(12, (nearest / targetSpacing) * 6) : 0;
       const proximityPenalty = selected.length ? Math.max(0, targetSpacing - nearest) * 0.22 : 0;
-      const utility = clamp(candidate.score, 0, 100, 50) + diversityBonus - proximityPenalty;
+      const utility = clamp(candidate.score, 0, 100, 0) + diversityBonus - proximityPenalty;
       if (utility > bestUtility) { bestUtility = utility; bestIndex = index; }
     }
     if (bestIndex < 0) break;
-    selected.push(remaining.splice(bestIndex, 1)[0]);
+    const candidate = remaining.splice(bestIndex, 1)[0];
+    selected.push({ ...candidate, selectionUtility: Math.round(bestUtility * 10) / 10 });
   }
-  return selected.sort((a, b) => a.start - b.start);
+
+  return selected
+    .sort((a, b) => clamp(b.score, 0, 100, 0) - clamp(a.score, 0, 100, 0)
+      || b.selectionUtility - a.selectionUtility || a.start - b.start)
+    .map((candidate, index) => ({ ...candidate, rank: index + 1 }));
 }
 
 function wrapSubtitleBlocks(value, maxLineChars = 34, maxLines = 2) {
@@ -737,7 +743,7 @@ class ClipStudioService {
     this.jobs.set(id, job); this.active.set(id, controller);
     const send = x => { try { emit(Object.assign({ jobId: id }, x)); } catch {} };
     void this.analyse(job, input, tools, send).then(warning => {
-      job.status = 'complete'; send({ type: 'complete', video, candidates: job.candidates, videoAnalysis: job.videoAnalysis, cameraInset: job.cameraInset, warning });
+      job.status = 'complete'; send({ type: 'complete', video, candidates: job.candidates, candidateStats: job.candidateStats, videoAnalysis: job.videoAnalysis, cameraInset: job.cameraInset, warning });
     }).catch(error => {
       job.status = 'error'; send({ type: controller.signal.aborted ? 'cancelled' : 'error', message: error.message });
     }).finally(() => this.active.delete(id));
@@ -822,7 +828,7 @@ class ClipStudioService {
       if (job.controller.signal.aborted) throw new Error('Abgebrochen.');
       const c = chunks[i];
       const transcript = c.segments.map(x => '[' + timestamp(x.start) + '–' + timestamp(x.end) + '] ' + x.text).join('\n');
-      emit({ type: 'progress', message: 'Highlights ' + (i + 1) + '/' + chunks.length + ' werden ausgewertet …' });
+      emit({ type: 'progress', message: 'Kandidaten ' + (i + 1) + '/' + chunks.length + ' werden geprüft und bewertet …' });
       const system = [
         'Du bist ein erfahrener Kurzvideo-Editor und Story-Analyst. Analysiere nur das Transkript und die angegebenen absoluten Zeitstempel.',
         PROFILES[profile],
@@ -830,8 +836,8 @@ class ClipStudioService {
         'Bevorzuge einen starken Hook in den ersten 1–3 Sekunden, eine nachvollziehbare Entwicklung und einen befriedigenden Endpunkt. Beginne nicht mitten in einem Satz und beende nicht vor der Reaktion oder dem Ergebnis.',
         'Meide Begrüßungen, Füllwörter, lange Pausen, Wiederholungen, unvollständige Gedanken, reine Werbung und allgemeine Aussagen ohne konkreten Mehrwert.',
         'Wähle lieber wenige gute Clips statt die Höchstzahl künstlich zu füllen. Mehrere Clips dürfen nicht denselben Moment mit leicht verschobenen Zeiten wiederholen.',
-        'Score-Skala: 90–100 außergewöhnlich klarer Hook plus starker Payoff; 75–89 sehr guter eigenständiger Moment; 60–74 brauchbar, aber weniger stark; unter 60 nicht empfehlen.',
-        'Gib höchstens 5 Kandidaten zurück. Start/Ende sind Sekunden ab Videobeginn. score ist redaktionelles Highlight-Potenzial, keine Viralitätsvorhersage.',
+        'Eignungs-Score: bewerte jeden Kandidaten von 0 bis 100 anhand von Hook, Verständlichkeit ohne Vorwissen, Pointe oder Ergebnis, Tempo und Eigenständigkeit. 90–100 außergewöhnlich stark; 80–89 sehr stark; 70–79 gut; 60–69 gerade noch geeignet; unter 60 nicht empfehlen.',
+        'Gib bis zu 12 klare, eigenständige Kandidaten zurück. Start/Ende sind Sekunden ab Videobeginn. Gib keine Varianten desselben Moments zurück. score ist redaktionelle Eignung, keine Viralitätsvorhersage.',
         'Erfinde keine visuellen Ereignisse oder Aussagen. Erstelle einen passenden, konkreten Titel, eine kurze Beschreibung und nur thematisch relevante Hashtags.',
         'Antworte ausschließlich gemäß JSON-Schema.',
       ].join(' ');
@@ -857,17 +863,30 @@ class ClipStudioService {
     const maxSeconds = clamp(input.maxDuration, 15, 90, 60);
     const alignedCandidates = [...found, ...visualCandidates].map(candidate =>
       snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, job.video.duration));
-    job.candidates = selectDiverseCandidates(alignedCandidates, clamp(input.clipCount, 1, 30, 5), job.video.duration);
+    const uniqueCandidates = removeOverlaps([...alignedCandidates]);
+    const requestedCount = Math.floor(clamp(input.clipCount, 1, 30, 5));
+    const qualifiedCount = uniqueCandidates.filter(candidate =>
+      clamp(candidate.score, 0, 100, 0) >= MIN_HIGHLIGHT_SCORE).length;
+    job.candidates = selectDiverseCandidates(uniqueCandidates, requestedCount, job.video.duration);
+    job.candidateStats = {
+      scored: alignedCandidates.length,
+      unique: uniqueCandidates.length,
+      qualified: qualifiedCount,
+      requested: requestedCount,
+      selected: job.candidates.length,
+      minimumScore: MIN_HIGHLIGHT_SCORE,
+    };
     if (!job.candidates.length && failed === chunks.length && chunks.length) {
       throw new Error('Alle ' + chunks.length + ' Transkript-Abschnitte konnten von der lokalen KI nicht ausgewertet werden. Erster Fehler: ' + firstChunkError + '. Prüfe, ob das ausgewählte Ollama-Modell installiert und erreichbar ist.');
     }
-    if (!job.candidates.length) throw new Error('Die Transkription war fertig, aber es wurden keine ausreichend starken Highlights gefunden. Probiere ein anderes Profil oder prüfe die Untertitel.');
+    if (!job.candidates.length) throw new Error('Die KI hat ' + job.candidateStats.scored + ' mögliche Momente bewertet, aber kein eigenständiger Treffer erreichte mindestens ' + MIN_HIGHLIGHT_SCORE + '/100. Probiere ein anderes Profil oder prüfe die Untertitel.');
     await fs.writeFile(path.join(job.directory, 'analysis.json'), JSON.stringify({
       video: { name: job.video.name, duration: job.video.duration }, profile, segments,
       visualModel: job.visionModel || null, videoAnalysis: job.videoAnalysis,
-      cameraInset: job.cameraInset, candidates: job.candidates
+      cameraInset: job.cameraInset, candidateStats: job.candidateStats, candidates: job.candidates
     }, null, 2), 'utf8');
-    const warnings = [failed ? failed + ' Transkriptabschnitte konnten nicht ausgewertet werden.' : null, visualWarning].filter(Boolean);
+    const warnings = [failed ? failed + ' Transkriptabschnitte konnten nicht ausgewertet werden.' : null, visualWarning,
+      job.candidates.length < requestedCount ? 'Nur ' + job.candidates.length + ' von ' + requestedCount + ' gewünschten Clips erreichten die Mindestqualität von ' + MIN_HIGHLIGHT_SCORE + '/100 oder waren ausreichend eigenständig.' : null].filter(Boolean);
     return warnings.join(' ') || null;
   }
   async describeVideoContext(segments, profile, job) {
@@ -950,7 +969,7 @@ class ClipStudioService {
           'Erfinde keine Bewegungen zwischen Bildern, keine Spielereignisse und keine Reaktionen, die nicht sichtbar sind.',
           'Erkenne in camera_insets ausschließlich eine echte, separate Webcam-/Facecam-Einblendung mit einer Person aus dem Streamer-Setup. Nicht die Spielfigur, kein normales Video-Panel, kein Avatar und kein Vollbild-Gesicht.',
           'Für jede erkannte Facecam gib den umschließenden Bereich als normalisierte Werte x, y, width, height von 0 bis 1 bezogen auf das ganze Bild an. frame_index ist die lokale Bildnummer dieser Anfrage (1-basiert). confidence muss mindestens 0.65 sein. Nur melden, wenn die kleine separate Kamera-Kachel tatsächlich sichtbar ist; sonst camera_insets leer lassen.',
-          'Gib höchstens 5 Ereignisse mit hoher Highlight-Relevanz zurück. Score ist redaktionelles Potenzial, keine Viralitätsvorhersage.',
+          'Gib bis zu 8 klare, voneinander unterscheidbare Ereignisse mit hoher Highlight-Relevanz zurück. Bewerte jedes Ereignis von 0 bis 100 nach Sichtbarkeit, Überraschung oder Aktion, Verständlichkeit und erkennbarem Ergebnis. Score ist redaktionelles Potenzial, keine Viralitätsvorhersage.',
           'Antwort ausschließlich im vorgegebenen JSON-Schema.',
         ].join('\n');
         const user = 'Video: ' + job.video.name + '\nProfil: ' + profile + '\nDie Bilder folgen exakt in dieser Reihenfolge:\n' + frameList;
@@ -1118,4 +1137,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, VIDEO_EXT };
+module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, VIDEO_EXT };

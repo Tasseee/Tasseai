@@ -584,6 +584,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .clip-candidate-title { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .clip-candidate-title strong { color:#e0e4ed; font-size:10px; }
 .clip-candidate-title span { flex:0 0 auto; border:1px solid #48416f; border-radius:20px; padding:3px 7px; color:#c2b9ff; background:#27233f; font-size:8px; }
+.clip-candidate-score { margin:8px 0 7px; padding:7px 8px; border:1px solid #353d50; border-radius:7px; background:#131925; }
+.clip-candidate-score-head { display:flex; align-items:center; justify-content:space-between; gap:8px; color:#aeb8ca; font-size:8px; }
+.clip-candidate-score-head strong { color:#d8d2ff; font-size:9px; }
+.clip-candidate-score-track { height:6px; margin-top:6px; overflow:hidden; border-radius:8px; background:#303849; }
+.clip-candidate-score-track i { display:block; height:100%; border-radius:8px; background:linear-gradient(90deg,#6e79dc,#a38dfc); }
+.clip-candidate-score small { display:block; margin-top:5px; color:#78859a; font-size:7px; }
+.clip-candidate-summary { margin:0 0 10px; color:#a6b0c2; font-size:8px; line-height:1.5; }
 .clip-candidate-main small { display:block; margin-top:4px; color:#8791a5; font-size:8px; }
 .clip-candidate-main p { margin:7px 0; color:#aeb6c7; font-size:9px; line-height:1.55; }
 .clip-caption-preview { color:#909bad; font-size:8px; line-height:1.5; overflow-wrap:anywhere; }

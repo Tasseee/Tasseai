@@ -202,8 +202,9 @@ export default function ChatView({ health, onOpenSettings }) {
       void (async () => {
         try {
           const candidates = Array.isArray(event.candidates) ? event.candidates : [];
+          const stats = event.candidateStats || { scored: candidates.length, qualified: candidates.length, requested: flow.clipCount || 5, selected: candidates.length };
           if (!candidates.length) throw new Error('Es wurden keine passenden Highlights gefunden. Probiere ein anderes Video oder öffne das Clip Studio für weitere Einstellungen.');
-          setResearchStatus(candidates.length + ' Highlights gefunden. TikTok-Clips werden gerendert …');
+          setResearchStatus(stats.scored + ' Kandidaten bewertet · ' + candidates.length + ' beste Clips werden gerendert …');
           const result = await window.tasse.autoExportClips({
             jobId: event.jobId,
             clipIds: candidates.map(item => item.id),
@@ -221,7 +222,8 @@ export default function ChatView({ health, onOpenSettings }) {
             `${index + 1}. **${clip.title}** · ${Math.round(clip.start)}–${Math.round(clip.end)} s · Highlight-Score ${clip.score}/100${clip.burnedInSubtitles ? ' · Untertitel eingebrannt' : ' · SRT separat'}`
           ).join('\n');
           const warningText = [...flow.warnings, ...(result.clips || []).flatMap(item => [item.subtitleWarning, item.cameraOverlayWarning]).filter(Boolean)].filter(Boolean);
-          const content = `**Deine TikTok-Clips sind vorbereitet.**\n\n${(result.clips || []).length} vertikale Clips wurden erstellt:\n\n${clipList}\n\nExportordner: \`${result.outputDirectory}\`\n\nÖffne den Ordner und kontrolliere Bildausschnitt, Untertitel und Beschreibung. Über den Button **TikTok öffnen** kannst du die offizielle Upload-Seite öffnen. Die Veröffentlichung bestätigst du selbst in TikTok. Lade nur Videos hoch, die dir gehören oder für die du eine Erlaubnis hast.${warningText.length ? '\n\n**Hinweise:**\n' + warningText.map(item => '- ' + item).join('\n') : ''}`;
+          const evaluationSummary = `**Auswertung:** ${stats.scored} mögliche Momente bewertet, ${stats.qualified} davon erreichten mindestens 60/100. Daraus wurden die besten ${candidates.length} von gewünschten ${stats.requested || flow.clipCount || 5} ausgewählt.\n\n`;
+          const content = `**Deine TikTok-Clips sind vorbereitet.**\n\n${evaluationSummary}${(result.clips || []).length} vertikale Clips wurden erstellt:\n\n${clipList}\n\nExportordner: \`${result.outputDirectory}\`\n\nÖffne den Ordner und kontrolliere Bildausschnitt, Untertitel und Beschreibung. Über den Button **TikTok öffnen** kannst du die offizielle Upload-Seite öffnen. Die Veröffentlichung bestätigst du selbst in TikTok. Lade nur Videos hoch, die dir gehören oder für die du eine Erlaubnis hast.${warningText.length ? '\n\n**Hinweise:**\n' + warningText.map(item => '- ' + item).join('\n') : ''}`;
           finish(content, { tiktokExportReady: true, videoOutput: result.outputDirectory, videoCount: (result.clips || []).length });
           await window.tasse.openClipOutput(result.outputDirectory).catch(() => undefined);
         } catch (error) {

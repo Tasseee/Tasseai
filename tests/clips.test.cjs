@@ -110,10 +110,11 @@ test('createVisualCandidates maps actual frame timestamps into bounded clips', (
     { index: 1, time: 5 },
     { index: 2, time: 35 },
   ], 120, 15, 45, 'gaming');
-  assert.equal(candidates.length, 1);
+  assert.equal(candidates.length, 2);
   assert.equal(candidates[0].source, 'visual');
   assert.equal(candidates[0].eventType, 'discovery');
   assert.equal(candidates[0].score, 88);
+  assert.equal(candidates[1].score, 20, 'weak candidates stay scored and are filtered only during final selection');
   assert.equal(candidates[0].start, 17);
   assert.equal(candidates[0].end, 57);
   assert.deepEqual(candidates[0].hashtags, ['Gaming', 'Minecraft']);
@@ -148,7 +149,22 @@ test('candidate selection spreads equally strong clips across the full video', (
   const selected = selectDiverseCandidates(rows, 3, 300);
   assert.equal(selected.length, 3);
   assert.ok(selected.some(item => item.id === 'middle' || item.id === 'late'));
-  assert.deepEqual(selected.map(item => item.start), [...selected.map(item => item.start)].sort((a, b) => a - b));
+  assert.deepEqual(selected.map(item => item.score), [95, 82, 80], 'results are shown in overall suitability order');
+  assert.deepEqual(selected.map(item => item.rank), [1, 2, 3]);
+});
+
+test('candidate selection keeps only suitable results and respects the requested top count', () => {
+  const rows = [
+    { id: 'strong', start: 5, end: 25, score: 94 },
+    { id: 'good', start: 180, end: 205, score: 78 },
+    { id: 'weak', start: 90, end: 115, score: 59 },
+    { id: 'poor', start: 260, end: 285, score: 42 },
+  ];
+  const selected = selectDiverseCandidates(rows, 1, 300);
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0].id, 'strong');
+  assert.equal(selected[0].rank, 1);
+  assert.deepEqual(selectDiverseCandidates(rows, 5, 300).map(item => item.id), ['strong', 'good']);
 });
 
 test('subtitle blocks use readable line lengths and retain every source word', () => {

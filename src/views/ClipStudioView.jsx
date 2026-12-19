@@ -50,6 +50,7 @@ export default function ClipStudioView({ health }) {
   const [format, setFormat] = useState('vertical');
   const [jobId, setJobId] = useState('');
   const [candidates, setCandidates] = useState([]);
+  const [candidateStats, setCandidateStats] = useState(null);
   const [candidateEdits, setCandidateEdits] = useState({});
   const [videoAnalysis, setVideoAnalysis] = useState(null);
   const [includeStreamerCam, setIncludeStreamerCam] = useState(true);
@@ -196,7 +197,7 @@ export default function ClipStudioView({ health }) {
     if (!nextVideo?.path || !tools?.ready) throw new Error('Das Video oder die Clip-Werkzeuge sind noch nicht bereit.');
     if (!modelReady) throw new Error('Ollama oder das lokale Textmodell ist noch nicht bereit.');
     setVideo(nextVideo);
-    setError(''); setWarning(''); setCandidates([]); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setExports([]);
+    setError(''); setWarning(''); setCandidates([]); setCandidateStats(null); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setExports([]);
     setTranscriptionProgress(null);
     setJobId('');
     setAnalysisRunning(true);
@@ -219,7 +220,7 @@ export default function ClipStudioView({ health }) {
   }, [tools?.ready, modelReady, model, profile, clipCount, minDuration, maxDuration, visualEnabled, visionModel, visionModelReady, frameInterval]);
 
   const chooseVideo = async () => {
-    setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setJobId('');
+    setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateStats(null); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setJobId('');
     try {
       const result = await window.tasse.pickClipVideo();
       if (!result) return;
@@ -370,6 +371,7 @@ export default function ClipStudioView({ health }) {
       const nextCandidates = Array.isArray(event.candidates) ? event.candidates : [];
       setVideoAnalysis({ ...(event.videoAnalysis || {}), cameraInset: event.cameraInset || null });
       setCandidates(nextCandidates);
+      setCandidateStats(event.candidateStats || null);
       setSelected(nextCandidates.map(item => item.id));
       setAnalysisRunning(false);
       if (event.warning) setWarning(event.warning);
@@ -601,7 +603,7 @@ export default function ClipStudioView({ health }) {
         <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>Schritt 2 · Highlights finden</h2><p>Die KI sucht automatisch spannende Momente. Du kannst die Ergebnisse danach selbst auswählen.</p></div></div>
         {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>{clipCount} Clips · Hochformat für TikTok und Shorts · Untertitel eingeschaltet · passende Bild-Effekte</span><span>Streamer-Kamera wird erkannt und bei sicherer Erkennung extra im Hochformat platziert.</span></div>}
         <div className="clip-count-control">
-          <label htmlFor="clip-count"><strong>Wie viele TikTok-Clips möchtest du?</strong><small>Es werden höchstens so viele starke Highlights erstellt. Bei weniger passenden Momenten können es auch weniger werden.</small></label>
+          <label htmlFor="clip-count"><strong>Wie viele TikTok-Clips möchtest du?</strong><small>Tasse AI bewertet alle erkannten Kandidaten und wählt die besten mit mindestens 60/100 aus. Wenn es weniger gute Momente gibt, werden entsprechend weniger Clips erstellt.</small></label>
           <select id="clip-count" value={clipCount} onChange={event => setClipCount(event.target.value)} disabled={busy}>
             {[1, 3, 5, 8, 12, 20].map(value => <option key={value} value={String(value)}>{value} {value === 1 ? 'Clip' : 'Clips'}</option>)}
           </select>
@@ -684,11 +686,17 @@ export default function ClipStudioView({ health }) {
         </div>}
         {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
         {candidates.length > 0 && <div className="clip-results">
-          <div className="clip-results-heading"><strong>{candidates.length} Highlights erkannt</strong><span>{simpleMode ? 'Die spannendsten Vorschläge zuerst' : 'Nach redaktionellem Potenzial sortiert'}</span></div>
+          <div className="clip-results-heading"><strong>{candidates.length} beste Highlights</strong><span>Nach Eignung sortiert · beste zuerst</span></div>
+          {candidateStats && <p className="clip-candidate-summary">{candidateStats.scored} Kandidaten bewertet · {candidateStats.qualified} davon erreichten mindestens 60/100 · {candidateStats.selected} beste Clips ausgewählt.{candidateStats.selected < candidateStats.requested ? ' Es gab nicht genug ausreichend starke Momente für die gewünschte Anzahl.' : ''}</p>}
           {candidates.map((item, index) => <article className="clip-candidate" key={item.id}>
             <input aria-label={`Clip ${index + 1} auswählen`} type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleSelected(item.id)}/>
             <div className="clip-candidate-main">
-              <div className="clip-candidate-title"><strong>{index + 1}. {candidateValue(item, 'title')}</strong><span>{simpleMode ? (item.source === 'visual' ? 'Im Bild erkannt' : 'Im Ton erkannt') : item.score + '/100 · ' + (item.source === 'visual' ? 'Bild' : 'Sprache')}</span></div>
+              <div className="clip-candidate-title"><strong>{item.rank || index + 1}. {candidateValue(item, 'title')}</strong><span>{item.score}/100 · Eignung</span></div>
+              <div className="clip-candidate-score" aria-label={`Eignung ${item.score} von 100`}>
+                <div className="clip-candidate-score-head"><span>Highlight-Eignung</span><strong>{item.score >= 90 ? 'Top' : item.score >= 80 ? 'Sehr gut' : item.score >= 70 ? 'Gut' : 'Geeignet'} · {item.score}/100</strong></div>
+                <div className="clip-candidate-score-track"><i style={{ width: `${Math.max(0, Math.min(100, Number(item.score) || 0))}%` }}/></div>
+                <small>Bewertet: Hook · Kontext · Payoff · Tempo · Eigenständigkeit</small>
+              </div>
               <small>{formatDuration(Number(candidateValue(item, 'start')))} – {formatDuration(Number(candidateValue(item, 'end')))} · {formatDuration(Number(candidateValue(item, 'end')) - Number(candidateValue(item, 'start')))}</small>
               <p>{item.reason}</p>{item.source === 'visual' && <small className="clip-visual-label">{simpleMode ? 'Auch anhand des Bildes erkannt' : 'Visuell erkannt' + (item.eventType ? ' · ' + item.eventType : '')}</small>}
               <div className="clip-caption-preview">{candidateValue(item, 'caption')} {String(candidateValue(item, 'hashtags')).split(/[\s,]+/).filter(Boolean).map(tag => '#' + tag.replace(/^#+/, '')).join(' ')}</div>
