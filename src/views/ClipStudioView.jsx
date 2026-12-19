@@ -78,6 +78,7 @@ export default function ClipStudioView({ health }) {
   const [youtApiBusy, setYoutApiBusy] = useState(false);
   const [youtUsageConfirmed, setYoutUsageConfirmed] = useState(false);
   const [youtDownloadId, setYoutDownloadId] = useState('');
+  const completedYoutDownloadsRef = useRef(new Set());
   const autoLinkPipelineRef = useRef(false);
   const autoExportRef = useRef(false);
   const visionModels = useMemo(() => knownModels.filter(name => /vision|qwen.*vl|\bvl\b|moondream|llava|gemma4/i.test(name)), [knownModels]);
@@ -267,6 +268,7 @@ export default function ClipStudioView({ health }) {
     autoLinkPipelineRef.current = false;
     autoExportRef.current = false;
     setYoutDownloadId('');
+    completedYoutDownloadsRef.current.clear();
     setProgress('Videolink wird geprüft und der Download-Ordner wird vorbereitet …');
     autoLinkPipelineRef.current = true;
     autoExportRef.current = false;
@@ -277,7 +279,9 @@ export default function ClipStudioView({ health }) {
         rightsConfirmed: true,
         useYoutApi: Boolean(tools?.youtApi?.enabled),
       });
-      setYoutDownloadId(result?.downloadId || '');
+      if (result?.downloadId && !completedYoutDownloadsRef.current.has(result.downloadId)) {
+        setYoutDownloadId(result.downloadId);
+      }
       setLinkPrepared(true);
       setProgress((result?.message || 'Die offizielle Download-Seite wurde geöffnet.') + (result?.downloadDirectory ? ' Download-Ordner: ' + result.downloadDirectory : '') + (result?.monitorWarning ? ' ' + result.monitorWarning : ''));
     } catch (e) {
@@ -303,6 +307,7 @@ export default function ClipStudioView({ health }) {
       return;
     }
     if (type === 'cancelled') {
+      if (event.downloadId) completedYoutDownloadsRef.current.add(event.downloadId);
       setYoutDownloadId('');
       autoLinkPipelineRef.current = false;
       autoExportRef.current = false;
@@ -322,11 +327,13 @@ export default function ClipStudioView({ health }) {
       setProgress('Kein fertiger Download erkannt. Du kannst die Datei über „Falls nicht erkannt“ manuell auswählen.');
     }
     if (type === 'error') {
+      if (event.downloadId) completedYoutDownloadsRef.current.add(event.downloadId);
       setYoutDownloadId('');
       setBusy(false);
       setWarning(event.message || 'Der Download ist fehlgeschlagen. Du kannst die Datei auch manuell auswählen.');
     }
     if (type === 'complete' && autoLinkPipelineRef.current && event.video?.path) {
+      if (event.downloadId) completedYoutDownloadsRef.current.add(event.downloadId);
       setYoutDownloadId('');
       setBusy(true);
       setLinkPrepared(false);
