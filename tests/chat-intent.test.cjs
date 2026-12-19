@@ -46,6 +46,8 @@ test('explicit PC actions use the local tool loop while how-to questions remain 
   const { shouldPreferPcTools } = await import(moduleUrl);
   assert.equal(shouldPreferPcTools('Starte Minecraft über NoRisk.'), true);
   assert.equal(shouldPreferPcTools('Kannst du Discord öffnen?'), true);
+  assert.equal(shouldPreferPcTools('Öffne bitte den Datei-Explorer.'), true);
+  assert.equal(shouldPreferPcTools('Kannst du Chrome starten?'), true);
   assert.equal(shouldPreferPcTools('Run npm test'), true);
   assert.equal(shouldPreferPcTools('Wie starte ich Minecraft?'), false);
   assert.equal(shouldPreferPcTools('Wie installiere ich Minecraft?'), false);

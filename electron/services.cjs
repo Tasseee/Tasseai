@@ -1008,7 +1008,7 @@ const BLOCKED_PC_COMMANDS = [
   { pattern: /\b(?:invoke-expression|iex)\b/i, reason: 'dynamische Ausführung heruntergeladener oder zusammengesetzter Skripte' },
   { pattern: /\b(?:encodedcommand|frombase64string)\b/i, reason: 'verschleierter oder Base64-kodierter Befehl' },
   { pattern: /\bset-executionpolicy\b/i, reason: 'Änderung der PowerShell-Sicherheitsrichtlinie' },
-  { pattern: /\bstart-process\b(?=[^\r\n]*\b-verb\s+runas\b)/i, reason: 'automatische Administrator-Eskalation' },
+  { pattern: /\bstart-process\b(?=[^\r\n]*-verb\s+runas\b)/i, reason: 'automatische Administrator-Eskalation' },
   { pattern: /\b(?:curl|wget|invoke-webrequest|iwr|irm)\b(?=[^\r\n]*\|\s*(?:iex|sh|bash)\b)/i, reason: 'direkte Ausführung eines heruntergeladenen Skripts' },
 ];
 
