@@ -147,6 +147,7 @@ export default function ChatView({ health, onOpenSettings }) {
     }
     if (event.type === 'complete' && event.video?.path) {
       flow.awaitingDownload = false;
+      flow.downloadId = null;
       setResearchStatus('MP4 erkannt. Die lokale Highlight-Analyse startet …');
       const availableVision = (health?.models || []).find(item => /vision|qwen.*vl|vl|moondream|llava|gemma4/i.test(item.name));
       void window.tasse.startClipAnalysis({
@@ -307,7 +308,7 @@ export default function ChatView({ health, onOpenSettings }) {
       setError('Das lokale Chat-Modell ist nicht verfügbar. Öffne zuerst die Einstellungen und prüfe Ollama.');
       return;
     }
-    const confirmed = window.confirm('Tasse AI öffnet Yout.com für YouTube oder Clipsey für Twitch. Bestätige, dass du die schriftliche Erlaubnis des Creators hast, dieses Video herunterzuladen und daraus Clips zu erstellen.');
+    const confirmed = window.confirm('Bestätige, dass du die schriftliche Erlaubnis des Creators hast, dieses Video herunterzuladen und daraus Clips zu erstellen. Tasse AI nutzt den freigegebenen Hintergrund-Download, wenn er eingerichtet ist; sonst öffnet es den passenden Download-Dienst.');
     if (!confirmed) return;
 
     setError('');
@@ -332,7 +333,7 @@ export default function ChatView({ health, onOpenSettings }) {
         rightsConfirmed: true,
         useYoutApi: Boolean(toolStatus?.youtApi?.enabled),
       });
-      flow.downloadId = result?.downloadId || null;
+      if (flow.awaitingDownload) flow.downloadId = result?.downloadId || null;
       if (clipWorkflowRef.current === flow) {
         setResearchStatus((result?.message || 'Download-Dienst geöffnet.') + (result?.downloadDirectory ? ' Zielordner: ' + result.downloadDirectory : ''));
       }
