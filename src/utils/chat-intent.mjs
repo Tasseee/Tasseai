@@ -1,6 +1,6 @@
 const EXPLANATION_START = /^(?:was\s+ist|was\s+sind|wer\s+ist|wer\s+sind|was\s+bedeutet|was\s+heißt|was\s+heisst|wie\s+funktioniert|wie\s+arbeitet|wie\s+läuft|wie\s+laeuft|erklär(?:e)?(?:\s+mir)?|erklaer(?:e)?(?:\s+mir)?|beschreib(?:e)?(?:\s+mir)?|erzähl(?:e)?\s+mir\s+(?:etwas\s+)?(?:über|von)|erzaehl(?:e)?\s+mir\s+(?:etwas\s+)?(?:ueber|von)|definition(?:\s+von)?|infos?\s+(?:zu|über|ueber))\b/i;
 
-const CREATION_ACTION = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|start\w*|setz\w*\s+(?:auf|ein)|mach\w*|programmier\w*|entwickel\w*|schreib\w*|generier\w*|deploy\w*)\b/i;
+const CREATION_ACTION = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|start\w*|setz\w*\s+(?:auf|ein)|mach\w*|programmier\w*|entwickl\w*|schreib\w*|generier\w*|deploy\w*)\b/i;
 
 const NON_TOPIC_START = /^(?:hi|hallo|hey|moin|servus|danke|thx|ok|okay|ja|nein|hilfe|bitte|gib|geb|nenn|nenne|such|suche|find|finde|zeig|zeige|mach|mache|schreib|schreibe|liste|vergleiche|bewerte|empfiehl|empfehle|hilf|hilf[e]?|kannst|könntest|koenntest|ich|wir|du|mein|meine|dein|deine|was|wer|wie|wo|wann|warum|weshalb|welche|welcher|welches|wieviel|wieviel|wie\s+viel|wie\s+viele)\b/i;
 
