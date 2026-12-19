@@ -62,6 +62,13 @@
 - Dateien landen unter `%LOCALAPPDATA%\TasseAI`. Bereits gültige Dateien werden beim nächsten Start wiederverwendet.
 - Manuelle Datei-Auswahl für FFmpeg, FFprobe, whisper-cli und Modell wurde aus der Clip-Studio-Oberfläche entfernt.
 
+## Automatische Web- und Kontextrecherche
+- Faktenfragen und kurze Themenbegriffe lösen im normalen Chat automatisch eine öffentliche Websuche aus; Deep Research bleibt für ausführlichere Recherche verfügbar.
+- Ein lokaler Modellschritt nutzt die letzten Gesprächsnachrichten, um kontextbezogene Suchbegriffe und höchstens wenige plausible Schreibvarianten vorzuschlagen.
+- Die Originalschreibweise wird immer separat gesucht. Mögliche Korrekturen müssen durch Webtreffer gestützt werden.
+- Bei mehreren plausiblen Bedeutungen oder fehlenden Quellen soll Tasse AI nachfragen, statt willkürlich zu raten.
+- Suchanfragen gehen an DuckDuckGo; der Gesprächsverlauf bleibt bei der lokalen Ollama-Verarbeitung. Keine externe LLM-API.
+
 ## Code-Datei speichern und Debugging
 - Jeder Codeblock im Chat kann separat mit **Als Datei speichern** exportiert werden. Gespeichert wird nur der Code, mit zur Sprache passender Dateiendung.
 - Die komplette Antwort kann weiterhin unabhängig davon als Dokument gespeichert werden.
