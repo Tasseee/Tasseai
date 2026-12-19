@@ -300,7 +300,10 @@ export default function ClipStudioView({ health }) {
         {progress && <div className="clip-progress clip-generating"><Generating label={progress} /></div>}
         {videoAnalysis && <div className="clip-context-card">
           <div><strong>Worum geht es in deinem Video?</strong><p>{videoAnalysis.summary || 'Der Inhalt wurde grob analysiert.'}</p>
-          {videoAnalysis.topics?.length > 0 && <small>Themen: {videoAnalysis.topics.join(' · ')}</small>}</div>
+          {videoAnalysis.category && <small>Erkanntes Thema: {videoAnalysis.category === 'gaming' ? 'Gaming' : videoAnalysis.category === 'podcast' ? 'Podcast / Stream' : videoAnalysis.category === 'reaction' ? 'Reaction' : videoAnalysis.category === 'tutorial' ? 'Tutorial' : videoAnalysis.category === 'vlog' ? 'Vlog' : 'Allgemein'}</small>}
+          {videoAnalysis.topics?.length > 0 && <small>Themen: {videoAnalysis.topics.join(' · ')}</small>}
+          {videoAnalysis.visualSummary && <small>Im Bild erkannt: {videoAnalysis.visualSummary}</small>}
+          {videoAnalysis.warning && <small>{videoAnalysis.warning}</small>}</div>
           <div className="clip-camera-status">
             {videoAnalysis.cameraDetected
               ? <><CheckCircle2 size={15}/><span><strong>Streamer-Kamera erkannt</strong><small>{videoAnalysis.cameraLocation || 'Position gefunden'} · wird beim Hochformat-Export extra eingeblendet</small></span></>
