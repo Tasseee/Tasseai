@@ -30,3 +30,12 @@
 - Coding Studio zeigt den letzten echten Agentenschritt (Suche, Datei lesen, Review, Testfreigabe, Multi-Agent-Rolle).
 - Clip Studio zeigt tatsächliche Analyse- und Renderfortschritte.
 - Berücksichtigt `prefers-reduced-motion`; es werden keine künstlichen Gedanken oder erfundenen Arbeitsschritte angezeigt.
+
+
+## Einfacher Einstieg für Anfänger
+- Navigation umbenannt in „Code-Hilfe“ und „Video-Clips“.
+- Code-Hilfe startet mit vier verständlichen Beispielaufgaben, Projektordner-Auswahl und einer großen Aufgabe-Textbox.
+- Dateibaum, Editor, Git, PC-Agent und Modellwahl sind in der Expertenansicht verfügbar.
+- Video-Clips startet mit Video-Auswahl und einem einfachen Highlight-Button. Fünf vertikale Clips sind voreingestellt.
+- Technische Medienprogramme und Detailoptionen sind standardmäßig ausgeblendet und bei Bedarf aufklappbar.
+- Chat-Startseite erklärt, wie Videoimport und Coding funktionieren.
