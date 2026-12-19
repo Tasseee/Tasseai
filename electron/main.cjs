@@ -120,7 +120,7 @@ function registerIpc() {
     'tasse:model:pull', 'tasse:model:cancel-pull', 'tasse:model:delete', 'tasse:model:import-gguf',
     'tasse:preview:start', 'tasse:preview:update', 'tasse:preview:stop', 'tasse:system:hardware',
     'tasse:clip:status', 'tasse:clip:set-tool', 'tasse:clip:pick-video', 'tasse:clip:pick-output',
-    'tasse:clip:analyze', 'tasse:clip:cancel', 'tasse:clip:export', 'tasse:clip:open-output',
+    'tasse:clip:analyze', 'tasse:clip:cancel', 'tasse:clip:export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
     'tasse:file:save',
   ];
   for (const channel of channels) ipcMain.removeHandler(channel);
@@ -273,6 +273,10 @@ function registerIpc() {
     const error = await shell.openPath(directory);
     if (error) throw new Error(error);
     return { opened: true };
+  });
+  handle('tasse:clip:open-tiktok-upload', async () => {
+    await shell.openExternal('https://www.tiktok.com/upload');
+    return { opened: true, mode: 'manual-user-confirmation' };
   });
   handle('tasse:open:ollama', async () => shell.openExternal('https://ollama.com/download/windows'));
   return () => {
