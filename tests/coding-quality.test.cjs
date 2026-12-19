@@ -64,5 +64,6 @@ test('completion evidence must point to files that the agent actually read or ch
 test('agent recognizes implementation requests but not general questions', () => {
   assert.equal(taskNeedsImplementation('Füge einen Button hinzu und verbinde ihn mit dem Backend.'), true);
   assert.equal(taskNeedsImplementation('Entwickle eine kleine Website.'), true);
+  assert.equal(taskNeedsImplementation('Add a button and connect it to the backend.'), true);
   assert.equal(taskNeedsImplementation('Was ist ein Minecraft-Server?'), false);
 });
