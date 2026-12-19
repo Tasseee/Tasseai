@@ -162,9 +162,9 @@ function registerIpc() {
       ? ollama.deepResearch(messages, opts, onProgress, onDelta, controller.signal)
       : autoResearch
         ? ollama.quickResearch(messages, opts, onProgress, onDelta, controller.signal)
-        : ollama.chat(messages, opts, onDelta, controller.signal);
+        : ollama.chatWithTools(messages, opts, onDelta, onProgress, controller.signal);
     void operation
-      .then(result => send('tasse:chat:event', { type: 'complete', id, result: mode === 'research' || autoResearch ? result : undefined }))
+      .then(result => send('tasse:chat:event', { type: 'complete', id, result: mode === 'research' || autoResearch || (Array.isArray(result?.sources) && result.sources.length > 0) ? result : undefined }))
       .catch(error => send('tasse:chat:event', { type: controller.signal.aborted ? 'cancelled' : 'error', id, message: error.message || 'Chat fehlgeschlagen.' }))
       .finally(() => activeChats.delete(id));
     return { id, mode };

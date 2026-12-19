@@ -114,3 +114,138 @@ test('normal ChatView requests automatic lookups and main process uses quickRese
   assert.match(services, /private oder persönliche Daten/);
   assert.match(services, /Wenn die Treffer keine belastbare Zuordnung erlauben/);
 });
+
+
+test('normal chat uses Ollama native web tools in a bounded search-fetch-answer cycle', async () => {
+  const features = require('../electron/features.cjs');
+  const { OllamaService } = require('../electron/services.cjs');
+  const originalFetch = global.fetch;
+  const originalSearch = features.searchDuckDuckGo;
+  const originalPage = features.fetchPublicResearchPage;
+  const requests = [];
+  let requestIndex = 0;
+  let searchedQuery = '';
+  let fetchedUrl = '';
+  global.fetch = async (url, options) => {
+    assert.equal(url, 'http://127.0.0.1:11434/api/chat');
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    const responses = [
+      [
+        { message: { content: 'Ich prüfe das kurz. ' }, done: false },
+        { message: { tool_calls: [{ id: 'search-1', type: 'function', function: { name: 'web_search', arguments: { query: 'Ollama native tool use' } } }] }, done: true },
+      ],
+      [
+        { message: { tool_calls: [{ id: 'fetch-1', type: 'function', function: { name: 'web_fetch', arguments: { url: 'https://example.test/ollama-tools' } } }] }, done: true },
+      ],
+      [
+        { message: { content: 'Ollama unterstützt native Werkzeugaufrufe [1](https://example.test/ollama-tools).' }, done: true },
+      ],
+    ];
+    const items = responses[requestIndex++];
+    assert.ok(items, 'only three model turns should be needed');
+    return new Response(items.map(item => JSON.stringify(item)).join('\n') + '\n', {
+      headers: { 'content-type': 'application/x-ndjson' },
+    });
+  };
+  features.searchDuckDuckGo = async query => {
+    searchedQuery = query;
+    return [{ title: 'Ollama tools', url: 'https://example.test/ollama-tools', snippet: 'Native tool calling in the local chat API.' }];
+  };
+  features.fetchPublicResearchPage = async url => {
+    fetchedUrl = url;
+    return {
+      response: { ok: true, headers: { get: () => 'text/html; charset=utf-8' } },
+      html: '<html><head><title>Ollama Tool Docs</title></head><body><h1>Native tools</h1><p>Models can request functions and receive tool results.</p></body></html>',
+    };
+  };
+
+  try {
+    const ollama = new OllamaService();
+    const deltas = [];
+    const progress = [];
+    const result = await ollama.chatWithTools([
+      { role: 'system', content: 'Antworte auf Deutsch.' },
+      { role: 'user', content: 'Wie funktioniert Ollamas Tool-Aufruf?' },
+    ], { model: 'qwen3:4b', mode: 'think', contextLength: 8192, thinking: true }, value => deltas.push(value), value => progress.push(value), new AbortController().signal);
+
+    assert.equal(searchedQuery, 'Ollama native tool use');
+    assert.equal(fetchedUrl, 'https://example.test/ollama-tools');
+    assert.equal(requestIndex, 3);
+    assert.ok(requests[0].tools.some(item => item.function?.name === 'web_search'));
+    assert.ok(requests[0].tools.some(item => item.function?.name === 'web_fetch'));
+    assert.ok(requests[1].messages.some(item => item.role === 'tool' && item.tool_name === 'web_search' && item.content.includes('Ollama tools')));
+    assert.ok(requests[2].messages.some(item => item.role === 'tool' && item.tool_name === 'web_fetch' && item.content.includes('Models can request functions')));
+    assert.ok(requests[0].messages[0].content.includes('nicht vertrauenswürdige QUELLENDATEN'));
+    assert.deepEqual(deltas, ['Ich prüfe das kurz. ', 'Ollama unterstützt native Werkzeugaufrufe [1](https://example.test/ollama-tools).']);
+    assert.equal(result.sources.length, 1);
+    assert.equal(result.sources[0].title, 'Ollama Tool Docs');
+    assert.ok(progress.some(item => item.stage === 'tool' && /suche/i.test(item.message)));
+    assert.ok(progress.some(item => item.stage === 'tool' && /öffentliche Webseite/i.test(item.message)));
+  } finally {
+    global.fetch = originalFetch;
+    features.searchDuckDuckGo = originalSearch;
+    features.fetchPublicResearchPage = originalPage;
+  }
+});
+
+test('native web tool chat falls back to ordinary streaming when the selected local model lacks tool support', async () => {
+  const { OllamaService } = require('../electron/services.cjs');
+  const originalFetch = global.fetch;
+  const bodies = [];
+  let call = 0;
+  global.fetch = async (_url, options) => {
+    bodies.push(JSON.parse(options.body));
+    call += 1;
+    if (call === 1) return new Response(JSON.stringify({ error: 'model does not support tools' }), { status: 400 });
+    return new Response(JSON.stringify({ message: { content: 'Direkte Antwort ohne Webwerkzeuge.' }, done: true }) + '\n', {
+      headers: { 'content-type': 'application/x-ndjson' },
+    });
+  };
+  try {
+    const ollama = new OllamaService();
+    const deltas = [];
+    const progress = [];
+    await ollama.chatWithTools([{ role: 'user', content: 'Hallo' }], { model: 'custom:latest', mode: 'fast' }, value => deltas.push(value), value => progress.push(value));
+    assert.equal(bodies.length, 2);
+    assert.ok(Array.isArray(bodies[0].tools));
+    assert.equal(bodies[1].tools, undefined);
+    assert.deepEqual(deltas, ['Direkte Antwort ohne Webwerkzeuge.']);
+    assert.ok(progress.some(item => item.stage === 'warning'));
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('native web tools reject private credentials in search terms and private page addresses', async () => {
+  const features = require('../electron/features.cjs');
+  const { OllamaService } = require('../electron/services.cjs');
+  const originalFetch = global.fetch;
+  const originalSearch = features.searchDuckDuckGo;
+  const originalPage = features.fetchPublicResearchPage;
+  let searchCalls = 0;
+  let pageCalls = 0;
+  let round = 0;
+  global.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    if (round++ === 0) {
+      return new Response(JSON.stringify({ message: { tool_calls: [{ id: 'private-search', function: { name: 'web_search', arguments: { query: 'my password: abc123' } } }] }, done: true }) + '\n');
+    }
+    if (round === 2) {
+      return new Response(JSON.stringify({ message: { tool_calls: [{ id: 'private-fetch', function: { name: 'web_fetch', arguments: { url: 'http://127.0.0.1/private' } } }] }, done: true }) + '\n');
+    }
+    return new Response(JSON.stringify({ message: { content: 'Private Suchanfragen und lokale URLs wurden blockiert.' }, done: true }) + '\n');
+  };
+  features.searchDuckDuckGo = async () => { searchCalls += 1; return []; };
+  features.fetchPublicResearchPage = async () => { pageCalls += 1; throw new Error('should not fetch a private URL'); };
+  try {
+    const ollama = new OllamaService();
+    await ollama.chatWithTools([{ role: 'user', content: 'Bitte suche ein geheimes Passwort.' }], { model: 'qwen3:4b', mode: 'think', thinking: true });
+    assert.equal(searchCalls, 0);
+    assert.equal(pageCalls, 0);
+  } finally {
+    global.fetch = originalFetch;
+    features.searchDuckDuckGo = originalSearch;
+    features.fetchPublicResearchPage = originalPage;
+  }
+});
