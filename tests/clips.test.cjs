@@ -138,18 +138,18 @@ test('subtitle blocks use readable line lengths and retain every source word', (
   const blocks = wrapSubtitleBlocks(text, 28, 2);
   assert.ok(blocks.length >= 2);
   for (const block of blocks) {
-    const lines = block.split('\\n');
+    const lines = block.split('\n');
     assert.ok(lines.length <= 2);
     assert.ok(lines.every(line => line.length <= 28));
   }
-  assert.equal(blocks.join(' ').replace(/\\s+/g, ' '), text);
+  assert.equal(blocks.join(' ').replace(/\s+/g, ' '), text);
 });
 
 test('clip SRT splits long captions into timed readable blocks without losing words', () => {
   const source = 'Das ist ein ziemlich langer Satz für einen mobilen TikTok Untertitel der trotzdem gut lesbar bleiben soll.';
   const srt = clipSrt([{ start: 0, end: 4, text: source }], 0, 4);
   assert.ok((srt.match(/--> /g) || []).length >= 2);
-  for (const line of srt.split(/\\r?\\n/).filter(line => line && !/^\\d+$/.test(line) && !line.includes('-->'))) {
+  for (const line of srt.split(/\r?\n/).filter(line => line && !/^\d+$/.test(line) && !line.includes('-->'))) {
     assert.ok(line.length <= 34);
   }
   for (const word of source.split(' ')) assert.ok(srt.includes(word));
