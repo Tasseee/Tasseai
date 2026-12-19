@@ -39,18 +39,19 @@ test('clip dependencies are integrity-checked and installed in a stable local us
   assert.match(service, /models', 'whisper', 'ggml-small\.bin'/);
 });
 
-test('source links open official creator pages and selecting the saved file starts the local clip flow', () => {
+test('source links route to Yout and Clipsey and saved files start the local clip flow', () => {
   const installer = read('setup/Ensure-ClipTools.ps1');
   const service = read('electron/clip-studio.cjs');
   const view = read('src/views/ClipStudioView.jsx');
   const main = read('electron/main.cjs');
   const preload = read('electron/preload.cjs');
   assert.ok(service.includes('prepareSourceLink'));
-  assert.ok(service.includes('studio.youtube.com'));
-  assert.ok(service.includes('dashboard.twitch.tv/content/video-producer'));
-  assert.ok(service.includes('dashboard.twitch.tv/content/clips'));
+  assert.ok(service.includes('https://yout.com/'));
+  assert.ok(service.includes('https://clipsey.com/twitch-vod-downloader'));
+  assert.ok(service.includes('https://clipsey.com/'));
   assert.ok(main.includes('tasse:clip:open-source-page'));
   assert.ok(main.includes('shell.openExternal(prepared.officialPage)'));
+  assert.ok(main.includes('clipboard.writeText(prepared.sourceUrl)'));
   assert.ok(preload.includes('openClipSourcePage'));
   assert.ok(preload.includes('onClipDownloadEvent'));
   assert.ok(main.includes('ClipDownloadWatcher'));
