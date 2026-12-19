@@ -129,8 +129,8 @@ test('canvas layouts render crop, fit and blur modes at the exact requested dime
   const crop = buildCanvasFilter(1080, 1920, 'crop', 'eq=contrast=1.1', 'subtitles=filename=captions.srt');
   assert.match(crop, /scale=1080:1920:force_original_aspect_ratio=increase/);
   assert.match(crop, /crop=1080:1920/);
-  assert.match(crop, /eq=contrast=1\\.1/);
-  assert.match(crop, /subtitles=filename=captions\\.srt/);
+  assert.ok(crop.includes('eq=contrast=1.1'));
+  assert.ok(crop.includes('subtitles=filename=captions.srt'));
 
   const fit = buildCanvasFilter(1080, 1080, 'fit');
   assert.match(fit, /scale=1080:1080:force_original_aspect_ratio=decrease/);

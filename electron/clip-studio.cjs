@@ -264,7 +264,7 @@ function subtitleCuesForRange(segments, start, end, maxCues = 600) {
     .map(segment => ({
       start: Math.max(lower, Number(segment.start)),
       end: Math.min(upper, Number(segment.end)),
-      text: String(segment.text || '').replace(/[\\u0000-\\u001f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 500),
+      text: String(segment.text || '').replace(/[\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500),
     }))
     .filter(segment => segment.text && segment.end > segment.start);
 }
