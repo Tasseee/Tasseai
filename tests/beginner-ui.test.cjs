@@ -25,7 +25,7 @@ test('Coding Studio opens in simple mode with task starters and hides the file e
   assert.match(view, /Eine Website erstellen/);
   assert.match(view, /Einen Fehler beheben/);
   assert.match(view, /Mein Spiel verbessern/);
-  assert.match(view, /Code erklären lassen/);
+  assert.match(view, /Eine neue Funktion einbauen/);
   assert.match(view, /!simpleMode && <div className="coding-grid">/);
   assert.match(view, /!simpleMode && <div className="workspace-feature-bar">|workspace && !simpleMode && <div className="workspace-feature-bar">/);
   assert.match(view, /Für mich erledigen/);
