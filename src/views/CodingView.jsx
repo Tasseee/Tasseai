@@ -70,6 +70,8 @@ function beginnerEventTitle(event) {
   if (event.type === 'proposal') return 'Eine Änderung ist bereit – du kannst sie jetzt prüfen.';
   if (event.type === 'terminal_proposal') return 'Ein Test steht bereit. Du entscheidest, ob er gestartet wird.';
   if (event.type === 'multiagent_progress') return event.role === 'Reviewer' ? 'Eine zweite KI-Prüfung läuft …' : 'Mehrere KI-Schritte arbeiten an deiner Aufgabe …';
+  if (event.type === 'completion_review') return event.ready === false ? 'Tasse AI hat noch offene Anforderungen gefunden und arbeitet weiter …' : 'Prüft, ob alle Anforderungen wirklich erfüllt sind …';
+  if (event.type === 'needs_attention') return 'Noch nicht fertig: ' + (event.summary || 'Weitere Arbeitsschritte sind offen.');
   if (event.type === 'complete') return 'Fertig! Schau dir die vorgeschlagenen Änderungen unten an.';
   if (event.type === 'error') return 'Etwas hat nicht geklappt: ' + event.message;
   if (event.type === 'cancelled') return 'Der Vorgang wurde gestoppt.';
@@ -80,6 +82,8 @@ function agentActivityLabel(event) {
   if (event.type === 'step') return event.label || 'Nächsten Arbeitsschritt vorbereiten';
   if (event.type === 'search') return `Durchsuche das Projekt nach „${event.query}“`;
   if (event.type === 'file_read') return `Lese ${event.relativePath}`;
+  if (event.type === 'completion_review') return 'Vergleicht alle Anforderungen mit den Änderungsvorschlägen';
+  if (event.type === 'needs_attention') return 'Aufgabe noch offen – Abschlussprüfung fehlt';
   if (event.type === 'self_review') {
     if (event.status === 'revise') return `Review hat Punkte gefunden – ${event.relativePath} wird überarbeitet`;
     if (event.status === 'pass') return `Review prüft ${event.relativePath}: keine größeren Befunde`;
@@ -285,7 +289,7 @@ export default function CodingView({ health }) {
     if (activeRunRef.current && activeRunRef.current !== event.runId) return;
     setEvents(current => [...current.slice(-149), event]);
     if (event.type === 'proposal') setProposals(current => [event.proposal, ...current.filter(item => item.id !== event.proposal.id)]);
-    if (event.type === 'complete' || event.type === 'error' || event.type === 'cancelled') {
+    if (event.type === 'complete' || event.type === 'error' || event.type === 'cancelled' || event.type === 'needs_attention') {
       runEndedEarly.current.add(event.runId);
       activeRunRef.current = null;
       pendingRun.current = false;
@@ -303,7 +307,7 @@ export default function CodingView({ health }) {
     setError(''); setNotice(''); setEvents([]); setBusy(true); pendingRun.current = true; activeRunRef.current = null;
     recordProjectActivity({ type: 'Aufgabe gestartet', detail: task.slice(0, 160), task });
     try {
-      const payload = { workspaceId: workspace.id, task, model: resolvedAgentModel, contextLength: Number(localStorage.getItem('tasse.context') || 4096), maxSteps: 24, workspaceName: workspace.displayName };
+      const payload = { workspaceId: workspace.id, task, model: resolvedAgentModel, contextLength: Number(localStorage.getItem('tasse.context') || 4096), maxSteps: 48, workspaceName: workspace.displayName };
       const result = multiAgentMode ? await window.tasse.startMultiAgent(payload) : await window.tasse.startAgent(payload);
       setActiveRunType(multiAgentMode ? 'multi' : 'single');
       if (runEndedEarly.current.has(result.id)) {
@@ -613,7 +617,9 @@ ${selected.relativePath}`)) return;
                     : event.type === 'terminal_proposal' ? <div><strong>Terminal-Vorschlag</strong><code>{event.proposal.command}</code><div className="terminal-actions"><button onClick={() => runTerminal(event.proposal)} disabled={busy}><Play size={12}/> Einzeln bestätigen</button><button onClick={() => discardTerminal(event.proposal)} disabled={busy}>Verwerfen</button></div></div>
                     : event.type === 'multiagent_progress' ? <div><strong>{event.role}: {event.status === 'started' ? 'arbeitet' : 'fertig'}</strong><p>{event.message}</p></div>
                     : event.type === 'multiagent_review' ? <div><strong>Reviewer-Bericht</strong><p>{event.review.summary}</p>{event.review.risks?.map((risk, riskIndex) => <small key={riskIndex}>Risiko: {risk}</small>)}{event.review.followUps?.map((item, followIndex) => <small key={`f-${followIndex}`}>Prüfen: {item}</small>)}</div>
-                    : event.type === 'complete' ? <div><strong>Abgeschlossen</strong><p>{event.summary}</p></div>
+                    : event.type === 'completion_review' ? <div><strong>Unabhängige Abschlussprüfung{event.attempt ? ' · Versuch ' + event.attempt + '/3' : ''}</strong><p>{event.summary || event.message}</p>{event.missingRequirements?.map((item, index) => <small key={index}>Noch offen: {item}</small>)}{event.nextActions?.map((item, index) => <small key={'next-' + index}>Nächster Schritt: {item}</small>)}</div>
+                     : event.type === 'needs_attention' ? <div><strong>Noch nicht abgeschlossen</strong><p>{event.summary}</p>{event.missingRequirements?.map((item, index) => <small key={index}>Offen: {item}</small>)}</div>
+                     : event.type === 'complete' ? <div><strong>Abgeschlossen</strong><p>{event.summary}</p></div>
                     : event.type === 'error' ? <div><strong>Fehler</strong><p>{event.message}</p></div>
                     : <div><strong>Abgebrochen</strong></div>}
                 </div>
