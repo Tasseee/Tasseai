@@ -27,10 +27,11 @@
 - Keine frei bewegliche Video-Timeline; der Editor ändert Schnittzeiten per Zahlenfeld.
 
 ## FFmpeg-Setup-Reparatur
-- Der FFmpeg-Starttest liest nun die vollständige Ausgabe ein, bevor er den nativen Exit-Code prüft. Das vermeidet einen möglichen vorzeitigen Abbruch durch `Select-Object -First 1` in Windows PowerShell 5.1.
+- Der FFmpeg-Starttest verwendet nun `.NET System.Diagnostics.Process` und liest Standardausgabe sowie Fehlerausgabe vollständig und parallel ein. Der Exit-Code wird erst nach Prozessende geprüft.
+- Dadurch wird eine mögliche vorzeitige Beendigung durch `Select-Object -First 1` in Windows PowerShell 5.1 vermieden.
 - FFmpeg, FFprobe und whisper-cli verwenden denselben Diagnosehelfer. Bei einem echten Startfehler werden Exit-Code und gekürzte Programmausgabe protokolliert.
 - Bereits vorhandene, nicht startbare FFmpeg-Dateien werden erkannt und repariert.
-- Regressionstest für vollständige Ausgabeerfassung und Exit-Code-Prüfung ergänzt.
+- Regressionstests prüfen vollständige Ausgabeerfassung, Exit-Code und Diagnoseformat.
 - Der Fehler wurde anhand eines Nutzer-Logs eingegrenzt; ein erneuter realer Starttest auf dem betroffenen Windows-PC steht noch aus.
 
 ## Tests und noch offene Prüfungen
