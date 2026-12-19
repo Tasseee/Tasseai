@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowUp, Bot, BookOpen, Check, Clock3, Code2, Copy, Cpu, Database,
+  Lightbulb, Mic, Plus, Search, Settings2, ShieldCheck, Sparkles, Square,
+  Trash2, Volume2, Wifi, WifiOff, X,
+} from 'lucide-react';
+import Markdown from '../components/Markdown.jsx';
+
+const CHAT_MODEL = 'qwen3:4b';
+const STORE_KEY = 'tasse.chat.v2';
+const MODES = [
+  { id: 'fast', label: 'Schnell', hint: 'Direkte Antworten', icon: Sparkles },
+  { id: 'think', label: 'Nachdenken', hint: 'Mehrstufiges Reasoning', icon: Lightbulb },
+  { id: 'research', label: 'Deep Research', hint: 'Websuche + Quellen + lokale Analyse', icon: BookOpen },
+  { id: 'coding', label: 'Coding', hint: 'Softwareentwicklung', icon: Code2 },
+];
+function loadMessages() { try { const x = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } }
+function selectContext(messages, contextLength) {
+  const budget = Math.max(10000, Math.min(120000, contextLength * 3));
+  const selected = []; let used = 0;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (!message?.content) continue;
+    const size = message.content.length;
+    if (selected.length > 0 && used + size > budget) break;
+    selected.unshift({ role: message.role, content: size > budget ? message.content.slice(-budget) : message.content });
+    used += Math.min(size, budget);
+  }
+  return selected;
+}
+function systemPrompt(mode, memory) {
+  const common = 'Du bist Tasse AI, ein freundlicher, natürlicher und kompetenter lokaler KI-Assistent. Antworte standardmäßig auf Deutsch und wechsle zur Sprache des Nutzers, wenn er eine andere Sprache verwendet. Sei ehrlich, präzise und hilfreich. Behaupte niemals, Code ausgeführt oder getestet zu haben, wenn das nicht tatsächlich geschah. Erfinde keine APIs, Testergebnisse oder Quellen.';
+  const coding = ' Du bist zusätzlich ein erfahrener Softwareentwickler. Unterstütze HTML5, CSS, JavaScript, TypeScript, React, Node.js, Python, Lua/Luau, Java, C#, C/C++, Go, Rust, PHP, Ruby, SQL, JSON, YAML, XML, PowerShell und Bash. Liefere vollständige, direkt nutzbare Beispiele, behandle Fehler und Randfälle, achte auf Sicherheit, Zugänglichkeit und Performance. Bei Webseiten verwende semantisches HTML und responsives CSS.';
+  const modeText = mode === 'coding' ? ' MODUS: CODING. Priorisiere direkt nutzbare Implementierungen, erkläre wichtige Architekturentscheidungen, nenne Dateien und Start-/Testbefehle. Wenn kein Projektordner geöffnet ist, frage nicht unnötig nach, sondern liefere ausführbaren Code oder verweise auf das Coding Studio für dateiübergreifende Änderungen.'
+    : mode === 'think' ? ' MODUS: NACHDENKEN. Bearbeite komplexe Fragen sorgfältig, vergleiche Alternativen, prüfe Annahmen und liefere ein strukturiertes Ergebnis. Gib keine verborgenen internen Gedankengänge aus; zeige stattdessen eine nachvollziehbare Zusammenfassung, Kriterien und Schlussfolgerungen.'
+      : mode === 'research' ? ' MODUS: DEEP RESEARCH. Die App führt eine mehrstufige öffentliche Websuche aus und übergibt Suchtreffer an dich. Nutze nur diese gelieferten Quellen als aktuelle Belege, zitiere sie mit nummerierten Markdown-Links, unterscheide Fakten von Einschätzungen und nenne Informationslücken. Behaupte nicht, eine Seite vollständig gelesen zu haben, wenn nur Suchtreffer-Snippets geliefert wurden.'
+        : ' MODUS: SCHNELL. Antworte direkt, ohne unnötig lange Analysen oder künstliches Nachdenken.';
+  const memoryText = memory.length ? `\n\nVom Nutzer ausdrücklich gespeicherte Hinweise (können veraltet sein; nur passend verwenden):\n${memory.map(item => `- ${item.text}`).join('\n').slice(0, 5000)}` : '';
+  return common + (mode === 'coding' ? coding : '') + modeText + memoryText;
+}
+
+export default function ChatView({ health, onOpenSettings }) {
+  const [messages, setMessages] = useState(loadMessages);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [model, setModel] = useState(localStorage.getItem('tasse.chatModel') || CHAT_MODEL);
+  const [mode, setMode] = useState(localStorage.getItem('tasse.mode') || 'fast');
+  const [history, setHistory] = useState([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [memory, setMemory] = useState([]);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [memoryDraft, setMemoryDraft] = useState('');
+  const [researchStatus, setResearchStatus] = useState('');
+  const [researchSources, setResearchSources] = useState([]);
+  const [listening, setListening] = useState(false);
+  const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
+  const activeId = useRef(null); const pending = useRef(false); const doneEarly = useRef(new Set()); const bottom = useRef(null); const textarea = useRef(null); const recognitionRef = useRef(null);
+  const activeMode = useMemo(() => MODES.find(item => item.id === mode) || MODES[0], [mode]);
+  const thinkingSupported = /^(qwen3|deepseek-r1)([:.-]|$)/i.test(model);
+  const connected = health?.ok;
+  const modelAvailable = Boolean(health?.models?.some(item => item.name === model));
+
+  const refreshHistory = useCallback(async () => { try { setHistory(await window.tasse.listConversations()); } catch {} }, []);
+  const refreshMemory = useCallback(async () => { try { setMemory(await window.tasse.listMemory('global')); } catch {} }, []);
+  useEffect(() => { refreshHistory(); refreshMemory(); }, [refreshHistory, refreshMemory]);
+  useEffect(() => { localStorage.setItem(STORE_KEY, JSON.stringify(messages.slice(-100))); }, [messages]);
+  useEffect(() => {
+    if (!messages.some(message => message.role === 'user')) return undefined;
+    const timer = setTimeout(async () => {
+      try {
+        await window.tasse.saveConversation({ id: conversationId, mode, messages });
+        await refreshHistory();
+      } catch (saveError) { console.warn('Gespräch konnte nicht gespeichert werden:', saveError); }
+    }, 850);
+    return () => clearTimeout(timer);
+  }, [messages, conversationId, mode, refreshHistory]);
+  useEffect(() => {
+    if (!health?.ok) return;
+    const installed = (health.models || []).map(item => item.name);
+    if (installed.length && !installed.includes(model)) {
+      const fallback = installed.includes(CHAT_MODEL) ? CHAT_MODEL : installed[0];
+      setModel(fallback); localStorage.setItem('tasse.chatModel', fallback);
+    }
+  }, [health, model]);
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, researchStatus, researchSources]);
+  useEffect(() => window.tasse.onChatEvent(event => {
+    if (!activeId.current && pending.current) activeId.current = event.id;
+    if (activeId.current && event.id !== activeId.current) return;
+    if (event.type === 'delta') { setResearchStatus(''); setMessages(old => { const next = [...old]; const last = next.at(-1); if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: last.content + event.delta }; return next; }); }
+    if (event.type === 'progress') setResearchStatus(event.progress?.message || 'Recherche läuft …');
+    if (event.type === 'complete' || event.type === 'cancelled') { if (event.type === 'complete' && Array.isArray(event.result?.sources)) setResearchSources(event.result.sources); doneEarly.current.add(event.id); activeId.current = null; pending.current = false; setBusy(false); setResearchStatus(''); }
+    if (event.type === 'error') { doneEarly.current.add(event.id); activeId.current = null; pending.current = false; setBusy(false); setResearchStatus(''); setError(event.message); }
+  }), []);
+  useEffect(() => () => { try { recognitionRef.current?.stop(); } catch {} }, []);
+
+  const send = useCallback(async (text = input) => {
+    const prompt = text.trim(); if (!prompt || busy) return;
+    if (!connected || !modelAvailable) { setError('Das ausgewählte lokale Modell ist nicht verfügbar. Öffne die Einstellungen und prüfe Ollama.'); return; }
+    setError(''); setResearchStatus(''); if (mode === 'research') setResearchSources([]); setInput(''); setBusy(true); pending.current = true; activeId.current = null;
+    const user = { id: crypto.randomUUID(), role: 'user', content: prompt, createdAt: Date.now() };
+    const assistant = { id: crypto.randomUUID(), role: 'assistant', content: '', createdAt: Date.now() };
+    const next = [...messages, user, assistant].slice(-100); setMessages(next);
+    try {
+      const contextLength = Number(localStorage.getItem('tasse.context') || 4096);
+      const savedMemory = await window.tasse.listMemory('global').catch(() => memory);
+      const requestMessages = [{ role: 'system', content: systemPrompt(mode, savedMemory) }, ...selectContext([...messages, user], contextLength)];
+      const result = await window.tasse.startChat({ model, mode, contextLength, thinking: mode === 'think' || mode === 'research', maxTokens: mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536, messages: requestMessages });
+      if (doneEarly.current.has(result.id)) { doneEarly.current.delete(result.id); pending.current = false; activeId.current = null; }
+      else { activeId.current = result.id; pending.current = false; }
+    } catch (e) { pending.current = false; activeId.current = null; setBusy(false); setError(e.message || 'Die lokale KI konnte nicht antworten.'); }
+  }, [input, busy, messages, model, mode, connected, modelAvailable, memory]);
+
+  const stop = async () => { if (activeId.current) try { await window.tasse.cancelChat(activeId.current); } catch (e) { setError(e.message); } };
+  const newChat = () => { if (busy) return; setMessages([]); setError(''); setResearchStatus(''); setResearchSources([]); setConversationId(crypto.randomUUID()); setHistoryOpen(false); };
+  const loadConversation = async id => { if (busy) return; try { const item = await window.tasse.getConversation(id); setConversationId(item.id); setMessages(item.messages || []); setMode(item.mode || 'fast'); localStorage.setItem('tasse.mode', item.mode || 'fast'); setHistoryOpen(false); } catch (e) { setError(e.message); } };
+  const deleteConversation = async (id, event) => { event.stopPropagation(); try { await window.tasse.deleteConversation(id); setHistory(current => current.filter(item => item.id !== id)); if (conversationId === id) newChat(); } catch (e) { setError(e.message); } };
+  const addMemory = async () => { if (!memoryDraft.trim()) return; try { const item = await window.tasse.addMemory('global', memoryDraft); setMemory(current => [item, ...current]); setMemoryDraft(''); } catch (e) { setError(e.message); } };
+  const removeMemory = async id => { try { await window.tasse.deleteMemory(id); setMemory(current => current.filter(item => item.id !== id)); } catch (e) { setError(e.message); } };
+  const speak = text => { if (!('speechSynthesis' in window) || !text) { setError('Sprachausgabe ist auf diesem System nicht verfügbar.'); return; } window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text.slice(0, 12000)); utterance.lang = 'de-DE'; utterance.rate = 1; window.speechSynthesis.speak(utterance); };
+  const startVoiceInput = () => {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) { setError('Spracherkennung ist in dieser Electron-Version nicht verfügbar. Du kannst weiterhin die lokale Sprachausgabe verwenden.'); return; }
+    try {
+      const recognition = new Recognition(); recognition.lang = 'de-DE'; recognition.interimResults = true; recognition.continuous = false; recognitionRef.current = recognition;
+      recognition.onresult = event => { const transcript = Array.from(event.results).map(result => result[0]?.transcript || '').join(' '); setInput(transcript); };
+      recognition.onerror = event => { setError(`Spracherkennung: ${event.error}. Je nach Windows-/Chromium-Konfiguration kann die Erkennung einen externen Sprachdienst verwenden.`); setListening(false); };
+      recognition.onend = () => setListening(false); recognition.start(); setListening(true);
+    } catch (e) { setError(e.message || 'Mikrofon konnte nicht gestartet werden.'); setListening(false); }
+  };
+  const clear = newChat;
+
+  return <section className="chat-page">
+    <header className="page-topbar chat-topbar"><div><div className="eyebrow">ASSISTENT · LOCAL FIRST</div><h1>Chat</h1></div><div className="topbar-actions"><span className={`connection ${connected ? 'online' : 'offline'}`}>{connected ? <Wifi size={14}/> : <WifiOff size={14}/>} {connected ? 'Lokal verbunden' : 'Ollama offline'}</span><select value={model} onChange={event => { setModel(event.target.value); localStorage.setItem('tasse.chatModel', event.target.value); }} aria-label="Chat-Modell">{[CHAT_MODEL, ...(health?.models || []).map(x => x.name)].filter((x, i, a) => a.indexOf(x) === i).map(x => <option key={x} value={x}>{x}</option>)}</select><button className="icon-button" onClick={() => setHistoryOpen(value => !value)} title="Gesprächsverlauf"><Clock3 size={16}/></button><button className="icon-button" onClick={() => setMemoryOpen(value => !value)} title="Gedächtnis"><Database size={16}/></button><button className="icon-button" onClick={clear} title="Neuer Chat"><Plus size={17}/></button></div></header>
+    <div className="mode-switch" role="group" aria-label="KI-Modus">{MODES.map(item => { const Icon = item.icon; return <button key={item.id} className={mode === item.id ? 'active' : ''} onClick={() => { setMode(item.id); localStorage.setItem('tasse.mode', item.id); }} disabled={busy}><Icon size={14}/><span>{item.label}</span></button>; })}</div>
+    <div className="mode-caption"><span>{activeMode.hint}</span>{mode === 'research' && <span className="research-local-note"><ShieldCheck size={12}/> Websuche ohne KI-API · Antwort lokal über Ollama</span>}{mode === 'think' && !thinkingSupported && <span className="research-local-note">Das gewählte Modell unterstützt kein natives Thinking.</span>}</div>
+    {historyOpen && <aside className="chat-popover history-popover"><div className="popover-heading"><strong>Gesprächsverlauf</strong><button onClick={() => setHistoryOpen(false)}><X size={14}/></button></div>{history.length ? history.map(item => <button className={`history-item ${item.id === conversationId ? 'selected' : ''}`} key={item.id} onClick={() => loadConversation(item.id)}><span><strong>{item.title}</strong><small>{new Date(item.updatedAt).toLocaleString()} · {item.messageCount} Nachrichten</small></span><i onClick={event => deleteConversation(item.id, event)} role="button" title="Gespräch löschen"><Trash2 size={13}/></i></button>) : <p className="popover-empty">Noch keine gespeicherten Gespräche.</p>}</aside>}
+    {memoryOpen && <aside className="chat-popover memory-popover"><div className="popover-heading"><strong>Dein Gedächtnis</strong><button onClick={() => setMemoryOpen(false)}><X size={14}/></button></div><p className="memory-help">Speichere Hinweise, die Tasse AI bei zukünftigen Gesprächen berücksichtigen soll. Nichts wird ohne deine Aktion gespeichert.</p><textarea value={memoryDraft} onChange={event => setMemoryDraft(event.target.value)} placeholder="Zum Beispiel: Ich programmiere hauptsächlich in Luau …" rows={3}/><button className="primary-button memory-add" onClick={addMemory} disabled={!memoryDraft.trim()}><Check size={13}/> Notiz speichern</button><div className="memory-list">{memory.map(item => <article key={item.id}><p>{item.text}</p><button onClick={() => removeMemory(item.id)} title="Notiz löschen"><Trash2 size={13}/></button></article>)}</div></aside>}
+    <div className="chat-scroll">
+      {messages.length === 0 ? <div className="welcome"><div className="welcome-orb"><Sparkles size={27}/></div><div className="eyebrow">DEIN LOKALER KI-ASSISTENT</div><h2>{mode === 'research' ? <>Was sollen wir<br/><span>recherchieren?</span></> : mode === 'coding' ? <>Was wollen wir<br/><span>entwickeln?</span></> : mode === 'think' ? <>Lass uns etwas<br/><span>durchdenken.</span></> : <>Was machen wir<br/><span>heute zusammen?</span></>}</h2><p>{mode === 'research' ? 'Tasse AI sucht im Web, sammelt Quellen und erstellt lokal eine strukturierte Analyse.' : mode === 'coding' ? 'Programmiere, debugge und entwirf Software mit einem lokalen Coding-Modell.' : mode === 'think' ? 'Schalte bewusst tieferes Reasoning für komplexe Fragen ein.' : 'Programmiere, entwickle Ideen oder frag einfach drauflos. Deine Unterhaltung bleibt auf diesem PC.'}</p><div className="suggestions">{(mode === 'research' ? ['Vergleiche aktuelle JavaScript-Frameworks','Recherchiere die neuesten Node.js-LTS-Änderungen','Welche lokalen Coding-Modelle sind empfehlenswert?'] : mode === 'coding' ? ['Erstelle eine moderne HTML-Landingpage','Schreibe ein Python-Tool mit Fehlerbehandlung','Erkläre und verbessere diesen Luau-Code'] : ['Erstelle eine moderne HTML-Landingpage','Erkläre mir Python-Klassen mit Beispielen','Hilf mir, einen Lua-Fehler zu debuggen']).map(s => <button key={s} onClick={() => send(s)}>{s}</button>)}</div></div> : messages.map(m => <article className={`message ${m.role}`} key={m.id}><div className="message-avatar">{m.role === 'assistant' ? <div className="mini-logo">T</div> : 'Du'}</div><div className="message-body"><div className="message-name">{m.role === 'assistant' ? 'Tasse AI' : 'Du'}</div>{m.role === 'assistant' ? <Markdown>{m.content || (busy ? 'Antwort wird erstellt …' : '')}</Markdown> : <p className="user-message-text">{m.content}</p>}{m.role === 'assistant' && m.content && <div className="message-tools"><button className="subtle-button copy-answer" onClick={() => navigator.clipboard.writeText(m.content)}><Copy size={13}/> Kopieren</button><button className="subtle-button" onClick={() => speak(m.content)}><Volume2 size={13}/> Vorlesen</button></div>}</div></article>)}
+      {researchSources.length > 0 && <section className="research-sources"><div className="research-sources-title"><BookOpen size={14}/> Verwendete Quellen ({researchSources.length})</div>{researchSources.map((source, index) => <a key={`${source.url}-${index}`} href={source.url} target="_blank" rel="noreferrer"><span>[{index + 1}] {source.title || source.url}</span><small>{source.pageStatus || source.url}</small></a>)}</section>}
+      {researchStatus && <div className="research-progress"><span className="spinner"/><span>{researchStatus}</span></div>}
+      <div ref={bottom}/>
+    </div>
+    {error && <div className="inline-error">{error}</div>}
+    {(!connected || (connected && !modelAvailable)) && <div className="offline-banner"><Cpu size={16}/> {!connected ? 'Ollama ist noch nicht verbunden.' : `Das ausgewählte Modell ${model} ist nicht lokal installiert.`} Starte Start-TasseAI.cmd erneut, um Ollama zu starten oder das lokale Modell zu installieren. <button onClick={onOpenSettings}>Einstellungen öffnen</button></div>}
+    <form className="composer" onSubmit={event => { event.preventDefault(); send(); }}><textarea ref={textarea} value={input} onChange={event => setInput(event.target.value)} placeholder={mode === 'research' ? 'Stelle eine Forschungsfrage …' : mode === 'coding' ? 'Beschreibe dein Coding-Problem …' : 'Schreibe Tasse AI eine Nachricht …'} rows={2} disabled={!connected || !modelAvailable || busy} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/><div className="composer-bottom"><span><kbd>Enter</kbd> senden · <kbd>Shift + Enter</kbd> neue Zeile · {model}</span><div className="composer-actions">{(window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" className={`subtle-button voice-button ${listening ? 'active' : ''}`} onClick={() => listening ? recognitionRef.current?.stop() : startVoiceInput()} title="Spracherkennung (Windows-/Chromium-Sprachdienst möglich)"><Mic size={14}/>{listening ? 'Aufnahme stoppen' : 'Sprechen'}</button>}{busy ? <button type="button" className="send-button stop-button" onClick={stop}><Square size={14} fill="currentColor"/> Stoppen</button> : <button className="send-button" disabled={!input.trim() || !connected || !modelAvailable}><ArrowUp size={17}/></button>}</div></div></form>
+    <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Keine externen LLM-APIs · Deep Research nutzt öffentliche Websuche, Sprachaufnahme kann Windows-/Chromium-Dienste nutzen</div>
+  </section>;
+}

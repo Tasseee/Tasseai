@@ -1,0 +1,338 @@
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
+const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS } = require('./services.cjs');
+const { AgentService } = require('./agent.cjs');
+const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
+
+let mainWindow;
+let disposeIpc = () => {};
+const workspaces = new WorkspaceService();
+const ollama = new OllamaService();
+let proposals;
+let agent;
+let multiAgent;
+let conversations;
+let memories;
+let gitService;
+let pcActions;
+let previewService;
+let hardwareService;
+let modelManager;
+const activeChats = new Map();
+const activeModelPulls = new Map();
+const workspaceHistoryFile = () => path.join(app.getPath('userData'), 'workspace-history.json');
+const logDirectory = () => path.join(app.getPath('userData'), 'logs');
+const logFile = () => path.join(logDirectory(), 'electron-main.log');
+let startupFailureShown = false;
+
+// On Windows, use Chromium's software compositor by default. This avoids a
+// blank/black window on machines with flaky driver/compositor combinations.
+// Ollama's CUDA inference is a separate process and remains GPU accelerated.
+if (process.platform === 'win32' && process.env.TASSE_ENABLE_UI_GPU !== '1') {
+  app.disableHardwareAcceleration();
+}
+
+function writeAppLog(level, message, detail = '') {
+  const line = `[${new Date().toISOString()}] [${level}] ${message}${detail ? ` | ${detail}` : ''}\n`;
+  try { console.log(line.trimEnd()); } catch {}
+  try {
+    fsSync.mkdirSync(logDirectory(), { recursive: true });
+    fsSync.appendFileSync(logFile(), line, 'utf8');
+  } catch {}
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, character => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[character]));
+}
+
+async function showStartupError(title, message) {
+  if (startupFailureShown) return;
+  startupFailureShown = true;
+  writeAppLog('ERROR', title, message);
+  const html = `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tasse AI – Startfehler</title><body style="margin:0;background:#101117;color:#eef0f6;font:15px Segoe UI,Arial,sans-serif;display:grid;min-height:100vh;place-items:center"><main style="max-width:760px;padding:36px"><div style="font-size:13px;letter-spacing:.18em;color:#a89cff">TASSE AI · STARTDIAGNOSE</div><h1 style="font-size:30px">${escapeHtml(title)}</h1><p style="line-height:1.6;color:#c5cada">${escapeHtml(message)}</p><p style="color:#a89cff">Protokoll: ${escapeHtml(logFile())}</p><p style="color:#9aa3b5">Bitte sende diese Protokolldatei, wenn du Hilfe benötigst. Deine Projekte wurden durch diesen Startfehler nicht verändert.</p></main></body></html>`;
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      await mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      mainWindow.show();
+    } else {
+      dialog.showErrorBox(title, `${message}\n\nProtokoll: ${logFile()}`);
+    }
+  } catch {
+    try { dialog.showErrorBox(title, `${message}\n\nProtokoll: ${logFile()}`); } catch {}
+  }
+}
+
+function send(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send(channel, payload);
+}
+function assertTrusted(event) {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
+    throw new Error('Nicht vertrauenswürdiger IPC-Aufrufer.');
+  }
+}
+function handle(channel, fn) {
+  ipcMain.handle(channel, async (event, ...args) => { assertTrusted(event); return fn(...args); });
+}
+function requireText(value, label, max = 12000) {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) throw new Error(`${label} ist ungültig.`);
+  return value;
+}
+
+async function readHistory() {
+  try { const data = JSON.parse(await fs.readFile(workspaceHistoryFile(), 'utf8')); return Array.isArray(data) ? data : []; }
+  catch { return []; }
+}
+async function saveHistory(entry) {
+  const history = await readHistory();
+  const next = [entry, ...history.filter(x => x && x.path !== entry.path)].slice(0, 15);
+  await fs.mkdir(app.getPath('userData'), { recursive: true });
+  await fs.writeFile(workspaceHistoryFile(), JSON.stringify(next, null, 2), 'utf8');
+}
+
+function registerIpc() {
+  proposals = new ProposalService(workspaces, app.getPath('userData'));
+  agent = new AgentService(workspaces, proposals, ollama);
+  multiAgent = new MultiAgentService(agent, ollama, proposals);
+  conversations = new ConversationStore(app.getPath('userData'));
+  memories = new MemoryStore(app.getPath('userData'));
+  gitService = new GitService(workspaces);
+  pcActions = new PcActionService(workspaces, shell);
+  previewService = new PreviewService(workspaces);
+  hardwareService = new HardwareService();
+  modelManager = new ModelManagerService();
+  // Events are pushed only to the single trusted main window.
+  const channels = [
+    'tasse:ollama:health', 'tasse:ollama:models', 'tasse:chat:start', 'tasse:chat:cancel',
+    'tasse:workspace:pick', 'tasse:workspace:recent', 'tasse:workspace:tree', 'tasse:workspace:read',
+    'tasse:proposal:list', 'tasse:proposal:create', 'tasse:proposal:apply', 'tasse:proposal:discard', 'tasse:proposal:undo',
+    'tasse:agent:start', 'tasse:agent:cancel', 'tasse:terminal:run', 'tasse:terminal:discard', 'tasse:open:ollama',
+    'tasse:history:list', 'tasse:history:get', 'tasse:history:save', 'tasse:history:delete',
+    'tasse:memory:list', 'tasse:memory:add', 'tasse:memory:delete',
+    'tasse:git:status', 'tasse:git:diff', 'tasse:git:log', 'tasse:git:commit',
+    'tasse:pc:open-project', 'tasse:pc:open-file', 'tasse:pc:launch-app',
+    'tasse:multiagent:start', 'tasse:multiagent:cancel',
+    'tasse:model:pull', 'tasse:model:cancel-pull', 'tasse:model:delete', 'tasse:model:import-gguf',
+    'tasse:preview:start', 'tasse:preview:update', 'tasse:preview:stop', 'tasse:system:hardware',
+  ];
+  for (const channel of channels) ipcMain.removeHandler(channel);
+
+  handle('tasse:ollama:health', async () => ollama.health());
+  handle('tasse:ollama:models', async () => ollama.health());
+  handle('tasse:system:hardware', async () => hardwareService.inspect());
+  handle('tasse:chat:start', async (input) => {
+    if (!input || typeof input !== 'object' || !Array.isArray(input.messages) || input.messages.length < 1 || input.messages.length > 100) throw new Error('Chat-Anfrage ist ungültig.');
+    const model = requireText(input.model || 'qwen3:4b', 'Modell', 120);
+    const messages = input.messages.map(m => {
+      if (!m || !['system','user','assistant'].includes(m.role) || typeof m.content !== 'string' || m.content.length > 100000) throw new Error('Ungültige Chat-Nachricht.');
+      return { role:m.role, content:m.content };
+    });
+    const mode = ['fast', 'think', 'research', 'coding'].includes(input.mode) ? input.mode : 'fast';
+    const id = cryptoId(); const controller = new AbortController(); activeChats.set(id, controller);
+    const opts = { model, contextLength: Number(input.contextLength) || 4096, thinking: mode === 'think' || mode === 'research' || input.thinking === true, maxTokens: Number(input.maxTokens) || (mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
+    const onDelta = delta => send('tasse:chat:event', { type: 'delta', id, delta });
+    const lastUserMessage = [...messages].reverse().find(message => message.role === 'user')?.content || '';
+    if (mode === 'think') send('tasse:chat:event', { type: 'progress', id, progress: { stage: 'thinking', message: 'Tasse AI denkt über die Frage nach …' } });
+    const operation = mode === 'research'
+      ? ollama.deepResearch(lastUserMessage, opts, progress => send('tasse:chat:event', { type: 'progress', id, progress }), onDelta, controller.signal)
+      : ollama.chat(messages, opts, onDelta, controller.signal);
+    void operation
+      .then(result => send('tasse:chat:event', { type: 'complete', id, result: mode === 'research' ? result : undefined }))
+      .catch(error => send('tasse:chat:event', { type: controller.signal.aborted ? 'cancelled' : 'error', id, message: error.message || 'Chat fehlgeschlagen.' }))
+      .finally(() => activeChats.delete(id));
+    return { id, mode };
+  });
+  handle('tasse:chat:cancel', async (id) => { const c=activeChats.get(requireText(id,'Stream-ID',100)); if(!c) throw new Error('Chat läuft nicht mehr.'); c.abort(); });
+  handle('tasse:workspace:pick', async () => {
+    const result = await dialog.showOpenDialog(mainWindow,{ title:'Projektordner für Tasse AI auswählen', properties:['openDirectory','createDirectory'] });
+    if(result.canceled || !result.filePaths[0]) return null;
+    const chosen = await workspaces.register(result.filePaths[0]);
+    await saveHistory({ path:result.filePaths[0], id:chosen.id, displayName:chosen.displayName, openedAt:Date.now() });
+    return chosen;
+  });
+  handle('tasse:workspace:recent', async () => (await readHistory()).map(({displayName,openedAt})=>({displayName,openedAt})));
+  handle('tasse:workspace:tree', async id => workspaces.tree(requireText(id,'Workspace-ID',100)));
+  handle('tasse:workspace:read', async (id, rel) => workspaces.read(requireText(id,'Workspace-ID',100),requireText(rel,'Dateipfad',1024)));
+  handle('tasse:proposal:list', async id => proposals.list(id));
+  handle('tasse:proposal:create', async (id, rel, content, revision) => proposals.propose(requireText(id,'Workspace-ID',100),requireText(rel,'Dateipfad',1024),content,revision));
+  handle('tasse:proposal:apply', async id => proposals.apply(requireText(id,'Vorschlags-ID',100)));
+  handle('tasse:proposal:discard', async id => proposals.discard(requireText(id,'Vorschlags-ID',100)));
+  handle('tasse:proposal:undo', async id => proposals.undo(requireText(id,'Undo-ID',100)));
+  handle('tasse:agent:start', async input => {
+    if(!input || typeof input!=='object') throw new Error('Agent-Anfrage ist ungültig.');
+    const model=requireText(input.model||'qwen3:4b','Coding-Modell',120);
+    const workspaceId = requireText(input.workspaceId,'Workspace-ID',100);
+    const savedMemory = await memories.list(workspaceId);
+    const memoryContext = savedMemory.length ? `\n\nPROJEKTGEDÄCHTNIS (vom Nutzer gespeichert):\n${savedMemory.map(item => `- ${item.text}`).join('\n').slice(0, 5000)}` : '';
+    return { id:agent.start({workspaceId,task:requireText(input.task,'Aufgabe',20000) + memoryContext,model,contextLength:Number(input.contextLength)||4096,maxSteps:Number(input.maxSteps)||24},event=>send('tasse:agent:event',event)) };
+  });
+  handle('tasse:agent:cancel', async id => agent.cancel(requireText(id,'Agent-Lauf-ID',100)));
+  handle('tasse:terminal:run', async id => agent.runTerminal(requireText(id,'Terminal-Vorschlags-ID',100)));
+  handle('tasse:terminal:discard', async id => agent.discardTerminal(requireText(id,'Terminal-Vorschlags-ID',100)));
+  handle('tasse:history:list', async () => conversations.list());
+  handle('tasse:history:get', async id => conversations.get(requireText(id, 'Gesprächs-ID', 100)));
+  handle('tasse:history:save', async input => conversations.save(input));
+  handle('tasse:history:delete', async id => conversations.delete(requireText(id, 'Gesprächs-ID', 100)));
+  handle('tasse:memory:list', async scope => memories.list(typeof scope === 'string' ? scope : 'global'));
+  handle('tasse:memory:add', async (scope, text) => {
+    if (scope !== 'global') workspaces.get(requireText(scope, 'Workspace-ID', 100));
+    return memories.add(scope || 'global', requireText(text, 'Gedächtnisnotiz', 1500));
+  });
+  handle('tasse:memory:delete', async id => memories.remove(requireText(id, 'Gedächtnis-ID', 100)));
+  handle('tasse:git:status', async id => gitService.status(requireText(id, 'Workspace-ID', 100)));
+  handle('tasse:git:diff', async id => gitService.diff(requireText(id, 'Workspace-ID', 100)));
+  handle('tasse:git:log', async id => gitService.log(requireText(id, 'Workspace-ID', 100)));
+  handle('tasse:git:commit', async (id, message) => gitService.commit(requireText(id, 'Workspace-ID', 100), requireText(message, 'Commit-Nachricht', 120)));
+  handle('tasse:pc:open-project', async id => pcActions.openProject(requireText(id, 'Workspace-ID', 100)));
+  handle('tasse:pc:open-file', async (id, relativePath) => pcActions.openFile(requireText(id, 'Workspace-ID', 100), requireText(relativePath, 'Dateipfad', 1024)));
+  handle('tasse:pc:launch-app', async appId => pcActions.launch(requireText(appId, 'Programmkennung', 40)));
+  handle('tasse:multiagent:start', async input => {
+    if (!input || typeof input !== 'object') throw new Error('Multi-Agent-Aufgabe ist ungültig.');
+    const workspaceId = requireText(input.workspaceId, 'Workspace-ID', 100);
+    workspaces.get(workspaceId);
+    const model = requireText(input.model || 'qwen3:4b', 'Modell', 120);
+    const savedMemory = await memories.list(workspaceId);
+    const memoryContext = savedMemory.length ? `\n\nPROJEKTGEDÄCHTNIS (vom Nutzer gespeichert):\n${savedMemory.map(item => `- ${item.text}`).join('\n').slice(0, 5000)}` : '';
+    return multiAgent.start({ workspaceId, task: requireText(input.task, 'Aufgabe', 20000) + memoryContext, model, contextLength: Number(input.contextLength) || 4096, maxSteps: Number(input.maxSteps) || 24 }, event => send('tasse:agent:event', event));
+  });
+  handle('tasse:multiagent:cancel', async id => multiAgent.cancel(requireText(id, 'Multi-Agent-ID', 100)));
+  handle('tasse:model:pull', async model => {
+    const safeModel = requireText(model, 'Modellname', 120);
+    const id = cryptoId(); const controller = new AbortController(); activeModelPulls.set(id, controller);
+    void ollama.pullModel(safeModel, progress => send('tasse:model:event', { id, type: 'progress', progress }), controller.signal)
+      .then(result => send('tasse:model:event', { id, type: 'complete', result }))
+      .catch(error => send('tasse:model:event', { id, type: controller.signal.aborted ? 'cancelled' : 'error', message: error.message }))
+      .finally(() => activeModelPulls.delete(id));
+    return { id };
+  });
+  handle('tasse:model:cancel-pull', async id => { const controller = activeModelPulls.get(requireText(id, 'Download-ID', 100)); if (!controller) throw new Error('Modell-Download läuft nicht mehr.'); controller.abort(); });
+  handle('tasse:model:delete', async model => ollama.deleteModel(requireText(model, 'Modellname', 120)));
+  handle('tasse:model:import-gguf', async modelName => {
+    const name = requireText(modelName, 'Modellname', 100);
+    const result = await dialog.showOpenDialog(mainWindow, { title: 'Lokale GGUF-Datei für Tasse AI auswählen', properties: ['openFile'], filters: [{ name: 'GGUF-Modell', extensions: ['gguf'] }] });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return modelManager.importGGUF(result.filePaths[0], name);
+  });
+  handle('tasse:preview:start', async (workspaceId, relativePath, content) => previewService.start(requireText(workspaceId, 'Workspace-ID', 100), requireText(relativePath, 'HTML-Dateipfad', 1024), typeof content === 'string' ? content : null));
+  handle('tasse:preview:update', async (workspaceId, relativePath, content) => previewService.update(requireText(workspaceId, 'Workspace-ID', 100), requireText(relativePath, 'HTML-Dateipfad', 1024), content));
+  handle('tasse:preview:stop', async workspaceId => previewService.stop(requireText(workspaceId, 'Workspace-ID', 100)));
+  handle('tasse:open:ollama', async () => shell.openExternal('https://ollama.com/download/windows'));
+  return () => {
+    for (const id of activeChats.keys()) activeChats.get(id)?.abort();
+    for (const controller of activeModelPulls.values()) controller.abort();
+    for (const id of agent.runs.keys()) { try { agent.cancel(id); } catch {} }
+    for (const id of multiAgent.runs.keys()) { try { multiAgent.cancel(id); } catch {} }
+    void previewService.stopAll();
+    for (const c of channels) ipcMain.removeHandler(c);
+  };
+}
+function cryptoId(){ return require('node:crypto').randomUUID(); }
+
+async function createWindow() {
+  startupFailureShown = false;
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 980,
+    minHeight: 680,
+    show: false,
+    backgroundColor: '#101117',
+    title: 'Tasse AI',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//i.test(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const allowed = process.env.TASSE_DEV_SERVER
+      ? url.startsWith('http://127.0.0.1:5173')
+      : url.startsWith('file://');
+    if (!allowed) event.preventDefault();
+  });
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return;
+    void showStartupError(
+      'Die Tasse-AI-Oberfläche konnte nicht geladen werden.',
+      `${errorDescription} (Code ${errorCode})\nAdresse: ${validatedURL}`,
+    );
+  });
+  mainWindow.webContents.on('console-message', (_event, details, legacyMessage) => {
+    if (details && typeof details === 'object') {
+      if ((details.level ?? 0) >= 2) writeAppLog('RENDERER', details.message || 'Renderer-Konsole', `${details.sourceId || ''}:${details.lineNumber || ''}`);
+    } else if (Number(details) >= 2) {
+      writeAppLog('RENDERER', String(legacyMessage || 'Renderer-Konsole'));
+    }
+  });
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    const reason = details?.reason || 'unbekannt';
+    const exitCode = details?.exitCode ?? 'unbekannt';
+    void showStartupError('Die Tasse-AI-Oberfläche wurde beendet.', `Renderer-Grund: ${reason}; Exit-Code: ${exitCode}. Protokoll: ${logFile()}`);
+  });
+  mainWindow.webContents.on('unresponsive', () => writeAppLog('WARN', 'Renderer reagiert nicht mehr.'));
+  mainWindow.once('ready-to-show', () => {
+    if (!startupFailureShown && mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
+  });
+  mainWindow.on('closed', () => { mainWindow = null; });
+
+  try {
+    if (process.env.TASSE_DEV_SERVER) {
+      await mainWindow.loadURL(process.env.TASSE_DEV_SERVER);
+    } else {
+      const builtPage = path.join(__dirname, '..', 'dist', 'index.html');
+      try { await fs.access(builtPage); }
+      catch { throw new Error(`Build-Datei fehlt: ${builtPage}. Bitte zuerst npm run build ausführen.`); }
+      await mainWindow.loadFile(builtPage);
+    }
+    writeAppLog('INFO', 'Fensterinhalt erfolgreich geladen.');
+    // Detect a failed React boot instead of leaving a permanently black window.
+    // Monaco and the bundled renderer may need a few seconds on a cold first start.
+    let rootState = null;
+    for (let attempt = 0; attempt < 48; attempt += 1) {
+      if (!mainWindow || mainWindow.isDestroyed() || startupFailureShown) break;
+      try {
+        rootState = await mainWindow.webContents.executeJavaScript(
+          '(() => { const root = document.getElementById("root"); return { exists: !!root, children: root ? root.childElementCount : 0, title: document.title }; })()',
+        );
+      } catch { rootState = null; }
+      if (rootState?.exists && rootState.children > 0) break;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    if (mainWindow && !mainWindow.isDestroyed() && !startupFailureShown) {
+      if (!rootState?.exists || rootState.children === 0) {
+        await showStartupError(
+          'Die Oberfläche blieb leer.',
+          'Die HTML-Datei wurde geladen, aber React hat innerhalb von 12 Sekunden keine Oberfläche aufgebaut. Prüfe die Renderer-Fehler im Protokoll.',
+        );
+      } else {
+        mainWindow.show();
+      }
+    }
+  } catch (error) {
+    await showStartupError('Tasse AI konnte nicht geöffnet werden.', error?.stack || error?.message || String(error));
+  }
+}
+
+app.whenReady().then(async () => {
+  writeAppLog('INFO', `Start Tasse AI ${app.getVersion()} · ${process.platform} · UI-GPU=${process.env.TASSE_ENABLE_UI_GPU === '1' ? 'aktiviert' : 'Softwaremodus'}`);
+  disposeIpc = registerIpc();
+  await createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
+  });
+}).catch(error => {
+  writeAppLog('FATAL', 'Tasse AI konnte nicht starten.', error?.stack || error?.message || String(error));
+  try { dialog.showErrorBox('Tasse AI konnte nicht starten', `${error?.message || String(error)}\n\nProtokoll: ${logFile()}`); } catch {}
+  app.quit();
+});
+app.on('before-quit',()=>{try{disposeIpc();}catch{}});
+app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

@@ -1,0 +1,32 @@
+TASSE AI 0.2.8 – EIN-KLICK-START
+
+1. Die gesamte ZIP-Datei in einen neuen Ordner entpacken.
+2. Start-TasseAI.cmd doppelklicken.
+3. Das Fenster offen lassen, bis Tasse AI startet.
+
+Das Setup erledigt automatisch:
+- Node.js im Benutzerprofil bereitstellen und SHA-256 prüfen
+- Ollama erkennen bzw. auf aktuelle stabile Version prüfen
+- Ollama nur lokal auf 127.0.0.1 starten
+- Qwen3-4B-GGUF aus dem gepinnten offiziellen Qwen-Repository laden
+- SHA-256-Prüfsumme des Modells prüfen
+- das Modell mit ollama create lokal importieren
+- die GGUF-Downloadkopie nach erfolgreichem Import entfernen
+- npm-Abhängigkeiten installieren, Tests ausführen, App bauen und starten
+
+MODELL-DOWNLOAD:
+Das Setup verwendet keinen Ollama-Registry-Pull. Die erste GGUF-Datei ist ca. 2,5 GB groß und wird einmalig von Hugging Face geladen. Danach läuft die KI lokal über Ollama; es gibt keine externen KI-APIs.
+
+SICHERHEIT:
+- Keine KI-API-Schlüssel oder Cloud-KI werden verwendet.
+- Lokale Ollama-Schlüssel werden nicht gelöscht oder rotiert.
+- Projektänderungen des Coding-Agenten erfordern deine Freigabe.
+- Terminalbefehle sind eingeschränkt und werden einzeln bestätigt.
+- Logs: %LOCALAPPDATA%\TasseAI\logs
+
+
+ELECTRON-STARTDIAGNOSE 0.2.8
+- Electron-Binärdatei wird vor dem Start explizit mit install-electron installiert und mit electron.exe --version geprüft.
+- Protokoll: %LOCALAPPDATA%\TasseAI\logs\electron-install.log
+- Electron-Fenster-/Renderer-Fehler: %APPDATA%\tasse-ai\logs\electron-main.log (genauen Pfad zeigt die Fehlerseite an).
+- Standardstart verwendet Software-Rendering. Für einen optionalen GPU-Test gibt es Start-TasseAI-GPU.cmd.

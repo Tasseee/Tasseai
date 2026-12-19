@@ -1,0 +1,73 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Activity, Code2, Coffee, MessageSquare, Settings, Sparkles } from 'lucide-react';
+import ChatView from './views/ChatView.jsx';
+import CodingView from './views/CodingView.jsx';
+import SettingsView from './views/SettingsView.jsx';
+
+const NAV_ITEMS = [
+  { id: 'chat', label: 'Chat', description: 'Gespräche & Ideen', icon: MessageSquare },
+  { id: 'coding', label: 'Coding Studio', description: 'Projekte entwickeln', icon: Code2 },
+  { id: 'settings', label: 'Einstellungen', description: 'Modelle & Hardware', icon: Settings },
+];
+
+export default function App() {
+  const [page, setPage] = useState('chat');
+  const [health, setHealth] = useState({ ok: false, models: [] });
+
+  const refresh = useCallback(async () => {
+    try { setHealth(await window.tasse.health()); }
+    catch { setHealth({ ok: false, models: [] }); }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const timer = setInterval(refresh, 10000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+
+  return (
+    <div className="app-shell">
+      <aside className="app-sidebar">
+        <div className="brand">
+          <div className="brand-mark"><Coffee size={20}/></div>
+          <div className="brand-copy"><strong>Tasse AI</strong><small>YOUR LOCAL WORKSPACE</small></div>
+          <span className="brand-sparkle"><Sparkles size={14}/></span>
+        </div>
+
+        <div className="sidebar-label">DEIN ARBEITSBEREICH</div>
+        <nav className="main-nav" aria-label="Hauptnavigation">
+          {NAV_ITEMS.map(item => {
+            const Icon = item.icon;
+            return (
+              <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => setPage(item.id)} aria-current={page === item.id ? 'page' : undefined}>
+                <span className="nav-icon"><Icon size={17}/></span>
+                <span className="nav-copy"><strong>{item.label}</strong><small>{item.description}</small></span>
+                {page === item.id && <span className="nav-active-dot"/>}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-spacer"/>
+        <div className="sidebar-local-card">
+          <div className={`status-pip ${health.ok ? 'ok' : 'bad'}`}/>
+          <div className="sidebar-local-copy">
+            <strong>{health.ok ? 'Lokale KI bereit' : 'KI nicht verbunden'}</strong>
+            <small>{health.ok ? `${health.models.length} lokale Modelle erkannt` : 'Ollama prüfen oder starten'}</small>
+          </div>
+          <Activity size={15}/>
+        </div>
+        <div className="sidebar-footer">
+          <div className="user-avatar">T</div>
+          <div><strong>Tasse AI</strong><small>Version 0.3.0 Alpha · Local-first</small></div>
+          <span className="local-only-tag">LOCAL</span>
+        </div>
+      </aside>
+
+      <main className="app-main">
+        {page === 'chat' ? <ChatView health={health} onOpenSettings={() => setPage('settings')}/> : page === 'coding' ? <CodingView health={health}/> : <SettingsView health={health} onRefresh={refresh}/>}
+      </main>
+      <div className="app-version">TASSE AI <span>•</span> PRIVATE LOCAL WORKSPACE</div>
+    </div>
+  );
+}

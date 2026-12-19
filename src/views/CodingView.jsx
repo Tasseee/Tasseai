@@ -1,0 +1,440 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Editor from '@monaco-editor/react';
+import {
+  Braces, Check, ChevronDown, ChevronRight, FileCode2, Folder, FolderOpen,
+  FolderPlus, Play, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Sparkles, X,
+  GitBranch, Database, Monitor, AppWindow, Users, ExternalLink, Trash2,
+} from 'lucide-react';
+
+const EXT_LANG = {
+  html:'html', htm:'html', css:'css', scss:'scss', less:'less', js:'javascript', jsx:'javascript', mjs:'javascript', cjs:'javascript',
+  ts:'typescript', tsx:'typescript', json:'json', md:'markdown', mdx:'markdown', py:'python', lua:'lua', luau:'lua',
+  java:'java', cs:'csharp', c:'c', h:'c', cpp:'cpp', cc:'cpp', cxx:'cpp', hpp:'cpp', go:'go', rs:'rust',
+  php:'php', rb:'ruby', sql:'sql', yml:'yaml', yaml:'yaml', xml:'xml', ps1:'powershell', psm1:'powershell',
+  sh:'shell', bash:'shell', toml:'ini', ini:'ini',
+};
+
+function languageFor(file) {
+  const ext = file?.relativePath?.split('.').pop()?.toLowerCase();
+  return EXT_LANG[ext] || 'plaintext';
+}
+
+function flatten(nodes) {
+  return nodes.flatMap(node => node.kind === 'directory' ? flatten(node.children || []) : [node]);
+}
+
+function chooseAgentModel(selection, installed) {
+  if (selection !== 'auto') return selection;
+  // Prefer a small dedicated coder on a 6 GB GPU, then a general model that
+  // can still handle tool calls. Never select a model that is not installed.
+  const preference = ['qwen2.5-coder:3b', 'qwen3:4b', 'starcoder2:3b', 'deepseek-coder:6.7b', 'qwen2.5-coder:7b'];
+  return preference.find(name => installed.includes(name))
+    || installed.find(name => /coder|starcoder|code/i.test(name))
+    || installed[0]
+    || '';
+}
+
+export default function CodingView({ health }) {
+  const [workspace, setWorkspace] = useState(null);
+  const [tree, setTree] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [value, setValue] = useState('');
+  const [proposals, setProposals] = useState([]);
+  const [agentTask, setAgentTask] = useState('');
+  const [events, setEvents] = useState([]);
+  const [activeRun, setActiveRun] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [undo, setUndo] = useState([]);
+  const [termResults, setTermResults] = useState([]);
+  const [preview, setPreview] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [treeQuery, setTreeQuery] = useState('');
+  const [agentModel, setAgentModel] = useState(localStorage.getItem('tasse.codingModel') || 'auto');
+  const [showAgentDetails, setShowAgentDetails] = useState(true);
+  const [multiAgentMode, setMultiAgentMode] = useState(false);
+  const [activeRunType, setActiveRunType] = useState('single');
+  const [projectMemory, setProjectMemory] = useState([]);
+  const [memoryDraft, setMemoryDraft] = useState('');
+  const [gitStatus, setGitStatus] = useState(null);
+  const [gitDiff, setGitDiff] = useState('');
+  const [gitLog, setGitLog] = useState('');
+  const [commitMessage, setCommitMessage] = useState('');
+  const [toolBusy, setToolBusy] = useState(false);
+  const activeRunRef = useRef(null);
+  const pendingRun = useRef(false);
+  const runEndedEarly = useRef(new Set());
+  const dirty = Boolean(selected) && value !== selected.content;
+  const installed = (health?.models || []).map(model => model.name);
+  const resolvedAgentModel = chooseAgentModel(agentModel, installed);
+  const agentModelAvailable = installed.includes(resolvedAgentModel);
+  const installedKey = installed.join('|');
+  useEffect(() => {
+    if (!health?.ok || !installed.length) return;
+    if (agentModel !== 'auto' && !installed.includes(agentModel)) {
+      setAgentModel('auto');
+      localStorage.setItem('tasse.codingModel', 'auto');
+    }
+  }, [health?.ok, installedKey, agentModel]);
+  const visibleTree = useMemo(() => {
+    const query = treeQuery.trim().toLocaleLowerCase();
+    if (!query) return tree;
+    const filter = nodes => nodes.flatMap(node => {
+      if (node.kind === 'directory') {
+        const children = filter(node.children || []);
+        return children.length || node.name.toLocaleLowerCase().includes(query)
+          ? [{ ...node, children }]
+          : [];
+      }
+      return node.name.toLocaleLowerCase().includes(query) || node.relativePath.toLocaleLowerCase().includes(query) ? [node] : [];
+    });
+    return filter(tree);
+  }, [tree, treeQuery]);
+  const flatFiles = useMemo(() => flatten(tree), [tree]);
+
+  const refresh = useCallback(async (id) => {
+    const [items, saved] = await Promise.all([window.tasse.getTree(id), window.tasse.listProposals(id)]);
+    setTree(items);
+    setProposals(saved);
+  }, []);
+
+  const openFolder = useCallback(async () => {
+    if (dirty && !window.confirm('Ungespeicherte Editoränderungen verwerfen und ein anderes Projekt öffnen?')) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const chosen = await window.tasse.pickWorkspace();
+      if (!chosen) return;
+      if (workspace && preview) await window.tasse.stopPreview(workspace.id).catch(() => {});
+      setWorkspace(chosen); setSelected(null); setValue(''); setUndo([]); setEvents([]); setTermResults([]); setPreview(false); setPreviewUrl(''); setTreeQuery('');
+      await refresh(chosen.id);
+      const [savedMemory, status] = await Promise.all([window.tasse.listMemory(chosen.id), window.tasse.gitStatus(chosen.id)]);
+      setProjectMemory(savedMemory); setGitStatus(status);
+      setNotice(`Projekt „${chosen.displayName}“ geöffnet.`);
+    } catch (e) { setError(e.message || 'Projektordner konnte nicht geöffnet werden.'); }
+    finally { setBusy(false); }
+  }, [dirty, preview, refresh, workspace]);
+
+  const openFile = useCallback(async (relativePath) => {
+    if (!workspace) return;
+    if (dirty && !window.confirm('Ungespeicherte Änderungen verwerfen?')) return;
+    setBusy(true); setError('');
+    try {
+      const file = await window.tasse.readFile(workspace.id, relativePath);
+      setSelected(file); setValue(file.content);
+    } catch (e) { setError(e.message || 'Datei konnte nicht gelesen werden.'); }
+    finally { setBusy(false); }
+  }, [dirty, workspace]);
+
+  const saveDraft = useCallback(async () => {
+    if (!workspace || !selected || !dirty) return;
+    setBusy(true); setError('');
+    try {
+      const proposal = await window.tasse.createProposal(workspace.id, selected.relativePath, value, selected.revision);
+      setProposals(current => [proposal, ...current.filter(item => item.id !== proposal.id)]);
+      setNotice(`Vorschlag für ${proposal.relativePath} erstellt. Die Datei wurde noch nicht geändert.`);
+    } catch (e) { setError(e.message || 'Vorschlag konnte nicht erstellt werden.'); }
+    finally { setBusy(false); }
+  }, [dirty, selected, value, workspace]);
+
+  const apply = useCallback(async (proposal) => {
+    if (dirty && selected?.relativePath === proposal.relativePath) {
+      setError('Speichere oder verwirf zuerst deine lokalen Editoränderungen.');
+      return;
+    }
+    setBusy(true); setError('');
+    try {
+      const result = await window.tasse.applyProposal(proposal.id);
+      setUndo(current => [result, ...current.filter(item => item.undoId !== result.undoId)]);
+      setProposals(current => current.filter(item => item.id !== proposal.id));
+      await refresh(workspace.id);
+      if (selected?.relativePath === proposal.relativePath) {
+        const file = await window.tasse.readFile(workspace.id, proposal.relativePath);
+        setSelected(file); setValue(file.content);
+      }
+      setNotice(`Änderung übernommen. Backup erstellt; Undo ist verfügbar.`);
+    } catch (e) { setError(e.message || 'Änderung konnte nicht übernommen werden.'); }
+    finally { setBusy(false); }
+  }, [dirty, refresh, selected, workspace]);
+
+  const discard = useCallback(async (proposal) => {
+    try {
+      await window.tasse.discardProposal(proposal.id);
+      setProposals(current => current.filter(item => item.id !== proposal.id));
+    } catch (e) { setError(e.message || 'Vorschlag konnte nicht verworfen werden.'); }
+  }, []);
+
+  const undoChange = useCallback(async (item) => {
+    if (dirty && selected?.relativePath === item.relativePath) {
+      setError('Verwirf zuerst lokale Editoränderungen.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await window.tasse.undoProposal(item.undoId);
+      setUndo(current => current.filter(entry => entry.undoId !== item.undoId));
+      await refresh(workspace.id);
+      if (selected?.relativePath === item.relativePath) {
+        const file = await window.tasse.readFile(workspace.id, item.relativePath);
+        setSelected(file); setValue(file.content);
+      }
+      setNotice('Änderung wurde rückgängig gemacht.');
+    } catch (e) { setError(e.message || 'Undo fehlgeschlagen.'); }
+    finally { setBusy(false); }
+  }, [dirty, refresh, selected, workspace]);
+
+  useEffect(() => window.tasse.onAgentEvent(event => {
+    if (!activeRunRef.current && pendingRun.current) activeRunRef.current = event.runId;
+    if (activeRunRef.current && activeRunRef.current !== event.runId) return;
+    setEvents(current => [...current.slice(-149), event]);
+    if (event.type === 'proposal') setProposals(current => [event.proposal, ...current.filter(item => item.id !== event.proposal.id)]);
+    if (event.type === 'complete' || event.type === 'error' || event.type === 'cancelled') {
+      runEndedEarly.current.add(event.runId);
+      activeRunRef.current = null;
+      pendingRun.current = false;
+      setActiveRun(null);
+    }
+  }), []);
+
+  const runAgent = useCallback(async (taskOverride = '') => {
+    const task = String(taskOverride || agentTask).trim();
+    if (!workspace || !task || activeRun || busy || !health?.ok || !resolvedAgentModel) return;
+    setError(''); setNotice(''); setEvents([]); setBusy(true); pendingRun.current = true; activeRunRef.current = null;
+    try {
+      const payload = { workspaceId: workspace.id, task, model: resolvedAgentModel, contextLength: Number(localStorage.getItem('tasse.context') || 4096), maxSteps: 24, workspaceName: workspace.displayName };
+      const result = multiAgentMode ? await window.tasse.startMultiAgent(payload) : await window.tasse.startAgent(payload);
+      setActiveRunType(multiAgentMode ? 'multi' : 'single');
+      if (runEndedEarly.current.has(result.id)) {
+        runEndedEarly.current.delete(result.id);
+        pendingRun.current = false;
+      } else {
+        activeRunRef.current = result.id;
+        setActiveRun(result.id);
+        pendingRun.current = false;
+      }
+    } catch (e) { pendingRun.current = false; setError(e.message || 'Coding-Agent konnte nicht gestartet werden.'); }
+    finally { setBusy(false); }
+  }, [activeRun, agentTask, busy, health?.ok, multiAgentMode, resolvedAgentModel, workspace]);
+
+  const cancelAgent = useCallback(async () => {
+    if (!activeRun) return;
+    try { if (activeRunType === 'multi') await window.tasse.cancelMultiAgent(activeRun); else await window.tasse.cancelAgent(activeRun); }
+    catch (e) { setError(e.message || 'Agent konnte nicht abgebrochen werden.'); }
+  }, [activeRun, activeRunType]);
+
+  const runTerminal = useCallback(async (proposal) => {
+    const explanation = `Tasse AI möchte diesen freigegebenen Befehl im Projekt ausführen:\n\n${proposal.command}\n\nArbeitsordner: ${proposal.cwdRelativePath}\n\nProjekt-Testbefehle können Skripte aus diesem Projekt starten. Nur fortfahren, wenn du dem Projekt und dem Befehl vertraust.`;
+    if (!window.confirm(explanation)) return;
+    setBusy(true);
+    try {
+      const result = await window.tasse.runTerminal(proposal.id);
+      setTermResults(current => [result, ...current]);
+      setNotice(result.exitCode === 0 ? 'Befehl erfolgreich abgeschlossen.' : `Befehl beendet (Exit-Code ${result.exitCode ?? 'unbekannt'}).`);
+    } catch (e) { setError(e.message || 'Terminal-Befehl fehlgeschlagen.'); }
+    finally { setBusy(false); }
+  }, []);
+
+  const discardTerminal = useCallback(async (proposal) => {
+    try {
+      await window.tasse.discardTerminal(proposal.id);
+      setEvents(current => current.filter(event => event.type !== 'terminal_proposal' || event.proposal.id !== proposal.id));
+    } catch (e) { setError(e.message || 'Terminal-Vorschlag konnte nicht verworfen werden.'); }
+  }, []);
+
+  const togglePreview = useCallback(async () => {
+    if (!workspace || !selected || !/\.html?$/i.test(selected.relativePath)) return;
+    if (preview) {
+      try { await window.tasse.stopPreview(workspace.id); } catch (e) { setError(e.message || 'Vorschau konnte nicht beendet werden.'); }
+      setPreview(false); setPreviewUrl('');
+      return;
+    }
+    try {
+      const result = await window.tasse.startPreview(workspace.id, selected.relativePath, value);
+      setPreviewUrl(result.url); setPreview(true); setNotice('Isolierte Live-Vorschau gestartet. HTML, CSS und lokales JavaScript werden im Sandbox-Frame ausgeführt.');
+    } catch (e) { setError(e.message || 'Live-Vorschau konnte nicht gestartet werden.'); }
+  }, [preview, selected, value, workspace]);
+
+  useEffect(() => {
+    if (!preview || !workspace || !selected || !previewUrl) return undefined;
+    const timer = setTimeout(() => {
+      window.tasse.updatePreview(workspace.id, selected.relativePath, value).catch(error => setError(error.message || 'Vorschau konnte nicht aktualisiert werden.'));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [preview, previewUrl, selected, value, workspace]);
+  useEffect(() => () => { if (workspace && preview) void window.tasse.stopPreview(workspace.id).catch(() => {}); }, [workspace, preview]);
+
+  const setModel = next => {
+    setAgentModel(next);
+    localStorage.setItem('tasse.codingModel', next);
+  };
+
+  const saveProjectMemory = useCallback(async () => {
+    if (!workspace || !memoryDraft.trim()) return;
+    try { const entry = await window.tasse.addMemory(workspace.id, memoryDraft); setProjectMemory(current => [entry, ...current]); setMemoryDraft(''); }
+    catch (e) { setError(e.message || 'Projektgedächtnis konnte nicht gespeichert werden.'); }
+  }, [memoryDraft, workspace]);
+  const deleteProjectMemory = useCallback(async id => {
+    try { await window.tasse.deleteMemory(id); setProjectMemory(current => current.filter(item => item.id !== id)); }
+    catch (e) { setError(e.message || 'Gedächtnisnotiz konnte nicht gelöscht werden.'); }
+  }, []);
+  const refreshGit = useCallback(async () => {
+    if (!workspace) return;
+    setToolBusy(true);
+    try { const status = await window.tasse.gitStatus(workspace.id); setGitStatus(status); }
+    catch (e) { setError(e.message || 'Git-Status konnte nicht gelesen werden.'); }
+    finally { setToolBusy(false); }
+  }, [workspace]);
+  const showGitDiff = useCallback(async () => {
+    if (!workspace) return;
+    setToolBusy(true);
+    try { const result = await window.tasse.gitDiff(workspace.id); setGitDiff(result.stdout || result.stderr || 'Keine Änderungen.'); }
+    catch (e) { setError(e.message || 'Git-Diff konnte nicht gelesen werden.'); }
+    finally { setToolBusy(false); }
+  }, [workspace]);
+  const showGitLog = useCallback(async () => {
+    if (!workspace) return;
+    setToolBusy(true);
+    try { const result = await window.tasse.gitLog(workspace.id); setGitLog(result.stdout || result.stderr || 'Noch keine Commits.'); }
+    catch (e) { setError(e.message || 'Git-Verlauf konnte nicht gelesen werden.'); }
+    finally { setToolBusy(false); }
+  }, [workspace]);
+  const createCommit = useCallback(async () => {
+    if (!workspace || !commitMessage.trim()) return;
+    if (!window.confirm(`Git soll alle Änderungen im Projekt stagen und committen.
+
+Nachricht: ${commitMessage}
+
+Fortfahren?`)) return;
+    setToolBusy(true);
+    try { const result = await window.tasse.gitCommit(workspace.id, commitMessage); setGitStatus(await window.tasse.gitStatus(workspace.id)); setGitDiff(''); setCommitMessage(''); setNotice(result.stdout || 'Git-Commit erstellt.'); }
+    catch (e) { setError(e.message || 'Git-Commit fehlgeschlagen.'); }
+    finally { setToolBusy(false); }
+  }, [commitMessage, workspace]);
+  const openProjectOnPc = useCallback(async () => {
+    if (!workspace) return;
+    if (!window.confirm(`Projektordner „${workspace.displayName}“ im Windows-Explorer öffnen?`)) return;
+    try { await window.tasse.openProjectFolder(workspace.id); setNotice('Projektordner im Explorer geöffnet.'); }
+    catch (e) { setError(e.message || 'Explorer konnte nicht geöffnet werden.'); }
+  }, [workspace]);
+  const openSelectedOnPc = useCallback(async () => {
+    if (!workspace || !selected) return;
+    if (!window.confirm(`Datei mit der auf Windows zugeordneten Anwendung öffnen?
+
+${selected.relativePath}`)) return;
+    try { await window.tasse.openProjectFile(workspace.id, selected.relativePath); setNotice('Datei in der Windows-Standardanwendung geöffnet.'); }
+    catch (e) { setError(e.message || 'Datei konnte nicht geöffnet werden.'); }
+  }, [selected, workspace]);
+  const launchAllowedApp = useCallback(async appId => {
+    const labels = { notepad: 'Editor', calculator: 'Rechner', explorer: 'Explorer' };
+    if (!window.confirm(`${labels[appId] || appId} unter Windows starten?`)) return;
+    try { await window.tasse.launchAllowedApp(appId); setNotice(`${labels[appId] || appId} wurde gestartet.`); }
+    catch (e) { setError(e.message || 'Anwendung konnte nicht gestartet werden.'); }
+  }, []);
+
+  return (
+    <section className="coding-page">
+      <header className="page-topbar coding-topbar">
+        <div><div className="eyebrow">DEVELOPMENT STUDIO</div><h1>Coding Workspace</h1><p className="topbar-subtitle">Dein Projekt. Dein lokales Modell. Volle Kontrolle über Änderungen.</p></div>
+        <div className="topbar-actions">
+          <span className={`connection ${health?.ok ? 'online' : 'offline'}`}>{health?.ok ? '● Ollama verbunden' : '● Modell offline'}</span>
+          <button className="primary-button" onClick={openFolder} disabled={busy || Boolean(activeRun)}><FolderPlus size={16}/> Projekt öffnen</button>
+        </div>
+      </header>
+      {(error || notice) && <div className={error ? 'inline-error' : 'inline-notice'} role="status">{error || notice}<button onClick={() => { setError(''); setNotice(''); }} aria-label="Meldung schließen"><X size={14}/></button></div>}
+      {workspace && <div className="workspace-feature-bar">
+        <details className="workspace-tool"><summary><GitBranch size={14}/> Git</summary><div className="workspace-tool-content"><div className="tool-button-row"><button onClick={refreshGit} disabled={toolBusy}>Status</button><button onClick={showGitDiff} disabled={toolBusy}>Diff</button><button onClick={showGitLog} disabled={toolBusy}>Verlauf</button></div>{gitStatus && <pre>{gitStatus.stdout || gitStatus.stderr || 'Git-Status leer.'}</pre>}{gitDiff && <pre>{gitDiff}</pre>}{gitLog && <pre>{gitLog}</pre>}<div className="git-commit-row"><input value={commitMessage} onChange={event => setCommitMessage(event.target.value)} placeholder="Commit-Nachricht" maxLength={120}/><button onClick={createCommit} disabled={toolBusy || !commitMessage.trim()}>Commit erstellen</button></div><small>Commit stagt alle Projektänderungen. Vorherige Bestätigung erforderlich.</small></div></details>
+        <details className="workspace-tool"><summary><Database size={14}/> Projektgedächtnis ({projectMemory.length})</summary><div className="workspace-tool-content"><textarea value={memoryDraft} onChange={event => setMemoryDraft(event.target.value)} placeholder="Projektregel, Architekturhinweis oder wichtige Entscheidung …" rows={2}/><button onClick={saveProjectMemory} disabled={!memoryDraft.trim()}>Notiz speichern</button>{projectMemory.map(item => <article className="project-memory-item" key={item.id}><span>{item.text}</span><button onClick={() => deleteProjectMemory(item.id)} title="Notiz löschen"><Trash2 size={12}/></button></article>)}</div></details>
+        <details className="workspace-tool"><summary><Monitor size={14}/> PC-Agent</summary><div className="workspace-tool-content"><p>Nur fest erlaubte Aktionen. Jede Aktion wird vor dem Start bestätigt.</p><div className="tool-button-row"><button onClick={openProjectOnPc}><FolderOpen size={12}/> Projekt öffnen</button><button onClick={openSelectedOnPc} disabled={!selected}><ExternalLink size={12}/> Datei öffnen</button></div><div className="tool-button-row"><button onClick={() => launchAllowedApp('notepad')}>Editor</button><button onClick={() => launchAllowedApp('calculator')}>Rechner</button></div></div></details>
+      </div>}
+      <div className="coding-grid">
+        <aside className="file-sidebar">
+          <div className="panel-heading"><span>EXPLORER <b>{flatFiles.length}</b></span>{workspace && <button className="mini-icon" onClick={() => refresh(workspace.id)} title="Aktualisieren"><RefreshCw size={14}/></button>}</div>
+          {workspace ? <>
+            <div className="workspace-name"><FolderOpen size={14}/><span>{workspace.displayName}</span></div>
+            <label className="tree-search"><Search size={14}/><input value={treeQuery} onChange={event => setTreeQuery(event.target.value)} placeholder="Dateien suchen…"/></label>
+            <div className="file-tree">{visibleTree.map(node => <TreeItem key={node.relativePath} node={node} selected={selected?.relativePath} onOpen={openFile}/>)}</div>
+          </> : <div className="empty-sidebar"><Folder size={28}/><p>Öffne einen Projektordner, um Dateien zu durchsuchen und mit Tasse AI daran zu arbeiten.</p><button className="secondary-button" onClick={openFolder}>Ordner auswählen</button></div>}
+        </aside>
+        <div className="coding-main">
+          <section className="editor-card">
+            <div className="editor-toolbar">
+              <div className="file-title"><FileCode2 size={14}/><span>{selected?.relativePath || 'Keine Datei geöffnet'}</span>{dirty && <i className="dirty-dot" title="Ungespeicherte Änderungen"/>}</div>
+              <div className="editor-actions">
+                {selected && <span className="editor-language">{languageFor(selected).toUpperCase()}</span>}
+                {selected && /\.html?$/i.test(selected.relativePath) && <button className="tool-button" onClick={togglePreview}>{preview ? 'Editor' : 'Live-Vorschau'}</button>}
+                <button className="tool-button primary-small" disabled={!dirty || busy} onClick={saveDraft}><Save size={13}/> Vorschlag speichern</button>
+              </div>
+            </div>
+            {selected ? <div className="monaco-wrap"><Editor height="100%" language={languageFor(selected)} value={value} onChange={next => setValue(next ?? '')} theme="vs-dark" options={{
+              fontSize: 13, minimap: { enabled: false }, automaticLayout: true, scrollBeyondLastLine: false,
+              wordWrap: 'on', tabSize: 2, padding: { top: 16, bottom: 12 }, fontFamily: 'Cascadia Code, Consolas, monospace',
+              fontLigatures: true, smoothScrolling: true, cursorSmoothCaretAnimation: 'on', renderLineHighlight: 'gutter',
+              bracketPairColorization: { enabled: true }, guides: { bracketPairs: true }, stickyScroll: { enabled: true },
+              suggest: { preview: true }, quickSuggestions: true, formatOnPaste: false, formatOnType: false,
+            }}/></div> : <div className="editor-empty"><div className="editor-empty-icon"><Braces size={34}/></div><h3>Dein Coding Studio</h3><p>Öffne ein Projekt, wähle eine Datei oder beschreibe Tasse AI eine Aufgabe.</p><button className="secondary-button" onClick={openFolder}>Projekt auswählen</button></div>}
+            {preview && selected && previewUrl && <iframe className="html-preview" title="Isolierte HTML/CSS/JavaScript-Vorschau" sandbox="allow-scripts" referrerPolicy="no-referrer" src={previewUrl}/>}
+          </section>
+          <div className="coding-lower">
+            <section className="subpanel proposals-panel">
+              <div className="panel-heading"><span>ÄNDERUNGSVORSCHLÄGE <b>{proposals.length}</b></span></div>
+              {proposals.length === 0 ? <div className="subpanel-empty"><ShieldCheck size={23}/><p>Hier prüfst du jede Dateiänderung, bevor sie übernommen wird.</p></div> : <div className="proposal-list">{proposals.map(proposal => (
+                <article className="proposal" key={proposal.id}>
+                  <div className="proposal-head"><div><strong>{proposal.relativePath}</strong><small>{proposal.isNewFile ? 'Neue Datei' : 'Dateiänderung'} · {new Date(proposal.createdAt).toLocaleTimeString()}</small></div><div className="proposal-actions"><button onClick={() => discard(proposal)} className="quiet-button" disabled={busy}>Verwerfen</button><button onClick={() => apply(proposal)} className="approve-button" disabled={busy}><Check size={13}/> Übernehmen</button></div></div>
+                  <div className="diff-list">{proposal.diff.slice(0, 160).map((line, index) => <div key={`${index}-${line.kind}`} className={`diff-row ${line.kind}`}><span>{line.kind === 'insert' ? '+' : line.kind === 'delete' ? '−' : ' '}</span><code>{line.line || ' '}</code></div>)}{proposal.diff.length > 160 && <div className="diff-overflow">… Diff gekürzt</div>}</div>
+                  <div className="proposal-foot"><ShieldCheck size={12}/> Wird erst nach deiner Bestätigung geschrieben. Vorhandene Datei wird gesichert.</div>
+                </article>
+              ))}</div>}
+              {undo.length > 0 && <div className="undo-list"><div className="panel-heading"><span>LETZTE ÄNDERUNGEN</span></div>{undo.map(item => <div key={item.undoId}><span>{item.relativePath}</span><button onClick={() => undoChange(item)} disabled={busy}><RotateCcw size={12}/> Rückgängig</button></div>)}</div>}
+            </section>
+            <section className="subpanel agent-panel">
+              <div className="panel-heading agent-panel-heading"><span><Sparkles size={14}/> TASSE CODING AGENT</span><button className="agent-info-toggle" onClick={() => setShowAgentDetails(value => !value)}>{showAgentDetails ? 'Details ausblenden' : 'Details'}</button>{activeRun && <button className="stop-agent" onClick={cancelAgent}>Abbrechen</button>}</div>
+              {showAgentDetails && <div className="agent-model-row"><label htmlFor="agent-model">Coding-Modell</label><select id="agent-model" value={agentModel} onChange={event => setModel(event.target.value)}>
+                <option value="auto">Automatisch · {resolvedAgentModel}</option>
+                {agentModel !== 'auto' && !installed.includes(agentModel) && <option value={agentModel} disabled>{agentModel} · nicht installiert</option>}
+                <option value="qwen3:4b">Qwen3 4B · Reasoning + Coding</option>
+                {[...new Set(installed)].filter(name => !['qwen3:4b'].includes(name)).sort((a, b) => {
+                  const score = name => /coder|starcoder/i.test(name) ? 0 : 1;
+                  return score(a) - score(b) || a.localeCompare(b);
+                }).map(name => <option key={name} value={name}>{name} · lokal installiert</option>)}
+              </select></div>}
+              <label className="multi-agent-toggle"><input type="checkbox" checked={multiAgentMode} onChange={event => setMultiAgentMode(event.target.checked)} disabled={Boolean(activeRun)}/> <Users size={13}/> Multi-Agent (Planner → Implementer → Reviewer)</label>
+              <textarea value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Was soll Tasse AI in deinem Projekt erledigen? Zum Beispiel: Analysiere den Fehler, finde alle betroffenen Stellen, repariere ihn und schlage passende Tests vor …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
+              <div className="agent-compose-footer"><span><ShieldCheck size={12}/> Änderungen werden erst nach deiner Freigabe übernommen.</span><button className="run-agent" disabled={!workspace || !agentTask.trim() || Boolean(activeRun) || busy || !health?.ok || !agentModelAvailable} onClick={runAgent}><Sparkles size={14}/>{activeRun ? 'Agent arbeitet …' : !agentModelAvailable ? 'Coding-Modell fehlt' : 'Aufgabe starten'}</button></div>
+              <div className="agent-events">{events.length === 0 ? <div className="subpanel-empty">Der Agent plant, sucht im Projekt, liest Dateien und erstellt überprüfbare Änderungsvorschläge.</div> : events.map((event, index) => (
+                <div className={`agent-event ${event.type}`} key={`${event.runId}-${index}`}>
+                  <span className="event-mark"/>
+                  {event.type === 'plan' ? <div><strong>Arbeitsplan erstellt</strong><p>{event.steps.map((step, i) => `${i + 1}. ${step}`).join('\n')}</p></div>
+                    : event.type === 'step' ? <div><strong>{event.label}</strong><small>{event.status}</small></div>
+                    : event.type === 'search' ? <div><strong>Projekt durchsucht</strong><small>„{event.query}“ · {event.matches} Treffer in {event.scannedFiles} Dateien</small></div>
+                    : event.type === 'file_read' ? <div><strong>Datei gelesen</strong><small>{event.relativePath} · {event.bytes.toLocaleString()} Bytes{event.startLine ? ` · Zeilen ${event.startLine}–${event.endLine}/${event.totalLines}` : ''}{event.complete ? ' · vollständig' : ' · Ausschnitt'}</small></div>
+                    : event.type === 'proposal' ? <div><strong>Änderung vorgeschlagen</strong><small>{event.proposal.relativePath}</small></div>
+                    : event.type === 'terminal_proposal' ? <div><strong>Terminal-Vorschlag</strong><code>{event.proposal.command}</code><div className="terminal-actions"><button onClick={() => runTerminal(event.proposal)} disabled={busy}><Play size={12}/> Einzeln bestätigen</button><button onClick={() => discardTerminal(event.proposal)} disabled={busy}>Verwerfen</button></div></div>
+                    : event.type === 'multiagent_progress' ? <div><strong>{event.role}: {event.status === 'started' ? 'arbeitet' : 'fertig'}</strong><p>{event.message}</p></div>
+                    : event.type === 'multiagent_review' ? <div><strong>Reviewer-Bericht</strong><p>{event.review.summary}</p>{event.review.risks?.map((risk, riskIndex) => <small key={riskIndex}>Risiko: {risk}</small>)}{event.review.followUps?.map((item, followIndex) => <small key={`f-${followIndex}`}>Prüfen: {item}</small>)}</div>
+                    : event.type === 'complete' ? <div><strong>Abgeschlossen</strong><p>{event.summary}</p></div>
+                    : event.type === 'error' ? <div><strong>Fehler</strong><p>{event.message}</p></div>
+                    : <div><strong>Abgebrochen</strong></div>}
+                </div>
+              ))}</div>
+              {termResults.map((result, index) => <div className="terminal-result" key={`${result.proposalId}-${index}`}><strong>{result.command} · Exit {result.exitCode ?? 'unbekannt'}</strong><pre>{(result.stdout + '\n' + result.stderr).slice(0, 5000)}</pre>{result.exitCode !== 0 && <button className="secondary-button terminal-fix-button" disabled={Boolean(activeRun) || busy || !agentModelAvailable} onClick={() => runAgent(`Der bestätigte Testbefehl \`${result.command}\` ist mit Exit-Code ${result.exitCode ?? 'unbekannt'} fehlgeschlagen. Analysiere ausschließlich die folgende Ausgabe, untersuche die betroffenen Projektdateien und erstelle konkrete, überprüfbare Änderungsvorschläge. Führe keine weiteren Befehle automatisch aus.
+
+STDOUT:
+${result.stdout.slice(0, 8000)}
+
+STDERR:
+${result.stderr.slice(0, 8000)}`)}><Sparkles size={13}/> Mit Agent analysieren und beheben</button>}</div>)}
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function TreeItem({ node, selected, onOpen }) {
+  const [expanded, setExpanded] = useState(node.relativePath.split('/').length < 2);
+  if (node.kind === 'directory') {
+    return <div><button className="tree-folder" onClick={() => setExpanded(current => !current)} aria-expanded={expanded}>{expanded ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}<Folder size={14}/><span>{node.name}</span></button>{expanded && <div className="tree-children">{(node.children || []).map(child => <TreeItem key={child.relativePath} node={child} selected={selected} onOpen={onOpen}/>)}</div>}</div>;
+  }
+  return <button className={`tree-file ${selected === node.relativePath ? 'selected' : ''}`} onClick={() => onOpen(node.relativePath)} title={node.relativePath}><FileCode2 size={13}/><span>{node.name}</span></button>;
+}

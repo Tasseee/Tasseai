@@ -1,0 +1,55 @@
+const { contextBridge, ipcRenderer } = require('electron');
+const subscribe = (channel, callback) => {
+  if (typeof callback !== 'function') throw new TypeError('Callback erwartet.');
+  const listener = (_event, payload) => callback(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+};
+
+contextBridge.exposeInMainWorld('tasse', Object.freeze({
+  health: () => ipcRenderer.invoke('tasse:ollama:health'),
+  hardware: () => ipcRenderer.invoke('tasse:system:hardware'),
+  models: () => ipcRenderer.invoke('tasse:ollama:models'),
+  startChat: (input) => ipcRenderer.invoke('tasse:chat:start', input),
+  cancelChat: (id) => ipcRenderer.invoke('tasse:chat:cancel', id),
+  onChatEvent: (callback) => subscribe('tasse:chat:event', callback),
+  listConversations: () => ipcRenderer.invoke('tasse:history:list'),
+  getConversation: (id) => ipcRenderer.invoke('tasse:history:get', id),
+  saveConversation: (input) => ipcRenderer.invoke('tasse:history:save', input),
+  deleteConversation: (id) => ipcRenderer.invoke('tasse:history:delete', id),
+  listMemory: (scope) => ipcRenderer.invoke('tasse:memory:list', scope),
+  addMemory: (scope, text) => ipcRenderer.invoke('tasse:memory:add', scope, text),
+  deleteMemory: (id) => ipcRenderer.invoke('tasse:memory:delete', id),
+  gitStatus: (id) => ipcRenderer.invoke('tasse:git:status', id),
+  gitDiff: (id) => ipcRenderer.invoke('tasse:git:diff', id),
+  gitLog: (id) => ipcRenderer.invoke('tasse:git:log', id),
+  gitCommit: (id, message) => ipcRenderer.invoke('tasse:git:commit', id, message),
+  openProjectFolder: (id) => ipcRenderer.invoke('tasse:pc:open-project', id),
+  openProjectFile: (id, rel) => ipcRenderer.invoke('tasse:pc:open-file', id, rel),
+  launchAllowedApp: (appId) => ipcRenderer.invoke('tasse:pc:launch-app', appId),
+  startMultiAgent: (input) => ipcRenderer.invoke('tasse:multiagent:start', input),
+  cancelMultiAgent: (id) => ipcRenderer.invoke('tasse:multiagent:cancel', id),
+  pullModel: (model) => ipcRenderer.invoke('tasse:model:pull', model),
+  cancelModelPull: (id) => ipcRenderer.invoke('tasse:model:cancel-pull', id),
+  deleteModel: (model) => ipcRenderer.invoke('tasse:model:delete', model),
+  importGGUF: (modelName) => ipcRenderer.invoke('tasse:model:import-gguf', modelName),
+  onModelEvent: (callback) => subscribe('tasse:model:event', callback),
+  startPreview: (workspaceId, relativePath, content) => ipcRenderer.invoke('tasse:preview:start', workspaceId, relativePath, content),
+  updatePreview: (workspaceId, relativePath, content) => ipcRenderer.invoke('tasse:preview:update', workspaceId, relativePath, content),
+  stopPreview: (workspaceId) => ipcRenderer.invoke('tasse:preview:stop', workspaceId),
+  pickWorkspace: () => ipcRenderer.invoke('tasse:workspace:pick'),
+  recentWorkspaces: () => ipcRenderer.invoke('tasse:workspace:recent'),
+  getTree: (id) => ipcRenderer.invoke('tasse:workspace:tree', id),
+  readFile: (id, rel) => ipcRenderer.invoke('tasse:workspace:read', id, rel),
+  listProposals: (id) => ipcRenderer.invoke('tasse:proposal:list', id),
+  createProposal: (id, rel, content, revision) => ipcRenderer.invoke('tasse:proposal:create', id, rel, content, revision),
+  applyProposal: (id) => ipcRenderer.invoke('tasse:proposal:apply', id),
+  discardProposal: (id) => ipcRenderer.invoke('tasse:proposal:discard', id),
+  undoProposal: (id) => ipcRenderer.invoke('tasse:proposal:undo', id),
+  startAgent: (input) => ipcRenderer.invoke('tasse:agent:start', input),
+  cancelAgent: (id) => ipcRenderer.invoke('tasse:agent:cancel', id),
+  runTerminal: (id) => ipcRenderer.invoke('tasse:terminal:run', id),
+  discardTerminal: (id) => ipcRenderer.invoke('tasse:terminal:discard', id),
+  onAgentEvent: (callback) => subscribe('tasse:agent:event', callback),
+  openOllamaDownload: () => ipcRenderer.invoke('tasse:open:ollama'),
+}));

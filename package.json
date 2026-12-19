@@ -1,0 +1,60 @@
+{
+  "name": "tasse-ai",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Tasse AI - local-first chat and coding workspace",
+  "main": "electron/main.cjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "package:win": "npm run build && electron-builder --win nsis",
+    "prestart": "node scripts/ensure-electron.mjs",
+    "ensure:electron": "node scripts/ensure-electron.mjs"
+  },
+  "dependencies": {
+    "@monaco-editor/react": "4.7.0",
+    "lucide-react": "0.468.0",
+    "monaco-editor": "0.55.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "react-markdown": "10.1.0",
+    "rehype-sanitize": "6.0.0",
+    "remark-gfm": "4.0.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "5.0.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.0.12",
+    "vite": "7.1.12"
+  },
+  "build": {
+    "appId": "de.tasseai.desktop",
+    "productName": "Tasse AI",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "dist/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "Tasse-AI-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

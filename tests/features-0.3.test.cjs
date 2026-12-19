@@ -1,0 +1,119 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { WorkspaceService } = require('../electron/services.cjs');
+const {
+  ConversationStore,
+  MemoryStore,
+  MultiAgentService,
+  PreviewService,
+  isPublicIp,
+  assertPublicResearchUrl,
+  isProtectedPreviewPath,
+} = require('../electron/features.cjs');
+
+async function temporaryDirectory(prefix = 'tasse-0.3-') {
+  return fs.mkdtemp(path.join(os.tmpdir(), prefix));
+}
+
+test('memory writes are serialized and concurrent additions are not lost', async () => {
+  const base = await temporaryDirectory();
+  try {
+    const memory = new MemoryStore(base);
+    const entries = await Promise.all(Array.from({ length: 24 }, (_, index) => memory.add('global', `Notiz ${index}`)));
+    const saved = await memory.list('global');
+    assert.equal(entries.length, 24);
+    assert.equal(saved.length, 24);
+    assert.equal(new Set(saved.map(item => item.id)).size, 24);
+  } finally { await fs.rm(base, { recursive: true, force: true }); }
+});
+
+test('conversation saves remain atomic when several chats are saved concurrently', async () => {
+  const base = await temporaryDirectory();
+  try {
+    const conversations = new ConversationStore(base);
+    await Promise.all(Array.from({ length: 15 }, (_, index) => conversations.save({
+      id: randomUUID(), mode: 'fast', messages: [{ role: 'user', content: `Chat ${index}` }],
+    })));
+    assert.equal((await conversations.list()).length, 15);
+  } finally { await fs.rm(base, { recursive: true, force: true }); }
+});
+
+test('research URL guard blocks private, loopback and non-HTTPS targets', async () => {
+  assert.equal(isPublicIp('8.8.8.8'), true);
+  assert.equal(isPublicIp('192.168.1.1'), false);
+  assert.equal(isPublicIp('127.0.0.1'), false);
+  assert.equal(isPublicIp('169.254.169.254'), false);
+  assert.equal(isPublicIp('::1'), false);
+  await assert.rejects(assertPublicResearchUrl('https://127.0.0.1/admin'), /gesperrt/i);
+  await assert.rejects(assertPublicResearchUrl('https://localhost/'), /gesperrt/i);
+  await assert.rejects(assertPublicResearchUrl('http://example.com/'), /HTTPS/i);
+});
+
+test('preview serves only workspace files and refuses protected credentials', async () => {
+  const base = await temporaryDirectory();
+  const root = path.join(base, 'project');
+  await fs.mkdir(root);
+  await fs.writeFile(path.join(root, 'index.html'), '<h1>Original</h1>');
+  await fs.writeFile(path.join(root, 'styles.css'), 'body{color:red}');
+  await fs.writeFile(path.join(root, '.env'), 'TOKEN=private');
+  const workspaces = new WorkspaceService();
+  const workspace = await workspaces.register(root);
+  const preview = new PreviewService(workspaces);
+  try {
+    const started = await preview.start(workspace.id, 'index.html', '<h1>Live</h1>');
+    const first = await fetch(started.url);
+    assert.equal(first.status, 200);
+    assert.match(await first.text(), /Live/);
+    await preview.update(workspace.id, 'styles.css', 'body{color:blue}');
+    const cssUrl = new URL(started.url);
+    cssUrl.pathname = cssUrl.pathname.replace('/index.html', '/styles.css');
+    const css = await fetch(cssUrl);
+    assert.match(await css.text(), /blue/);
+    await assert.rejects(preview.update(workspace.id, '.env', 'TOKEN=exposed'));
+    assert.equal(isProtectedPreviewPath('.env'), true);
+  } finally {
+    await preview.stopAll();
+    await fs.rm(base, { recursive: true, force: true });
+  }
+});
+
+test('multi-agent completion is emitted only after the reviewer finishes', async () => {
+  const proposals = { items: [], list() { return this.items; } };
+  const fakeAgent = {
+    start(_request, emit) {
+      const id = randomUUID();
+      proposals.items.push({ id: randomUUID(), relativePath: 'src/app.js', isNewFile: false, diff: [{ kind: 'insert', line: 'const ready = true;' }] });
+      queueMicrotask(() => emit({ type: 'complete', runId: id, summary: 'Implementer fertig.' }));
+      return id;
+    },
+    cancel() {},
+  };
+  const fakeOllama = {
+    async completeJson(_model, messages) {
+      if (messages[0].role === 'system' && messages[0].content.includes('Planner')) return JSON.stringify({ steps: ['Datei untersuchen', 'Änderung vorschlagen'] });
+      return JSON.stringify({ summary: 'Vorschlag sieht plausibel aus.', risks: [], followUps: ['npm test ausführen'] });
+    },
+  };
+  const service = new MultiAgentService(fakeAgent, fakeOllama, proposals);
+  const events = [];
+  const result = service.start({ workspaceId: randomUUID(), task: 'Baue Funktion', model: 'qwen3:4b', contextLength: 4096 }, event => events.push(event));
+  await new Promise((resolve, reject) => {
+    const started = Date.now();
+    const poll = () => {
+      if (events.some(event => event.type === 'complete')) return resolve();
+      if (events.some(event => event.type === 'error')) return reject(new Error(events.find(event => event.type === 'error').message));
+      if (Date.now() - started > 2000) return reject(new Error('Multi-Agent-Test lief in ein Zeitlimit.'));
+      setTimeout(poll, 5);
+    };
+    poll();
+  });
+  const reviewerDone = events.findIndex(event => event.type === 'multiagent_progress' && event.role === 'Reviewer' && event.status === 'completed');
+  const completed = events.findIndex(event => event.type === 'complete');
+  assert.ok(reviewerDone >= 0);
+  assert.ok(completed > reviewerDone);
+  assert.equal(events[completed].runId, result.id);
+});

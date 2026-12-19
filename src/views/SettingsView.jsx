@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, Cpu, Download, FileUp, HardDrive, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, Wifi, WifiOff, XCircle } from 'lucide-react';
+
+const MODEL_NAME = 'qwen3:4b';
+const MODEL_CATALOG = [
+  { name: 'qwen3:4b', title: 'Qwen3 4B', purpose: 'Allgemeiner Chat, Nachdenken und vielseitiges Coding', size: 'ca. 2,5 GB', tier: 'small', recommended: true },
+  { name: 'qwen2.5-coder:3b', title: 'Qwen2.5-Coder 3B', purpose: 'Leichtes Coding-Modell für Rechner mit 6 GB VRAM', size: 'ca. 1,9 GB', tier: 'small' },
+  { name: 'starcoder2:3b', title: 'StarCoder2 3B', purpose: 'Codevervollständigung und mehrere Programmiersprachen', size: 'ca. 1,8 GB', tier: 'small' },
+  { name: 'deepseek-coder:6.7b', title: 'DeepSeek Coder 6.7B', purpose: 'Größeres Coding-Modell; kann auf 6 GB VRAM teilweise CPU nutzen', size: 'ca. 3,8 GB', tier: 'medium' },
+  { name: 'qwen2.5-coder:7b', title: 'Qwen2.5-Coder 7B', purpose: 'Stärkeres Coding-Modell für spätere Hardware-Upgrades', size: 'ca. 4,7 GB', tier: 'medium' },
+];
+
+export default function SettingsView({ health, onRefresh }) {
+  const [context, setContext] = useState(localStorage.getItem('tasse.context') || '4096');
+  const [pulling, setPulling] = useState(null);
+  const [pullStatus, setPullStatus] = useState('');
+  const [pullPercent, setPullPercent] = useState(0);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [busyDelete, setBusyDelete] = useState('');
+  const [customModel, setCustomModel] = useState('');
+  const [importModel, setImportModel] = useState('tasse-local:latest');
+  const [importing, setImporting] = useState(false);
+  const [hardware, setHardware] = useState(null);
+  const installed = useMemo(() => (health?.models || []).map(model => model.name), [health]);
+  const activePullId = useRef(null);
+  const bufferedPullEvents = useRef(new Map());
+
+  const setContextValue = value => {
+    setContext(value);
+    localStorage.setItem('tasse.context', value);
+  };
+
+  const handlePullEvent = useCallback(event => {
+    if (!activePullId.current) {
+      const queue = bufferedPullEvents.current.get(event.id) || [];
+      bufferedPullEvents.current.set(event.id, [...queue, event].slice(-30));
+      return;
+    }
+    if (event.id !== activePullId.current) return;
+    if (event.type === 'progress') {
+      const progress = event.progress || {};
+      setPullStatus(progress.status || 'Modell wird heruntergeladen …');
+      setPullPercent(progress.total > 0 ? Math.min(100, Math.round((progress.completed / progress.total) * 100)) : 0);
+    }
+    if (event.type === 'complete') {
+      setSuccess(`Modell ${event.result?.model || ''} wurde lokal installiert.`);
+      activePullId.current = null;
+      setPulling(null); setPullStatus(''); setPullPercent(0);
+      void onRefresh();
+    }
+    if (event.type === 'error') {
+      setError(event.message || 'Modell-Download fehlgeschlagen.');
+      activePullId.current = null;
+      setPulling(null); setPullStatus(''); setPullPercent(0);
+    }
+    if (event.type === 'cancelled') {
+      activePullId.current = null;
+      setPulling(null); setPullStatus('Download abgebrochen.'); setPullPercent(0);
+    }
+  }, [onRefresh]);
+
+  useEffect(() => window.tasse.onModelEvent(handlePullEvent), [handlePullEvent]);
+  useEffect(() => {
+    let mounted = true;
+    window.tasse.hardware().then(value => { if (mounted) setHardware(value); }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
+
+  const applyBufferedEvents = useCallback(id => {
+    const queued = bufferedPullEvents.current.get(id) || [];
+    bufferedPullEvents.current.delete(id);
+    for (const event of queued) handlePullEvent(event);
+  }, [handlePullEvent]);
+
+  async function downloadModel(model) {
+    setError(''); setSuccess(''); setPullStatus('Verbindung zu Ollama wird aufgebaut …'); setPullPercent(0);
+    try {
+      const result = await window.tasse.pullModel(model);
+      activePullId.current = result.id;
+      setPulling(result.id);
+      applyBufferedEvents(result.id);
+    } catch (e) { setError(e.message || 'Modell-Download konnte nicht gestartet werden.'); setPullStatus(''); }
+  }
+
+  async function cancelDownload() {
+    if (!pulling) return;
+    try { await window.tasse.cancelModelPull(pulling); }
+    catch (e) { setError(e.message || 'Download konnte nicht abgebrochen werden.'); }
+  }
+
+  async function removeModel(model) {
+    if (installed.length <= 1) { setError('Das letzte lokale Modell kann nicht gelöscht werden.'); return; }
+    if (!window.confirm(`Das lokale Modell „${model}“ von diesem PC löschen? Das Modell kann später erneut installiert werden.`)) return;
+    setBusyDelete(model); setError(''); setSuccess('');
+    try { await window.tasse.deleteModel(model); setSuccess(`${model} wurde gelöscht.`); await onRefresh(); }
+    catch (e) { setError(e.message || 'Modell konnte nicht gelöscht werden.'); }
+    finally { setBusyDelete(''); }
+  }
+
+  async function importGGUF() {
+    const name = importModel.trim();
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,55}(?::[a-zA-Z0-9._-]{1,32})?$/.test(name) || /cloud/i.test(name)) {
+      setError('Bitte einen gültigen lokalen Modellnamen eingeben, zum Beispiel mein-coder:latest.');
+      return;
+    }
+    setImporting(true); setError(''); setSuccess('');
+    try {
+      const result = await window.tasse.importGGUF(name);
+      if (result) { setSuccess(`GGUF-Modell ${result.model} wurde in Ollama importiert.`); await onRefresh(); }
+    } catch (e) { setError(e.message || 'GGUF-Import fehlgeschlagen.'); }
+    finally { setImporting(false); }
+  }
+
+  const gpuText = hardware?.gpus?.length
+    ? hardware.gpus.map(gpu => `${gpu.name}${gpu.vramGiB ? ` · ${gpu.vramGiB} GB VRAM` : ''}`).join(' / ')
+    : 'Keine NVIDIA-GPU über nvidia-smi erkannt';
+  const contextHint = hardware?.suggestedContext || 4096;
+
+  return (
+    <section className="settings-page">
+      <header className="page-topbar">
+        <div><div className="eyebrow">KONFIGURATION</div><h1>Einstellungen</h1><p className="topbar-subtitle">Lokale Modelle, Kontext, Hardware und Tasse-AI-Werkzeuge.</p></div>
+        <button className="secondary-button" onClick={onRefresh}><RefreshCw size={13}/> Status aktualisieren</button>
+      </header>
+      {(error || success) && <div className={error ? 'inline-error' : 'inline-notice'} role="status">{error || success}<button onClick={() => { setError(''); setSuccess(''); }} aria-label="Meldung schließen"><XCircle size={14}/></button></div>}
+      <div className="settings-layout">
+        <section className="settings-card">
+          <div className="settings-title">
+            <div className="settings-icon purple"><Cpu size={18}/></div>
+            <div><h2>Lokale KI-Runtime</h2><p>Ollama läuft ausschließlich auf diesem Computer.</p></div>
+            <span className={`connection ${health?.ok ? 'online' : 'offline'}`}>{health?.ok ? <Wifi size={14}/> : <WifiOff size={14}/>} {health?.ok ? 'Verbunden' : 'Nicht verbunden'}</span>
+          </div>
+          {!health?.ok && <div className="setup-alert"><p>Der lokale Ollama-Dienst ist nicht erreichbar. Starte Tasse AI erneut über Start-TasseAI.cmd.</p></div>}
+          <div className="setting-row">
+            <div><strong>Modell-Kontext</strong><small>Mehr Kontext hilft bei größeren Aufgaben, verbraucht aber mehr RAM und VRAM.</small></div>
+            <select value={context} onChange={event => setContextValue(event.target.value)}>
+              <option value="4096">4.096 Tokens – sparsam</option>
+              <option value="8192">8.192 Tokens – mittlerer Speicherbedarf</option>
+              <option value="16384">16.384 Tokens – stärkere Hardware</option>
+              <option value="32768">32.768 Tokens – viel RAM/VRAM erforderlich</option>
+              <option value="65536">65.536 Tokens – High-End-Hardware</option>
+            </select>
+          </div>
+          <div className="privacy-card"><ShieldCheck size={17}/><div><strong>Keine externen LLM-APIs</strong><p>Chat, Coding und Agenten laufen über Ollama auf 127.0.0.1. Deep Research nutzt öffentliche Websuche; es wird kein Cloud-KI-Modell aufgerufen.</p></div></div>
+        </section>
+
+        <section className="settings-card">
+          <div className="settings-title"><div className="settings-icon blue"><HardDrive size={18}/></div><div><h2>Lokaler Modellmanager</h2><p>Modelle herunterladen, prüfen, importieren und entfernen.</p></div><span className="connection online">{installed.length} installiert</span></div>
+          <div className="model-catalog">
+            {MODEL_CATALOG.map(model => {
+              const isInstalled = installed.includes(model.name);
+              return <article className="model-option" key={model.name}>
+                <div className="model-info"><div className="model-name">{model.title} {model.recommended && <span className="installed"><CheckCircle2 size={12}/> Startmodell</span>} {isInstalled && <span className="installed"><CheckCircle2 size={12}/> Installiert</span>}</div><p>{model.purpose}</p><small>{model.name} · {model.size}</small></div>
+                {isInstalled ? <button className="quiet-button" onClick={() => removeModel(model.name)} disabled={busyDelete === model.name || installed.length <= 1}><Trash2 size={12}/> {busyDelete === model.name ? 'Lösche …' : 'Entfernen'}</button> : <button className="approve-button" onClick={() => downloadModel(model.name)} disabled={!health?.ok || Boolean(pulling) || importing}><Download size={12}/> Herunterladen</button>}
+              </article>;
+            })}
+          </div>
+          {pulling && <div className="model-download-progress"><div className="download-status"><span>{pullStatus || 'Download läuft …'}</span><strong>{pullPercent ? `${pullPercent}%` : ''}</strong></div><div className="progress-track"><i style={{ width: `${pullPercent}%` }}/></div><button className="quiet-button" onClick={cancelDownload}>Download abbrechen</button></div>}
+          <div className="custom-model-form">
+            <input value={customModel} onChange={event => setCustomModel(event.target.value)} placeholder="Lokaler Ollama-Tag, z. B. qwen2.5-coder:3b" aria-label="Eigenen Ollama-Modellnamen" maxLength={120}/>
+            <button className="secondary-button" disabled={!health?.ok || Boolean(pulling) || !customModel.trim()} onClick={() => downloadModel(customModel.trim())}><Download size={13}/> Modell herunterladen</button>
+          </div>
+          <div className="gguf-import-row">
+            <div><strong>GGUF-Datei lokal importieren</strong><small>Hilfreich, wenn Ollamas Registry-Download blockiert ist. Die Datei bleibt an ihrem Speicherort.</small></div>
+            <div className="gguf-import-controls"><input value={importModel} onChange={event => setImportModel(event.target.value)} aria-label="Name des importierten Modells" maxLength={100}/><button className="secondary-button" disabled={importing || Boolean(pulling) || !health?.ok} onClick={importGGUF}><FileUp size={13}/>{importing ? 'Import läuft …' : 'GGUF auswählen'}</button></div>
+          </div>
+          {installed.length > 0 && <div className="installed-model-list"><strong>Auf diesem PC installierte Modelle</strong>{installed.map(name => <div key={name}><span>{name}</span><button className="quiet-button" disabled={installed.length <= 1 || busyDelete === name} onClick={() => removeModel(name)}><Trash2 size={12}/> Entfernen</button></div>)}</div>}
+          <p className="settings-footnote">Modelle werden lokal auf deinem PC gespeichert. Der Download benötigt Internet, die spätere Inferenz läuft lokal. GGUF-Import verwendet Ollama create statt eines Registry-Pulls.</p>
+        </section>
+
+        <section className="settings-card hardware-card">
+          <div className="settings-title"><div className="settings-icon green"><SlidersHorizontal size={18}/></div><div><h2>Automatische Hardwareerkennung</h2><p>Das Profil wird beim Start anhand deines PCs ermittelt.</p></div><button className="quiet-button" onClick={() => window.tasse.hardware().then(setHardware).catch(e => setError(e.message))}><RefreshCw size={12}/> Erkennen</button></div>
+          <div className="hardware-grid"><div><span>Grafikkarte</span><strong>{gpuText}</strong></div><div><span>Arbeitsspeicher</span><strong>{hardware ? `${hardware.ramGiB} GB RAM` : 'Wird erkannt …'}</strong></div><div><span>Prozessor</span><strong>{hardware ? `${hardware.cpuModel} · ${hardware.logicalCores} Threads` : 'Wird erkannt …'}</strong></div><div><span>Empfohlener Kontext</span><strong>{contextHint.toLocaleString('de-DE')} Tokens</strong></div></div>
+          <p className="settings-footnote">Die automatische Empfehlung ist bewusst konservativ. Größere Kontextfenster und Modelle können auf 6 GB VRAM langsamer werden und in den gemeinsamen RAM ausweichen. Nach einem Hardware-Upgrade kannst du das Profil neu erkennen lassen.</p>
+        </section>
+      </div>
+    </section>
+  );
+}
