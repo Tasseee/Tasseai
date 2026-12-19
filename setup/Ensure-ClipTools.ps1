@@ -13,9 +13,6 @@ $FfmpegHome = Join-Path $Tools 'ffmpeg'
 $WhisperHome = Join-Path $Tools 'whisper'
 $FfmpegArchiveName = 'ffmpeg-master-latest-win64-lgpl.zip'
 $FfmpegApi = 'https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest'
-$YtDlpHome = Join-Path $Tools 'yt-dlp'
-$YtDlpExe = Join-Path $YtDlpHome 'yt-dlp.exe'
-$YtDlpApi = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest'
 $WhisperArchiveName = 'whisper-bin-x64.zip'
 $WhisperUrl = 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip'
 $WhisperSha256 = 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b'
@@ -139,30 +136,6 @@ $ffmpegCheck = Invoke-NativeVersionCheck $FfmpegExe @('-version') 'FFmpeg'
 $ffprobeCheck = Invoke-NativeVersionCheck $FfprobeExe @('-version') 'FFprobe'
 Write-Host ('  ' + $ffmpegCheck.FirstLine) -ForegroundColor Green
 Write-Host '  FFprobe ist startbereit.' -ForegroundColor Green
-$YtDlpReady = $false
-if (Test-Path -LiteralPath $YtDlpExe -PathType Leaf) {
-  try {
-    $null = Invoke-NativeVersionCheck $YtDlpExe @('--version') 'Vorhandenes yt-dlp'
-    $YtDlpReady = $true
-  } catch {
-    Write-Host ('  Vorhandenes yt-dlp ist nicht startbar und wird repariert: ' + $_.Exception.Message) -ForegroundColor Yellow
-  }
-}
-if (!$YtDlpReady) {
-  Write-Step 'Installiere den YouTube-/Twitch-Link-Downloader (yt-dlp) …'
-  $ytRelease = Invoke-RestMethod -Uri $YtDlpApi -Headers @{ 'User-Agent' = 'TasseAI-Setup'; 'Accept' = 'application/vnd.github+json' } -TimeoutSec 30
-  if ($ytRelease.prerelease -eq $true -or !$ytRelease.tag_name) { throw 'Das yt-dlp-Release ist nicht das erwartete stabile Release.' }
-  $ytExeUrl = Get-AssetUrl $ytRelease 'yt-dlp.exe'
-  $ytChecksUrl = Get-AssetUrl $ytRelease 'SHA2-256SUMS'
-  $ytChecksPath = Join-Path $Downloads 'yt-dlp-SHA2-256SUMS'
-  Invoke-WebRequest -Uri $ytChecksUrl -OutFile $ytChecksPath -UseBasicParsing -TimeoutSec 120 -Headers @{ 'User-Agent' = 'TasseAI-Setup' }
-  $ytExpected = Get-ExpectedChecksum $ytChecksPath 'yt-dlp.exe'
-  New-Item -ItemType Directory -Force -Path $YtDlpHome | Out-Null
-  Download-Checked $ytExeUrl $YtDlpExe $ytExpected 'yt-dlp (YouTube-/Twitch-Downloader)'
-}
-$null = Invoke-NativeVersionCheck $YtDlpExe @('--version') 'yt-dlp.exe'
-Write-Host '  yt-dlp ist startbereit; der YouTube-JavaScript-Laufzeitpfad wird über das bereits installierte Node.js bereitgestellt.' -ForegroundColor Green
-
 $WhisperExe = Join-Path $WhisperHome 'whisper-cli.exe'
 $WhisperReady = $false
 if (Test-Path $WhisperExe) {
@@ -200,7 +173,6 @@ $manifest = [ordered]@{
   installedAt = (Get-Date).ToString('o')
   ffmpeg = $FfmpegExe
   ffprobe = $FfprobeExe
-  ytDlp = $YtDlpExe
   whisperCli = $WhisperExe
   whisperModel = $ModelPath
   whisperModelSha256 = $WhisperModelSha256
