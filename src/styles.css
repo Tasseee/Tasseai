@@ -537,6 +537,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .clip-tool-dot { display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:#db9b69; vertical-align:1px; }
 .clip-tool-dot.ok { background:#65c99d; box-shadow:0 0 0 3px #65c99d19; }
 .clip-footnote { margin:10px 0 0; color:#778197; font-size:8px; line-height:1.6; }
+
+.clip-url-import { margin-top:13px; padding:13px; border:1px solid #39334f; border-radius:9px; background:rgba(35,30,53,.54); }
+.clip-url-import .clip-card-heading { margin-bottom:11px; }
+.clip-url-import .clip-card-heading h3 { margin:0; color:#e4e0ff; font:600 11px 'Space Grotesk'; }
+.clip-url-label { display:block; margin-bottom:5px; color:#9da7bb; font-size:9px; }
+.clip-url-input { width:100%; min-width:0; padding:10px 11px; border:1px solid #373d50; border-radius:7px; background:#101520; color:#e6e9f2; font-size:10px; outline:none; }
+.clip-url-input:focus { border-color:#8879e9; box-shadow:0 0 0 2px #8879e922; }
+.clip-rights-confirm { display:flex; align-items:flex-start; gap:8px; margin-top:10px; color:#aeb7c9; font-size:8px; line-height:1.55; cursor:pointer; }
+.clip-rights-confirm input { margin:1px 0 0; accent-color:#8f81f5; }
+.clip-url-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:11px; }
+.clip-download-info { display:block; margin-top:9px; color:#c8bfff; font-size:9px; }
+.clip-url-import .clip-footnote { display:block; }
+.clip-url-progress { margin-top:12px; }
+
 .clip-options { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:9px; }
 .clip-enhanced-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin-top:12px; padding:11px; border:1px solid #2d3547; border-radius:9px; background:rgba(17,22,33,.72); }
 .clip-check-option { display:flex; align-items:flex-start; gap:9px; min-width:0; padding:9px; border:1px solid #30384b; border-radius:8px; background:#1b2130; cursor:pointer; }
