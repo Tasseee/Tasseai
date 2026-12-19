@@ -122,7 +122,15 @@ export default function ChatView({ health, onOpenSettings }) {
       setResearchStatus('');
     };
     if (event.type === 'waiting') {
-      setResearchStatus('Warte auf den MP4-Download im Windows-Downloads-Ordner …');
+      setResearchStatus(event.message || 'Videoquelle wird vorbereitet …');
+      return;
+    }
+    if (event.type === 'download-progress') {
+      setResearchStatus(event.message || 'MP4 wird im Hintergrund geladen …');
+      return;
+    }
+    if (event.type === 'cancelled') {
+      finish('Der Video-Download wurde abgebrochen.');
       return;
     }
     if (event.type === 'candidate-rejected') {
@@ -134,7 +142,7 @@ export default function ChatView({ health, onOpenSettings }) {
       return;
     }
     if (event.type === 'error') {
-      finish('Der Download-Ordner konnte nicht überwacht werden: ' + (event.message || 'Unbekannter Fehler') + '. Öffne das Clip Studio und wähle die MP4 manuell aus.');
+      finish('Der Video-Download konnte nicht abgeschlossen werden: ' + (event.message || 'Unbekannter Fehler') + '. Öffne das Clip Studio und wähle die MP4 manuell aus.');
       return;
     }
     if (event.type === 'complete' && event.video?.path) {
@@ -316,10 +324,15 @@ export default function ChatView({ health, onOpenSettings }) {
       setMessages(old => [...old, user, assistant].slice(-100));
       setInput('');
       const profile = /minecraft|gaming|gameplay|spiel/i.test(prompt) ? 'gaming' : 'universal';
-      const flow = { assistantId, jobId: null, warnings: [], exporting: false, awaitingDownload: true, profile };
+      const flow = { assistantId, jobId: null, downloadId: null, warnings: [], exporting: false, awaitingDownload: true, profile };
       clipWorkflowRef.current = flow;
       setResearchStatus('Öffne den passenden Download-Dienst …');
-      const result = await window.tasse.openClipSourcePage({ url: sourceUrl, rightsConfirmed: true });
+      const result = await window.tasse.openClipSourcePage({
+        url: sourceUrl,
+        rightsConfirmed: true,
+        useYoutApi: Boolean(toolStatus?.youtApi?.enabled),
+      });
+      flow.downloadId = result?.downloadId || null;
       if (clipWorkflowRef.current === flow) {
         setResearchStatus((result?.message || 'Download-Dienst geöffnet.') + (result?.downloadDirectory ? ' Zielordner: ' + result.downloadDirectory : ''));
       }
@@ -369,6 +382,21 @@ export default function ChatView({ health, onOpenSettings }) {
   }, [input, busy, messages, model, mode, connected, modelAvailable, memory, attachedVideo, createTikTokClips, startLinkedClipWorkflow]);
 
   const stop = async () => {
+    if (clipWorkflowRef.current?.downloadId) {
+      try { await window.tasse.cancelYoutDownload(clipWorkflowRef.current.downloadId); }
+      catch (e) { setError(e.message || 'Hintergrunddownload konnte nicht abgebrochen werden.'); }
+      return;
+    }
+    if (clipWorkflowRef.current?.awaitingDownload) {
+      try { await window.tasse.stopClipDownloadWatch(); }
+      catch (e) { setError(e.message || 'Download-Überwachung konnte nicht beendet werden.'); }
+      setMessages(old => old.map(message => message.id === clipWorkflowRef.current?.assistantId
+        ? { ...message, content: 'Der Download-Vorgang wurde abgebrochen.' } : message));
+      clipWorkflowRef.current = null;
+      setBusy(false);
+      setResearchStatus('');
+      return;
+    }
     if (clipWorkflowRef.current?.jobId) {
       try { await window.tasse.cancelClipAnalysis(clipWorkflowRef.current.jobId); }
       catch (e) { setError(e.message || 'Videoanalyse konnte nicht abgebrochen werden.'); }
