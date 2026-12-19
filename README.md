@@ -214,3 +214,27 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 - Visuelle Analyse ist eine zeitlich begrenzte Bildstichprobe (höchstens 180 Bilder), keine lückenlose Echtzeit- oder Frame-by-frame-Erkennung.
 - Ohne `qwen2.5vl:3b` läuft die Chat-Videoanalyse nur über Transkript/Zeitstempel.
 - Automatisierte Tests prüfen Logik und UI-Build; echter Windows-11-Start, echte Videoverarbeitung und GPU-Auslastung müssen auf dem Ziel-PC geprüft werden.
+
+
+## Einfacher Einstieg für Anfänger
+
+Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ansicht. Du kannst jederzeit zurück in die Expertenansicht wechseln.
+
+### Video-Clips
+- Der Standardablauf hat nur zwei Hauptschritte: Video auswählen und Highlights finden.
+- Fünf Clips im Hochformat sind voreingestellt; Untertitel werden standardmäßig mit exportiert.
+- Technische Werkzeuge und Detailoptionen sind zunächst ausgeblendet. Wenn FFmpeg/Whisper noch nicht eingerichtet sind, zeigt die App einen klaren Hinweis und öffnet die einmalige Einrichtung auf Knopfdruck.
+- Nach dem Finden der Highlights sind die Vorschläge bereits ausgewählt. Du kannst auswählen/abwählen und die Clips speichern.
+- „Mehr Einstellungen“ öffnet Profil, Clipanzahl, Länge, Bildanalyse und weitere Details.
+
+### Code-Hilfe
+- Statt sofort Dateibaum und Editor zu zeigen, fragt die einfache Ansicht zuerst: „Was soll Tasse AI für dich machen?“
+- Beispielaufgaben: Website erstellen, Fehler beheben, Spiel verbessern oder Projekt erklären.
+- Wähle einen Projektordner, beschreibe dein Ziel und starte mit „Für mich erledigen“.
+- Tasse AI zeigt seine Arbeit in verständlichen Schritten. Dateiänderungen bleiben Vorschläge und werden erst nach deiner Bestätigung übernommen.
+- Testbefehle erklären, dass sie Projektcode starten können, und benötigen weiterhin eine ausdrückliche Bestätigung.
+- „Expertenansicht“ zeigt wieder Dateibaum, Editor, Git, Modellwahl und technische Details.
+
+### Chat und Navigation
+- Navigation heißt jetzt „Code-Hilfe“ und „Video-Clips“ statt „Coding Studio“ und „Clip Studio“.
+- Die Startseite erklärt direkt, wie man ein Video importiert oder die Code-Hilfe öffnet.
