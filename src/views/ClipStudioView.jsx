@@ -358,7 +358,7 @@ export default function ClipStudioView({ health }) {
           <button className="primary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> {linkPrepared ? 'Heruntergeladenes Video auswählen' : video ? 'Anderes Video wählen' : 'Video auswählen'}</button>
         </div>
         <div className="clip-url-import">
-          <div className="clip-card-heading"><div className="clip-heading-icon"><Upload size={17}/></div><div><h3>YouTube-, Twitch- oder Vimeo-Link verwenden</h3><p>Tasse AI öffnet die offizielle Plattformseite und erkennt das fertige Video automatisch im Windows-Downloads-Ordner. Danach startet die lokale Analyse und Clip-Erstellung.</p></div></div>
+          <div className="clip-card-heading"><div className="clip-heading-icon"><Upload size={17}/></div><div><h3>YouTube-, Twitch- oder Vimeo-Link verwenden</h3><p>YouTube öffnet Yout.com mit deinem Link. Twitch öffnet Clipsey passend für VODs oder Clips. Sobald die MP4 im Downloads-Ordner liegt, analysiert und schneidet Tasse AI sie automatisch.</p></div></div>
           <label className="clip-url-label" htmlFor="clip-source-url">Videolink</label>
           <input
             id="clip-source-url"
@@ -390,7 +390,7 @@ export default function ClipStudioView({ health }) {
               <ExternalLink size={14}/> Link prüfen & Download-Seite öffnen
             </button>
           </div>
-          <small className="clip-footnote">Tasse AI wartet automatisch im normalen Windows-Downloads-Ordner. Klicke auf der geöffneten Plattformseite selbst auf „Download“. Sobald die Datei fertig ist, prüft Tasse AI sie und startet Analyse sowie Clip-Export. Bei YouTube sind Downloads auf eigene Uploads beschränkt; bei Vimeo muss der Eigentümer Downloads erlauben. Nicht jede Plattform bietet einen automatischen Download. Es werden keine Login-, DRM- oder Bezahlschranken umgangen. TikTok wird nicht automatisch veröffentlicht.</small>
+          <small className="clip-footnote">Yout.com öffnet den YouTube-Link vorausgefüllt; wähle MP4 und starte den Download. Bei Twitch liegt der Link nach dem Öffnen von Clipsey in deiner Zwischenablage. Füge ihn dort ein, starte den Download und wähle den Windows-Downloads-Ordner als Ziel. Sobald die MP4 fertig ist, startet Tasse AI automatisch Analyse, Schnitt und Export von bis zu fünf vertikalen TikTok-Clips mit Untertiteln. Clipsey unterstützt nur öffentliche VODs und Clips. Kein Login-, DRM- oder Bezahlschranken-Umgehen. Die Veröffentlichung bei TikTok bleibt manuell.</small>
           {linkPrepared && <div className="clip-url-progress" role="status"><p>{progress}</p><button className="secondary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> Falls nicht erkannt: Datei manuell auswählen</button></div>}
           {busy && autoLinkPipelineRef.current && <div className="clip-url-progress" role="status"><Generating label={progress || 'Video wird verarbeitet …'}/></div>}
         </div>
