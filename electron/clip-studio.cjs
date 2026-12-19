@@ -676,22 +676,24 @@ class ClipStudioService {
     let officialPage;
     let message;
     if (source.provider === 'youtube') {
-      officialPage = 'https://studio.youtube.com/';
-      message = 'YouTube Studio wurde geöffnet. Melde dich dort an und lade nur ein eigenes hochgeladenes Video herunter, für das YouTube dir die offizielle Downloadfunktion anbietet. Tasse AI erkennt die fertige Datei anschließend automatisch im Windows-Downloads-Ordner.';
+      // Yout documents this URL shape as a way to prefill a source video.
+      officialPage = 'https://yout.com/' + source.url;
+      message = 'Yout.com wurde mit deinem YouTube-Link geöffnet. Wähle dort MP4 und starte den Download. Speichere die Datei im Windows-Downloads-Ordner; Tasse AI startet danach automatisch Analyse, Schnitt und TikTok-Export.';
     } else if (source.provider === 'vimeo') {
       officialPage = source.url;
-      message = 'Vimeo wurde geöffnet. Melde dich an und nutze den Download-Button nur, wenn der Eigentümer den Download freigegeben hat. Tasse AI erkennt die fertige Datei anschließend automatisch im Windows-Downloads-Ordner.';
+      message = 'Vimeo wurde geöffnet. Nutze den Download-Button nur, wenn der Eigentümer den Download freigegeben hat. Speichere die Datei im Windows-Downloads-Ordner; Tasse AI startet danach automatisch Analyse, Schnitt und TikTok-Export.';
     } else if (source.kind === 'twitch-clip') {
-      officialPage = 'https://dashboard.twitch.tv/content/clips';
-      message = 'Der Twitch Clip Manager wurde geöffnet. Nutze dort die offizielle Downloadfunktion, sofern sie für diesen Clip verfügbar ist. Tasse AI erkennt die fertige Datei anschließend automatisch im Windows-Downloads-Ordner.';
+      officialPage = 'https://clipsey.com/';
+      message = 'Clipsey wurde geöffnet. Dein Twitch-Link liegt in der Zwischenablage: füge ihn dort ein und starte den MP4-Download. Speichere die Datei im Windows-Downloads-Ordner; Tasse AI startet danach automatisch Analyse, Schnitt und TikTok-Export.';
     } else {
-      officialPage = 'https://dashboard.twitch.tv/content/video-producer';
-      message = 'Der Twitch Video Producer wurde geöffnet. Nutze dort die offizielle Downloadfunktion für dein eigenes bzw. autorisiertes VOD. Tasse AI erkennt die fertige Datei anschließend automatisch im Windows-Downloads-Ordner.';
+      officialPage = 'https://clipsey.com/twitch-vod-downloader';
+      message = 'Clipsey VOD Downloader wurde geöffnet. Dein Twitch-Link liegt in der Zwischenablage: füge ihn dort ein, wähle die Qualität und starte den MP4-Download. Wähle den Windows-Downloads-Ordner; danach startet Tasse AI automatisch Analyse, Schnitt und TikTok-Export.';
     }
     return {
       provider: source.provider,
       kind: source.kind,
       videoId: source.videoId,
+      sourceUrl: source.url,
       officialPage,
       message,
     };
