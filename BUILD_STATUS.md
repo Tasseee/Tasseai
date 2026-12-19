@@ -15,3 +15,10 @@
 1. `Start-TasseAI.cmd` starten; das Setup installiert die npm-Abhängigkeiten.
 2. Nach erfolgreicher Einrichtung sollte `npm test` erneut ausgeführt und `npm run build` erfolgreich beendet werden.
 3. Anschließend Schnellmodus, Nachdenken (Qwen3), Deep Research, Coding Studio, Live Preview, Git, Modellmanager, Multi-Agent, PC-Aktionen und Sprachfunktionen einzeln testen.
+
+
+## Clip Studio – 0.4.0 Alpha Preview
+- Neue transkriptbasierte Clip-Pipeline, lokale Tool-Konfiguration und Clip-Exportoberfläche ergänzt.
+- Zusätzliche Unit-Tests für SRT-Parsing, Chunking, Zeitgrenzen, Deduplizierung und Untertitel-Zeitverschiebung hinzugefügt.
+- Der Testlauf dieser neuen Branch-Version ist noch auszuführen. Die vorherigen 39 Tests beziehen sich auf 0.3.0 Alpha.
+- FFmpeg-/whisper.cpp-Integrationslauf, echter Windows-Export, Audio-/Transkriptqualität und Electron-UI müssen auf Windows 11 geprüft werden.

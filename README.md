@@ -1,4 +1,4 @@
-# Tasse AI 0.3.0 Alpha – Local AI Workspace
+# Tasse AI 0.4.0 Alpha Preview – Local AI Workspace
 
 Tasse AI ist eine Windows-Desktop-Anwendung auf Basis von **Node.js, Electron, React und Vite**. Chat, Coding-Agent und Multi-Agent verwenden lokale Modelle über Ollama unter `http://127.0.0.1:11434`. Es sind keine OpenAI-, ChatGPT-, DeepSeek- oder sonstigen Cloud-LLM-API-Schlüssel erforderlich.
 
@@ -134,3 +134,36 @@ In der hier verwendeten Arbeitsumgebung war kein vollständiger npm-Dependency-I
 - Ollama GGUF-Import: https://github.com/ollama/ollama/blob/main/docs/import.mdx
 - Ollama Windows: https://ollama.com/download/windows
 - Electron: https://www.electronjs.org/docs/latest/
+
+
+## Clip Studio – 0.4.0 Alpha Preview
+
+Clip Studio erkennt redaktionell interessante Stellen in langen Videos und bereitet kurze Clips vor. Die Verarbeitung ist lokal:
+
+1. FFprobe liest Videolänge und Streams.
+2. FFmpeg extrahiert Mono-Audio mit 16 kHz.
+3. whisper.cpp erstellt ein Transkript mit Zeitstempeln.
+4. Das lokale Ollama-Modell bewertet die Transkriptabschnitte anhand eines Profils: Universal, Gaming/Minecraft, Podcast/Stream, Reaction oder Tutorial/Wissen.
+5. FFmpeg rendert die ausgewählten Clips. Der Export enthält MP4, Cover-Bilder, zeitlich passende SRT-Untertitel, einen Beschreibungstext mit Hashtags und eine Exportübersicht.
+
+Der Highlight-Score ist eine redaktionelle Einschätzung aus Transkript und Kontext, keine Vorhersage von Aufrufen oder Viralität. Diese Alpha analysiert noch keine visuellen Spielereignisse, Kamerabewegungen oder Gesichtsausdrücke. Das 9:16-Layout nutzt einen weichgezeichneten Hintergrund und setzt das vollständige Ausgangsbild davor, damit beim Gameplay nicht einfach große Teile des Bildes abgeschnitten werden.
+
+### Clip-Werkzeuge einrichten
+
+- FFmpeg und FFprobe installieren und entweder in PATH aufnehmen oder im Clip Studio die jeweiligen EXE-Dateien auswählen.
+- Eine Windows-Version von whisper.cpp mit whisper-cli.exe bereitstellen und auswählen.
+- Ein passendes lokales GGML-Whisper-Modell (.bin) auswählen. Ein kleines oder mittleres Modell ist ein sinnvoller Startpunkt; die Transkriptionsgeschwindigkeit hängt stark von CPU und Build ab.
+- Sicherstellen, dass Ollama läuft und ein lokales Modell installiert ist (standardmäßig qwen3:4b).
+
+Die ausgewählten Dateipfade werden lokal im Tasse-AI-User-Data-Ordner gespeichert. Videos, temporäre Audiodateien, Transkripte und fertige Clips werden nicht an einen Cloud-KI-Dienst gesendet. Vor der Transkription prüft Tasse AI den verfügbaren freien Speicher anhand einer konservativen WAV-Schätzung. Der erste Clip-Lauf kann je nach Videolänge und Whisper-Modell lange dauern.
+
+### TikTok
+
+Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-fertige Dateien und Metadaten, damit du jeden Clip prüfen und selbst hochladen kannst. Eine offizielle Direct-Post-Anbindung wird nicht als verfügbar dargestellt, solange TikTok App-Prüfung, Berechtigungen und die für den konkreten Anwendungsfall geltenden Richtlinien nicht erfüllt sind. Verwende nur Material, dessen Bearbeitung und Veröffentlichung dir erlaubt ist, und beachte die HugoSMP-Kampagnenregeln.
+
+### Grenzen dieser Preview
+
+- Untertitel werden als SRT-Datei exportiert; sie sind in dieser Alpha noch nicht fest ins Bild eingebrannt.
+- Das Cover ist ein automatisch gewählter Frame aus dem Clip; eine manuelle Cover-Auswahl folgt später.
+- Whisper.cpp wird vom Nutzer bereitgestellt; Tasse AI lädt keine unbekannten EXE-Dateien oder Modellgewichte ungeprüft herunter.
+- Die Windows-Electron-Oberfläche, Medienwerkzeuge, tatsächliche Clipqualität und lokale GPU-/CPU-Leistung müssen auf Windows 11 getestet werden.

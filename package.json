@@ -1,6 +1,6 @@
 {
   "name": "tasse-ai",
-  "version": "0.3.0",
+  "version": "0.4.0-alpha.1",
   "private": true,
   "description": "Tasse AI - local-first chat and coding workspace",
   "main": "electron/main.cjs",
