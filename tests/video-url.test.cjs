@@ -23,6 +23,17 @@ test('YouTube Shorts, youtu.be and Twitch VOD links are supported', () => {
   assert.equal(twitch.videoId, '1234567890');
 });
 
+test('Vimeo video links are supported while non-video Vimeo pages are rejected', () => {
+  const normal = validateSupportedVideoUrl('https://vimeo.com/123456789?share=copy', true);
+  assert.equal(normal.provider, 'vimeo');
+  assert.equal(normal.kind, 'vimeo-video');
+  assert.equal(normal.videoId, '123456789');
+  assert.equal(normal.url, 'https://vimeo.com/123456789?share=copy');
+  const player = validateSupportedVideoUrl('https://player.vimeo.com/video/123456789', true);
+  assert.equal(player.url, 'https://vimeo.com/123456789');
+  assert.throws(() => validateSupportedVideoUrl('https://vimeo.com/categories/animation', true), /einzelnes Video/);
+});
+
 test('Twitch clips are supported but channels and live streams are rejected', () => {
   assert.equal(validateSupportedVideoUrl('https://clips.twitch.tv/SomeClipSlug_123', true).kind, 'twitch-clip');
   assert.equal(validateSupportedVideoUrl('https://www.twitch.tv/channelname/clip/SomeClipSlug_123', true).kind, 'twitch-clip');
