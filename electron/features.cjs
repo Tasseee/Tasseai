@@ -488,7 +488,7 @@ class MultiAgentService {
           task: `Setze die vollständige Aufgabe in sicheren, verbundenen Schritten um. Arbeite jeden Punkt des Teamplans ab und prüfe vor dem Abschluss die gesamte Nutzeranforderung. Beende die Aufgabe nicht nach einer einzelnen kleinen Änderung oder einer Schaltfläche.\n${plan.steps.map((step, index) => `${index + 1}. ${step}`).join('\n')}\n\nHauptaufgabe: ${input.task}\nErstelle nur überprüfbare Dateivorschläge. Wende nichts selbst an.`,
           model: input.model,
           contextLength: input.contextLength || 4096,
-          maxSteps: input.maxSteps || 48,
+          maxSteps: input.maxSteps || 64,
         }, event => {
           if (event.type === 'complete') {
             send({ type: 'multiagent_progress', role: 'Implementer', status: 'completed', message: event.summary || 'Änderungsvorschläge wurden vorbereitet.' });

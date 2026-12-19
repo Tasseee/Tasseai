@@ -326,7 +326,7 @@ export default function CodingView({ health }) {
     setError(''); setNotice(''); setEvents([]); setBusy(true); pendingRun.current = true; activeRunRef.current = null;
     recordProjectActivity({ type: 'Aufgabe gestartet', detail: task.slice(0, 160), task });
     try {
-      const payload = { workspaceId: workspace.id, task, model: resolvedAgentModel, contextLength: Number(localStorage.getItem('tasse.context') || 4096), maxSteps: 48, workspaceName: workspace.displayName };
+      const payload = { workspaceId: workspace.id, task, model: resolvedAgentModel, contextLength: Number(localStorage.getItem('tasse.context') || 4096), maxSteps: 64, workspaceName: workspace.displayName };
       const result = multiAgentMode ? await window.tasse.startMultiAgent(payload) : await window.tasse.startAgent(payload);
       setActiveRunType(multiAgentMode ? 'multi' : 'single');
       if (runEndedEarly.current.has(result.id)) {
@@ -525,6 +525,7 @@ ${selected.relativePath}`)) return;
         <div className="beginner-safety-note"><ShieldCheck size={15}/><span><strong>Sicher arbeiten:</strong> Tasse AI schreibt nie ungefragt Dateien. Vorhandene Dateien werden vor einer Übernahme gesichert. Änderungen lassen sich danach rückgängig machen.</span></div>
         <label className="beginner-prompt-label" htmlFor="beginner-coding-task">Beschreibe deine eigene Idee</label>
         <textarea id="beginner-coding-task" className="beginner-prompt" value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Zum Beispiel: Mach die Startseite schöner, füge einen Button hinzu oder finde heraus, warum mein Spiel nicht startet …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
+        <small className="agent-batch-hint">Ein Auftrag kann mehrere zusammenhängende Dateien umfassen. Tasse AI bereitet bis zu vier Vorschläge vor und prüft jeden einzeln.</small>
         <div className="debug-context">
           <label htmlFor="coding-debug-output">Fehlermeldung oder Konsolenausgabe (optional)</label>
           <textarea id="coding-debug-output" value={debugDetails} onChange={event => setDebugDetails(event.target.value)} placeholder="Kopiere hier den roten Fehler, Stacktrace oder die Ausgabe aus dem Terminal hinein …" rows={3} disabled={!workspace || Boolean(activeRun)}/>
@@ -622,6 +623,7 @@ ${selected.relativePath}`)) return;
               </select></div>}
               <label className="multi-agent-toggle"><input type="checkbox" checked={multiAgentMode} onChange={event => setMultiAgentMode(event.target.checked)} disabled={Boolean(activeRun)}/> <Users size={13}/> Multi-Agent (Planner → Implementer → Reviewer)</label>
               <textarea value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Was soll Tasse AI in deinem Projekt erledigen? Zum Beispiel: Analysiere den Fehler, finde alle betroffenen Stellen, repariere ihn und schlage passende Tests vor …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
+              <small className="agent-batch-hint">Größere Aufgaben dürfen mehrere Dateien enthalten. Jede Änderung bleibt ein eigener Vorschlag mit separater Prüfung.</small>
               <div className="agent-compose-footer"><span><ShieldCheck size={12}/> Änderungen werden erst nach deiner Freigabe übernommen.</span><button className="run-agent" disabled={!workspace || !agentTask.trim() || Boolean(activeRun) || busy || !health?.ok || !agentModelAvailable} onClick={runAgent}><Sparkles size={14}/>{activeRun ? 'Agent arbeitet …' : !agentModelAvailable ? 'Coding-Modell fehlt' : 'Aufgabe starten'}</button></div>
               {activeRun && <div className="agent-live-activity"><Generating label={agentActivityLabel(events.at(-1))} /></div>}
               <div className="agent-events">{events.length === 0 ? <div className="subpanel-empty">Der Agent plant, sucht im Projekt, liest Dateien und erstellt überprüfbare Änderungsvorschläge.</div> : events.map((event, index) => (

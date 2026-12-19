@@ -2,7 +2,8 @@ const crypto = require('node:crypto');
 const { SAFE_COMMANDS } = require('./services.cjs');
 
 const MAX_INLINE_READ_CHARS = 18000;
-const MAX_STEPS = 48;
+const MAX_STEPS = 64;
+const MAX_BATCH_PROPOSALS = 4;
 
 const PLAN_SCHEMA = {
   type: 'object',
@@ -56,6 +57,10 @@ const ACTION_SCHEMA = {
     { type: 'object', properties: { tool: { const: 'read_file' }, path: { type: 'string', maxLength: 1024 }, startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 } }, required: ['tool', 'path'], additionalProperties: false },
     { type: 'object', properties: { tool: { const: 'propose_write' }, path: { type: 'string', maxLength: 1024 }, content: { type: 'string' } }, required: ['tool', 'path', 'content'], additionalProperties: false },
     { type: 'object', properties: { tool: { const: 'propose_patch' }, path: { type: 'string', maxLength: 1024 }, edits: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', properties: { find: { type: 'string', minLength: 1, maxLength: 12000 }, replace: { type: 'string', maxLength: 20000 } }, required: ['find', 'replace'], additionalProperties: false } } }, required: ['tool', 'path', 'edits'], additionalProperties: false },
+    { type: 'object', properties: { tool: { const: 'propose_batch' }, actions: { type: 'array', minItems: 2, maxItems: MAX_BATCH_PROPOSALS, items: { oneOf: [
+      { type: 'object', properties: { tool: { const: 'propose_write' }, path: { type: 'string', maxLength: 1024 }, content: { type: 'string' } }, required: ['tool', 'path', 'content'], additionalProperties: false },
+      { type: 'object', properties: { tool: { const: 'propose_patch' }, path: { type: 'string', maxLength: 1024 }, edits: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', properties: { find: { type: 'string', minLength: 1, maxLength: 12000 }, replace: { type: 'string', maxLength: 20000 } }, required: ['find', 'replace'], additionalProperties: false } } }, required: ['tool', 'path', 'edits'], additionalProperties: false },
+    ] } } }, required: ['tool', 'actions'], additionalProperties: false },
     { type: 'object', properties: { tool: { const: 'propose_terminal' }, command: { type: 'string', maxLength: 200 }, cwd: { type: 'string', maxLength: 1024 } }, required: ['tool', 'command', 'cwd'], additionalProperties: false },
   ],
 };
@@ -111,6 +116,7 @@ ARBEITSQUALITÄT
 - Beende eine mehrteilige Aufgabe niemals direkt nach dem ersten Änderungsvorschlag. Prüfe jeden ursprünglichen Planpunkt und die dazugehörigen Diffs, bevor du finish anforderst.
 - Bevorzuge minimale, zusammenhängende Änderungen gegenüber vollständigen Neuschreibungen.
 - Bei mehreren zusammenhängenden Dateien berücksichtige ihre Imports, Typen, Schnittstellen und Aufrufstellen.
+- Bei Aufgaben mit mehreren zusammenhängenden Dateien darfst du 2 bis 4 Dateiänderungen mit propose_batch in einer strukturierten Antwort vorbereiten. Lies zuerst alle benötigten Quellen, halte die Dateien fachlich zusammen und erstelle keine unnötigen Platzhalter. Jede Datei wird anschließend einzeln validiert und unabhängig geprüft.
 - Prüfe Randfälle, Fehlerzustände, Datenvalidierung, asynchrone Abläufe und Ressourcenbereinigung.
 - Nach jedem Dateiänderungsvorschlag läuft ein unabhängiger lokaler Self-Review. Korrigiere konkrete blocker/major-Befunde, bevor du den Vorschlag zeigst.
 - Lies package.json/Projektkonfiguration und prüfe, welche Tests existieren. Ergänze oder aktualisiere bei Verhaltensänderungen passende automatisierte Tests als Dateivorschläge, wenn das Projekt ein Testframework hat. Nur einen Testbefehl vorzuschlagen reicht nicht als Testabdeckung.
@@ -253,6 +259,7 @@ class AgentService {
     let testReminderSent = false;
     let completionReviewAttempts = 0;
     const proposalEvidence = [];
+    const queuedActions = [];
     const messages = [{ role: 'system', content: SYSTEM }];
     const cancelled = () => signal.aborted;
     try {
@@ -313,12 +320,31 @@ class AgentService {
 
       for (let step = 0; step < req.maxSteps; step += 1) {
         if (cancelled()) throw new DOMException('Abgebrochen', 'AbortError');
-        messages.push({ role: 'user', content: `Wähle jetzt GENAU EINE nächste Aktion. Folge ALLEN noch offenen Planpunkten. Bei einer mehrteiligen Funktion baue die verbundenen Teile, statt nach einer kleinen sichtbaren Änderung abzubrechen. Prüfe nötige Aufrufstellen, Fehlerzustände und Tests. Wenn du eine Datei ändern willst, lies zuerst die betroffenen Stellen. Für kleine vollständig gelesene Dateien nutze propose_write; bei größeren Dateien nutze propose_patch mit eindeutigen Originaltextankern. Nutze search_files, wenn du Funktionen oder Verwendungen finden musst. Erlaubte Terminal-Befehle: ${Object.keys(SAFE_COMMANDS).join(', ')}. Antworte nur als JSON-Objekt.` });
-        const actionContext = fitMessages(messages, req.contextLength);
-        const raw = await this.ollama.completeJson(req.model, actionContext, req.contextLength, signal, ACTION_SCHEMA);
-        if (cancelled()) throw new DOMException('Abgebrochen', 'AbortError');
-        const action = parseAction(raw);
-        messages.push({ role: 'assistant', content: JSON.stringify(action) });
+        let action;
+        let actionContext;
+        if (queuedActions.length) {
+          const queued = queuedActions.shift();
+          action = queued.action;
+          actionContext = queued.context;
+          messages.push({ role: 'user', content: `Verarbeite jetzt den nächsten geprüften Teil des Mehrdatei-Auftrags: ${action.path}. Erstelle genau diesen Dateivorschlag; die übrigen Teile werden danach einzeln bearbeitet.` });
+          messages.push({ role: 'assistant', content: JSON.stringify(action) });
+          emit({ type: 'step', runId, label: `Bereite ${action.path} vor (${queuedActions.length + 1} weitere Teile im Auftrag)`, status: 'started' });
+        } else {
+          messages.push({ role: 'user', content: `Wähle die nächste sinnvolle Aktion und arbeite ALLE offenen Planpunkte ab. Bei einer mehrteiligen Funktion baue die verbundenen Teile statt nach einer kleinen sichtbaren Änderung abzubrechen. Prüfe Aufrufstellen, Fehlerzustände und Tests. Lies alle benötigten Quellen vor einer Änderung. Für kleine vollständig gelesene Dateien nutze propose_write; für größere Dateien propose_patch. Wenn 2 bis 4 zusammenhängende Dateien geändert werden müssen und alle benötigten Inhalte bereits gelesen wurden, nutze propose_batch, damit die Änderungen gemeinsam geplant, aber anschließend einzeln geprüft werden. Keine unabhängigen oder leeren Platzhalter-Dateien erstellen. Nutze search_files für Aufrufstellen. Erlaubte Terminal-Befehle: ${Object.keys(SAFE_COMMANDS).join(', ')}. Antworte nur als JSON-Objekt.` });
+          actionContext = fitMessages(messages, req.contextLength);
+          const raw = await this.ollama.completeJson(req.model, actionContext, req.contextLength, signal, ACTION_SCHEMA);
+          if (cancelled()) throw new DOMException('Abgebrochen', 'AbortError');
+          const parsed = parseAction(raw);
+          if (parsed.tool === 'propose_batch') {
+            messages.push({ role: 'assistant', content: JSON.stringify(parsed) });
+            queuedActions.push(...parsed.actions.map(item => ({ action: item, context: actionContext })));
+            emit({ type: 'step', runId, label: `${parsed.actions.length} zusammenhängende Dateiänderungen werden einzeln vorbereitet und geprüft`, status: 'started' });
+            messages.push({ role: 'user', content: `TOOL-ERGEBNIS propose_batch: ${parsed.actions.length} Dateiänderungen wurden als zusammengehöriger Auftrag angenommen. Jede Datei wird separat validiert und unabhängig reviewed. Es wurde noch keine Datei geschrieben oder übernommen.` });
+            continue;
+          }
+          action = parsed;
+          messages.push({ role: 'assistant', content: JSON.stringify(action) });
+        }
 
         if (action.tool === 'finish') {
           if (unresolvedReviewPaths.size > 0) {
@@ -704,6 +730,19 @@ function invalidCompletionReview() {
 
 function parseAction(raw) {
   const value = parseObject(raw);
+  if (value.tool === 'propose_batch') {
+    exactKeys(value, ['tool', 'actions']);
+    if (!Array.isArray(value.actions) || value.actions.length < 2 || value.actions.length > MAX_BATCH_PROPOSALS) throw invalidAction();
+    const actions = value.actions.map(item => parseAction(JSON.stringify(item)));
+    const paths = new Set();
+    for (const action of actions) {
+      if (!['propose_write', 'propose_patch'].includes(action.tool)) throw invalidAction();
+      const key = action.path.replace(/\\/g, '/').replace(/\\/+/g, '/').replace(/^\\.\\//, '').toLocaleLowerCase('en-US');
+      if (paths.has(key)) throw new Error('Ein Mehrdatei-Auftrag darf dieselbe Datei nicht zweimal enthalten.');
+      paths.add(key);
+    }
+    return { tool: 'propose_batch', actions };
+  }
   if (value.tool === 'finish') {
     exactKeys(value, ['tool', 'summary']);
     if (typeof value.summary !== 'string' || value.summary.length > 2500) throw invalidAction();
@@ -818,7 +857,7 @@ function fitMessages(messages, contextLength) {
 }
 
 module.exports = {
-  AgentService, parseAction, fitMessages, hasReadContentInContext, selectProjectContextFiles,
+  AgentService, parseAction, fitMessages, hasReadContentInContext, selectProjectContextFiles, MAX_STEPS, MAX_BATCH_PROPOSALS,
   validateCompletionReview, taskNeedsImplementation, buildReviewDiff,
   PLAN_SCHEMA, ACTION_SCHEMA, REVIEW_SCHEMA, COMPLETION_SCHEMA, COMPLETION_SYSTEM, REVIEW_SYSTEM,
 };

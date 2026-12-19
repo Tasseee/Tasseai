@@ -4,6 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   validateCompletionReview,
+  AgentService,
+  parseAction,
+  ACTION_SCHEMA,
+  MAX_STEPS,
+  MAX_BATCH_PROPOSALS,
   selectProjectContextFiles,
   hasReadContentInContext,
   taskNeedsImplementation,
@@ -146,4 +151,121 @@ test('automatically loaded project configuration is recognized as actual read co
   }];
   assert.equal(hasReadContentInContext(context, 'package.json'), true);
   assert.equal(hasReadContentInContext(context, 'src/App.jsx'), false);
+});
+
+
+test('coding agent supports bounded multi-file proposal batches', () => {
+  const batchSchema = ACTION_SCHEMA.oneOf.find(item => item.properties?.tool?.const === 'propose_batch');
+  assert.ok(batchSchema);
+  assert.equal(batchSchema.properties.actions.minItems, 2);
+  assert.equal(batchSchema.properties.actions.maxItems, MAX_BATCH_PROPOSALS);
+  assert.equal(MAX_BATCH_PROPOSALS, 4);
+  assert.equal(MAX_STEPS, 64);
+  const parsed = parseAction(JSON.stringify({
+    tool: 'propose_batch',
+    actions: [
+      { tool: 'propose_write', path: 'src/ui.js', content: 'export const ui = true;' },
+      { tool: 'propose_patch', path: 'src/logic.js', edits: [{ find: 'oldValue', replace: 'newValue' }] },
+    ],
+  }));
+  assert.equal(parsed.tool, 'propose_batch');
+  assert.deepEqual(parsed.actions.map(item => item.path), ['src/ui.js', 'src/logic.js']);
+});
+
+test('multi-file batches reject duplicate paths, unsupported actions and oversized groups', () => {
+  assert.throws(() => parseAction(JSON.stringify({
+    tool: 'propose_batch',
+    actions: [
+      { tool: 'propose_write', path: 'src/App.jsx', content: 'one' },
+      { tool: 'propose_write', path: 'src/app.jsx', content: 'two' },
+    ],
+  })), /nicht zweimal enthalten/);
+  assert.throws(() => parseAction(JSON.stringify({
+    tool: 'propose_batch',
+    actions: [
+      { tool: 'finish', summary: 'zu früh' },
+      { tool: 'propose_write', path: 'src/App.jsx', content: 'one' },
+    ],
+  })), /nicht erlaubten Tool-Aufruf/);
+  assert.throws(() => parseAction(JSON.stringify({
+    tool: 'propose_batch',
+    actions: Array.from({ length: 5 }, (_, index) => ({
+      tool: 'propose_write', path: 'src/file' + index + '.js', content: 'value',
+    })),
+  })), /nicht erlaubten Tool-Aufruf/);
+});
+
+test('one multi-file response creates separately reviewed proposals for every related file', async () => {
+  const planSteps = ['Projektstruktur untersuchen', 'Zusammenhängende Dateien erstellen', 'Integration und Tests prüfen'];
+  const outputs = [
+    { kind: 'plan', steps: planSteps },
+    { tool: 'propose_batch', actions: [
+      { tool: 'propose_write', path: 'src/ui.js', content: 'export const buttonLabel = "Start";' },
+      { tool: 'propose_write', path: 'src/logic.js', content: 'export function start() { return true; }' },
+    ] },
+    { decision: 'pass', summary: 'Die UI-Datei ist stimmig.', issues: [] },
+    { decision: 'pass', summary: 'Die Logik-Datei ist stimmig.', issues: [] },
+    { tool: 'propose_terminal', command: 'npm test', cwd: '.' },
+    { tool: 'finish', summary: 'Zwei verbundene Dateivorschläge wurden vorbereitet.' },
+    {
+      ready: true,
+      planChecks: planSteps.map((_, step) => ({
+        step,
+        status: 'complete',
+        evidence: 'Der Punkt wird durch die vorbereiteten Dateivorschläge belegt.',
+        files: [step === 0 ? 'package.json' : step === 1 ? 'src/ui.js' : 'src/logic.js'],
+      })),
+      missingRequirements: [],
+      nextActions: [],
+      verificationPending: ['npm test wurde nur vorgeschlagen und nicht ausgeführt.'],
+      summary: 'Alle drei Planpunkte sind durch die gelesenen oder vorgeschlagenen Dateien abgedeckt.',
+    },
+  ];
+  const created = [];
+  const emitted = [];
+  const workspaces = {
+    tree: async () => [{ kind: 'file', relativePath: 'package.json', size: 33 }],
+    read: async () => ({
+      relativePath: 'package.json',
+      content: '{"scripts":{"test":"node --test"}}',
+      size: 33,
+      revision: 'package-revision',
+    }),
+    assertWritable: async (_id, relativePath) => ({ relativePath, exists: false }),
+    resolveDirectory: async () => ({ relativePath: '.' }),
+  };
+  const proposals = {
+    propose: async (_id, relativePath, content) => {
+      const proposal = {
+        id: 'proposal-' + created.length,
+        relativePath,
+        isNewFile: true,
+        diff: [{ kind: 'insert', line: content }],
+      };
+      created.push(proposal);
+      return proposal;
+    },
+  };
+  const ollama = {
+    completeJson: async () => {
+      const next = outputs.shift();
+      if (!next) throw new Error('Unerwarteter zusätzlicher Modellaufruf.');
+      return JSON.stringify(next);
+    },
+  };
+  const agent = new AgentService(workspaces, proposals, ollama);
+  await agent.execute('batch-test', {
+    workspaceId: 'workspace-test',
+    task: 'Erstelle eine verbundene Funktion mit Oberfläche und Logik.',
+    model: 'test-model',
+    contextLength: 4096,
+    maxSteps: 12,
+  }, event => emitted.push(event), new AbortController().signal);
+
+  assert.deepEqual(created.map(item => item.relativePath), ['src/ui.js', 'src/logic.js']);
+  assert.equal(emitted.filter(event => event.type === 'proposal').length, 2);
+  assert.equal(emitted.filter(event => event.type === 'self_review' && event.status === 'pass').length, 2);
+  assert.ok(emitted.some(event => event.type === 'step' && /2 zusammenhängende Dateiänderungen/.test(event.label)));
+  assert.ok(emitted.some(event => event.type === 'complete'));
+  assert.equal(outputs.length, 0);
 });

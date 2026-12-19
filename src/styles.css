@@ -1869,3 +1869,12 @@ input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus, select:f
   color: #e8e4ff;
   cursor: pointer;
 }
+
+
+.agent-batch-hint {
+  display: block;
+  margin-top: 8px;
+  color: #91a0b6;
+  font-size: 10px;
+  line-height: 1.55;
+}
