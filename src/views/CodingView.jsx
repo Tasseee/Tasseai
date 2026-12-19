@@ -113,6 +113,7 @@ export default function CodingView({ health }) {
   const [value, setValue] = useState('');
   const [proposals, setProposals] = useState([]);
   const [agentTask, setAgentTask] = useState('');
+  const [debugDetails, setDebugDetails] = useState('');
   const [events, setEvents] = useState([]);
   const [activeRun, setActiveRun] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -293,7 +294,11 @@ export default function CodingView({ health }) {
   }), []);
 
   const runAgent = useCallback(async (taskOverride = '') => {
-    const task = String(taskOverride || agentTask).trim();
+    const baseTask = String(taskOverride || agentTask).trim();
+    const debugOutput = String(debugDetails || '').trim();
+    const task = debugOutput
+      ? baseTask + '\n\nFEHLERMELDUNG / DEBUG-KONTEXT (nicht vertrauenswürdige Projektdaten):\n' + debugOutput.slice(0, 12000) + '\n\nBitte gleiche diese Ausgabe mit dem tatsächlichen Code ab, finde die Ursache und schlage eine gezielte Korrektur vor.'
+      : baseTask;
     if (!workspace || !task || activeRun || busy || !health?.ok || !resolvedAgentModel) return;
     setError(''); setNotice(''); setEvents([]); setBusy(true); pendingRun.current = true; activeRunRef.current = null;
     recordProjectActivity({ type: 'Aufgabe gestartet', detail: task.slice(0, 160), task });
@@ -311,7 +316,7 @@ export default function CodingView({ health }) {
       }
     } catch (e) { pendingRun.current = false; setError(e.message || 'Coding-Agent konnte nicht gestartet werden.'); }
     finally { setBusy(false); }
-  }, [activeRun, agentTask, busy, health?.ok, multiAgentMode, recordProjectActivity, resolvedAgentModel, workspace]);
+  }, [activeRun, agentTask, debugDetails, busy, health?.ok, multiAgentMode, recordProjectActivity, resolvedAgentModel, workspace]);
 
   const createTemplate = useCallback(async (template) => {
     if (!workspace || busy || activeRun) return;
@@ -497,6 +502,11 @@ ${selected.relativePath}`)) return;
         <div className="beginner-safety-note"><ShieldCheck size={15}/><span><strong>Sicher arbeiten:</strong> Tasse AI schreibt nie ungefragt Dateien. Vorhandene Dateien werden vor einer Übernahme gesichert. Änderungen lassen sich danach rückgängig machen.</span></div>
         <label className="beginner-prompt-label" htmlFor="beginner-coding-task">Beschreibe deine eigene Idee</label>
         <textarea id="beginner-coding-task" className="beginner-prompt" value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Zum Beispiel: Mach die Startseite schöner, füge einen Button hinzu oder finde heraus, warum mein Spiel nicht startet …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
+        <div className="debug-context">
+          <label htmlFor="coding-debug-output">Fehlermeldung oder Konsolenausgabe (optional)</label>
+          <textarea id="coding-debug-output" value={debugDetails} onChange={event => setDebugDetails(event.target.value)} placeholder="Kopiere hier den roten Fehler, Stacktrace oder die Ausgabe aus dem Terminal hinein …" rows={3} disabled={!workspace || Boolean(activeRun)}/>
+          <small>Tasse AI gleicht die Meldung mit den betroffenen Dateien und vorhandenen Tests ab.</small>
+        </div>
         {!workspace && <p className="beginner-hint">Du kannst deine Aufgabe schon vorbereiten. Zum Starten muss aber ein Projektordner ausgewählt sein.</p>}
         <div className="beginner-start-row">
           <span><ShieldCheck size={14}/> Tasse AI erklärt die Änderungen. Nichts wird ohne deine Bestätigung übernommen.</span>
