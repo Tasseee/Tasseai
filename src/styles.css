@@ -991,3 +991,69 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 .command-palette-search .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+
+/* TASSE AI — automatic clip setup, code export and focused debugging */
+.clip-tool-state {
+  align-self: center;
+  color: #8b98ad;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+.clip-tool:has(.clip-tool-dot.ok) .clip-tool-state { color: #80d8b2; }
+.debug-context {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid rgba(135, 152, 181, .2);
+  border-radius: 10px;
+  background: rgba(15, 21, 32, .62);
+}
+.debug-context label {
+  color: #c1cbe0;
+  font-size: 9px;
+  font-weight: 700;
+}
+.debug-context textarea {
+  width: 100%;
+  min-height: 74px;
+  resize: vertical;
+  padding: 10px 11px;
+  border: 1px solid #344055;
+  border-radius: 8px;
+  outline: 0;
+  background: #0c121c;
+  color: #dce5f2;
+  font: 10px/1.6 'Cascadia Code', Consolas, monospace;
+}
+.debug-context textarea:focus { border-color: #8172dc; box-shadow: 0 0 0 3px rgba(129,114,220,.1); }
+.debug-context textarea::placeholder { color: #718096; }
+.debug-context small { color: #8190a6; font-size: 8px; line-height: 1.5; }
+.code-save-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  min-height: 35px;
+  padding: 7px 12px;
+  border-top: 1px solid rgba(128, 143, 167, .11);
+  background: #111823;
+}
+.code-save-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(145, 130, 244, .28);
+  border-radius: 7px;
+  padding: 6px 9px;
+  background: rgba(126, 109, 232, .13);
+  color: #d9d2ff;
+  font-size: 9px;
+  font-weight: 700;
+}
+.code-save-row button:hover:not(:disabled) { background: rgba(126, 109, 232, .24); border-color: #8e80e8; }
+.code-save-row button:disabled { opacity: .6; cursor: wait; }
+.code-save-row span { color: #8fd8b6; font-size: 8px; }
