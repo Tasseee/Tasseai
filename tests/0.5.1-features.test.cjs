@@ -53,10 +53,12 @@ test('coding changes require confirmation and the project history persists local
   assert.match(view, /Änderung rückgängig gemacht/);
 });
 
-test('the first-run UI is a setup helper, not an explain-me button', () => {
+test('there is no dedicated explain-me button in the beginner UI', () => {
   const wizard = read('src/components/FirstRunWizard.jsx');
-  assert.doesNotMatch(wizard, /Erklär mir das/);
-  assert.doesNotMatch(wizard, /Erkläre mir das/);
+  const coding = read('src/views/CodingView.jsx');
+  assert.doesNotMatch(wizard, /Erklär mir das|Erkläre mir das/);
+  assert.doesNotMatch(coding, /Code erklären lassen|Erklär mir das/);
+  assert.match(coding, /Eine neue Funktion einbauen/);
 });
 
 
