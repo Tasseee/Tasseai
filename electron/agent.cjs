@@ -248,7 +248,76 @@ class AgentService {
             emit({ type: 'step', runId, label: 'Prüfe, ob ein passender Test-/Build-Befehl vorgeschlagen wurde', status: 'started' });
             continue;
           }
-          emit({ type: 'complete', runId, summary: action.summary.slice(0, 2500) });
+          completionReviewAttempts += 1;
+          emit({ type: 'completion_review', runId, attempt: completionReviewAttempts, message: 'Vergleicht die ursprüngliche Aufgabe mit allen Planpunkten und den tatsächlichen Diffs …' });
+          let completion;
+          try {
+            const readPaths = [...revisions.keys()];
+            const proposed = proposalEvidence.map(item => ({
+              path: item.relativePath,
+              kind: item.isNewFile ? 'new file' : 'change',
+              review: item.reviewStatus,
+              diff: item.diff,
+            }));
+            const reviewMessages = [
+              { role: 'system', content: COMPLETION_SYSTEM },
+              { role: 'user', content: [
+                'URSPRÜNGLICHE NUTZERAUFGABE:',
+                req.task.slice(0, 8000),
+                '',
+                'URSPRÜNGLICHER ARBEITSPLAN:',
+                ...plan.steps.map((item, index) => String(index) + '. ' + item),
+                '',
+                'DATEIEN, DIE TATSÄCHLICH GELESEN WURDEN:',
+                readPaths.join('\n') || '(keine)',
+                '',
+                'TATSÄCHLICHE DATEIÄNDERUNGSVORSCHLÄGE UND DIFF-AUSZÜGE:',
+                JSON.stringify(proposed).slice(0, 26000) || '(keine)',
+                '',
+                'TEST-/BUILD-VORSCHLÄGE:',
+                hasTestProposal ? 'Mindestens ein passender Test-/Build-Befehl wurde als Vorschlag erstellt, aber NICHT ausgeführt.' : 'Kein Test-/Build-Vorschlag wurde erstellt.',
+                '',
+                'REVIEW-STATUS:',
+                unresolvedReviewPaths.size ? 'Es bestehen offene Review-Befunde.' : 'Keine offenen blocker/major Review-Befunde.',
+                '',
+                'Bewerte jeden Planpunkt anhand der echten Diffs. Nenne als files nur Pfade aus der Liste der gelesenen/geänderten Dateien. Erfinde keine Testausgaben.',
+              ].join('\n') },
+            ];
+            const rawReview = await this.ollama.completeJson(req.model, reviewMessages, Math.min(req.contextLength, 8192), signal, COMPLETION_SCHEMA, { maxTokens: 1800, keepAlive: '4m' });
+            completion = validateCompletionReview(parseObject(rawReview), plan.steps, readPaths, proposalEvidence.map(item => item.relativePath), taskNeedsImplementation(req.task));
+          } catch (error) {
+            if (signal.aborted || error.name === 'AbortError') throw error;
+            completion = {
+              ready: false,
+              summary: 'Die unabhängige Abschlussprüfung konnte nicht sicher bestätigen, dass alle Anforderungen umgesetzt sind.',
+              missingRequirements: [String(error.message || 'Abschlussprüfung nicht verfügbar').slice(0, 300)],
+              nextActions: ['Prüfe die noch offenen Planpunkte und starte die unabhängige Abschlussprüfung erneut.'],
+              verificationPending: [],
+            };
+          }
+          if (!completion.ready) {
+            emit({ type: 'completion_review', runId, attempt: completionReviewAttempts, ready: false, summary: completion.summary,
+              missingRequirements: completion.missingRequirements, nextActions: completion.nextActions });
+            if (completionReviewAttempts >= 3) {
+              emit({ type: 'needs_attention', runId, summary: 'Die Aufgabe ist noch nicht sicher als vollständig bestätigt. ' + completion.summary,
+                missingRequirements: [...completion.missingRequirements, ...completion.nextActions].slice(0, 12) });
+              return;
+            }
+            messages.push({ role: 'user', content: [
+              'UNABHÄNGIGE ABSCHLUSSPRÜFUNG: Die Aufgabe ist noch NICHT fertig. Führe die fehlenden Implementierungsschritte aus und prüfe sie anhand der ursprünglichen Nutzeranforderung.',
+              completion.summary,
+              'Fehlende Anforderungen:',
+              ...(completion.missingRequirements.length ? completion.missingRequirements.map(x => '- ' + x) : ['- Abschlussbelege fehlen.']),
+              'Nächste konkrete Schritte:',
+              ...(completion.nextActions.length ? completion.nextActions.map(x => '- ' + x) : ['- Lies betroffene Dateien und ergänze die fehlenden Funktionen.']),
+              'Füge nicht nur einen Button oder Platzhalter hinzu. Lies den vorhandenen Code, verbinde die tatsächlichen Abläufe und erstelle für die vollständige Arbeit passende Änderungsvorschläge.',
+            ].join('\n') });
+            continue;
+          }
+          const pending = completion.verificationPending.length
+            ? '\nNoch nicht ausgeführte Prüfungen: ' + completion.verificationPending.join('; ')
+            : '';
+          emit({ type: 'complete', runId, summary: (action.summary + '\n\nUnabhängige Abnahme: ' + completion.summary + pending).slice(0, 2500) });
           return;
         }
 
