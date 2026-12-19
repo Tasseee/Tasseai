@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import Markdown from '../components/Markdown.jsx';
 import { createAssistantFilePayload, createCodeFilePayload } from '../utils/artifact-content.mjs';
-import { buildChatIntentGuidance } from '../utils/chat-intent.mjs';
+import { buildChatIntentGuidance, shouldAutoResearch } from '../utils/chat-intent.mjs';
 import Generating from '../components/Generating.jsx';
 
 const CHAT_MODEL = 'qwen3:4b';
@@ -243,7 +243,8 @@ export default function ChatView({ health, onOpenSettings }) {
       return;
     }
     if (!connected || !modelAvailable) { setError('Das ausgewählte lokale Modell ist nicht verfügbar. Öffne die Einstellungen und prüfe Ollama.'); return; }
-    setError(''); setResearchStatus(''); if (mode === 'research') setResearchSources([]); setInput(''); setBusy(true); pending.current = true; activeId.current = null;
+    const autoResearch = mode !== 'research' && shouldAutoResearch(prompt);
+    setError(''); setResearchStatus(autoResearch ? 'Ich prüfe deine Frage im Internet …' : ''); setResearchSources([]); setInput(''); setBusy(true); pending.current = true; activeId.current = null;
     const user = { id: crypto.randomUUID(), role: 'user', content: prompt, createdAt: Date.now() };
     const assistant = { id: crypto.randomUUID(), role: 'assistant', content: '', createdAt: Date.now() };
     const next = [...messages, user, assistant].slice(-100); setMessages(next);
@@ -251,7 +252,7 @@ export default function ChatView({ health, onOpenSettings }) {
       const contextLength = Number(localStorage.getItem('tasse.context') || 4096);
       const savedMemory = await window.tasse.listMemory('global').catch(() => memory);
       const requestMessages = [{ role: 'system', content: systemPrompt(mode, savedMemory, buildChatIntentGuidance(prompt)) }, ...selectContext([...messages, user], contextLength)];
-      const result = await window.tasse.startChat({ model, mode, contextLength, thinking: mode === 'think' || mode === 'research', maxTokens: mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536, messages: requestMessages });
+      const result = await window.tasse.startChat({ model, mode, contextLength, thinking: mode === 'think' || mode === 'research', maxTokens: mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536, messages: requestMessages, autoResearch });
       if (doneEarly.current.has(result.id)) { doneEarly.current.delete(result.id); pending.current = false; activeId.current = null; }
       else { activeId.current = result.id; pending.current = false; }
     } catch (e) { pending.current = false; activeId.current = null; setBusy(false); setError(e.message || 'Die lokale KI konnte nicht antworten.'); }
@@ -324,6 +325,6 @@ export default function ChatView({ health, onOpenSettings }) {
     {error && <div className="inline-error">{error}</div>}
     {(!connected || (connected && !modelAvailable)) && <div className="offline-banner"><Cpu size={16}/> {!connected ? 'Ollama ist noch nicht verbunden.' : `Das ausgewählte Modell ${model} ist nicht lokal installiert.`} Starte Start-TasseAI.cmd erneut, um Ollama zu starten oder das lokale Modell zu installieren. <button onClick={onOpenSettings}>Einstellungen öffnen</button></div>}
     <form className={`composer${busy ? ' working' : ''}`} onSubmit={event => { event.preventDefault(); send(); }}>{busy && <div className="tg-track"><i /></div>}{attachedVideo && <div className="chat-video-attachment"><Video size={15}/><span><strong>{attachedVideo.name}</strong><small>{Math.round(attachedVideo.duration)} Sekunden · bereit für die lokale Clip-Analyse</small></span><button type="button" onClick={() => setAttachedVideo(null)} title="Video entfernen"><X size={14}/></button></div>}<textarea ref={textarea} value={input} onChange={event => setInput(event.target.value)} placeholder={mode === 'research' ? 'Stelle eine Forschungsfrage …' : mode === 'coding' ? 'Beschreibe dein Coding-Problem …' : attachedVideo ? 'Schreibe: Mach TikTok-Clips daraus …' : 'Schreibe Tasse AI eine Nachricht …'} rows={2} disabled={!connected || !modelAvailable || busy} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/><div className="composer-bottom"><span><kbd>Enter</kbd> senden · <kbd>Shift + Enter</kbd> neue Zeile · {model}</span><div className="composer-actions"><button type="button" className="subtle-button" onClick={importChatVideo} disabled={busy} title="Video lokal importieren"><Video size={14}/> Video importieren</button>{(window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" className={`subtle-button voice-button ${listening ? 'active' : ''}`} onClick={() => listening ? recognitionRef.current?.stop() : startVoiceInput()} title="Spracherkennung (Windows-/Chromium-Sprachdienst möglich)"><Mic size={14}/>{listening ? 'Aufnahme stoppen' : 'Sprechen'}</button>}{busy ? <button type="button" className="send-button stop-button" onClick={stop}><Square size={14} fill="currentColor"/> Stoppen</button> : <button className="send-button" disabled={!input.trim() || !connected || !modelAvailable}><ArrowUp size={17}/></button>}</div></div></form>
-    <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Keine externen LLM-APIs · Deep Research nutzt öffentliche Websuche, Sprachaufnahme kann Windows-/Chromium-Dienste nutzen</div>
+    <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Keine externen LLM-APIs · Faktenfragen nutzen automatische öffentliche Websuche, Sprachaufnahme kann Windows-/Chromium-Dienste nutzen</div>
   </section>;
 }
