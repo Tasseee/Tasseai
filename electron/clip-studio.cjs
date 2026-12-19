@@ -190,7 +190,7 @@ function cleanName(value) {
 }
 function buildTikTokPostGuide(clips) {
   if (!Array.isArray(clips)) throw new Error('Clip-Liste ist ungültig.');
-  const safe = value => String(value || '').replace(/[\\u0000-\\u001F]/g, ' ').trim().slice(0, 500);
+  const safe = value => String(value || '').replace(/[\u0000-\u001F]/g, ' ').trim().slice(0, 500);
   const lines = [
     'TASSE AI – TIKTOK-POSTPAKET',
     '',
@@ -203,7 +203,7 @@ function buildTikTokPostGuide(clips) {
     const title = safe(clip.title) || 'Clip ' + (index + 1);
     const caption = safe(clip.caption) || title;
     const hashtags = Array.isArray(clip.hashtags)
-      ? [...new Set(clip.hashtags.map(tag => safe(tag).replace(/^#+/, '').replace(/[^\\p{L}\\p{N}_]/gu, '')).filter(Boolean))].slice(0, 8)
+      ? [...new Set(clip.hashtags.map(tag => safe(tag).replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean))].slice(0, 8)
       : [];
     lines.push(
       'CLIP ' + String(index + 1).padStart(2, '0'),
@@ -226,7 +226,7 @@ function buildTikTokPostGuide(clips) {
     '',
     'Tasse AI lädt nicht automatisch hoch und benötigt keine TikTok-Zugangsdaten.',
   );
-  return lines.join('\\n') + '\\n';
+  return lines.join('\n') + '\n';
 }
 function run(exe, args, options = {}) {
   return new Promise((resolve, reject) => {
