@@ -111,5 +111,6 @@ test('normal ChatView requests automatic lookups and main process uses quickRese
   assert.match(main, /ollama\.quickResearch\(messages, opts/);
   assert.match(main, /mode === 'research' \|\| autoResearch \? result/);
   assert.match(services, /Behalte die Originalschreibweise/);
+  assert.match(services, /private oder persönliche Daten/);
   assert.match(services, /Wenn die Treffer keine belastbare Zuordnung erlauben/);
 });
