@@ -176,7 +176,7 @@ export default function ChatView({ health, onOpenSettings }) {
     if (!flow) return;
     if (!flow.jobId && event.jobId) flow.jobId = event.jobId;
     if (flow.jobId && event.jobId && event.jobId !== flow.jobId) return;
-    if (event.type === 'progress' || event.type === 'export-progress') {
+    if (event.type === 'progress' || event.type === 'transcription-progress' || event.type === 'export-progress') {
       setResearchStatus(event.message || 'Video wird lokal verarbeitet …');
       return;
     }
