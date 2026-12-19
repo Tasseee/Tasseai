@@ -494,27 +494,6 @@ export default function CodingView({ health }) {
     } catch (e) { setError(e.message || 'Anwendung konnte nicht gestartet werden.'); }
   }, []);
 
-  const openProjectOnPc = useCallback(async () => {
-    if (!workspace) return;
-    if (!window.confirm(`Projektordner „${workspace.displayName}“ im Windows-Explorer öffnen?`)) return;
-    try { await window.tasse.openProjectFolder(workspace.id); setNotice('Projektordner im Explorer geöffnet.'); }
-    catch (e) { setError(e.message || 'Explorer konnte nicht geöffnet werden.'); }
-  }, [workspace]);
-  const openSelectedOnPc = useCallback(async () => {
-    if (!workspace || !selected) return;
-    if (!window.confirm(`Datei mit der auf Windows zugeordneten Anwendung öffnen?
-
-${selected.relativePath}`)) return;
-    try { await window.tasse.openProjectFile(workspace.id, selected.relativePath); setNotice('Datei in der Windows-Standardanwendung geöffnet.'); }
-    catch (e) { setError(e.message || 'Datei konnte nicht geöffnet werden.'); }
-  }, [selected, workspace]);
-  const launchAllowedApp = useCallback(async appId => {
-    const labels = { notepad: 'Editor', calculator: 'Rechner', explorer: 'Explorer' };
-    if (!window.confirm(`${labels[appId] || appId} unter Windows starten?`)) return;
-    try { await window.tasse.launchAllowedApp(appId); setNotice(`${labels[appId] || appId} wurde gestartet.`); }
-    catch (e) { setError(e.message || 'Anwendung konnte nicht gestartet werden.'); }
-  }, []);
-
   return (
     <section className="coding-page">
       <header className="page-topbar coding-topbar">
