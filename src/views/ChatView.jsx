@@ -19,6 +19,11 @@ const MODES = [
   { id: 'coding', label: 'Programmieren', hint: 'Hilfe bei Websites, Spielen und Apps', icon: Code2 },
 ];
 function loadMessages() { try { const x = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } }
+const CHAT_DRAFT_KEY = 'tasse.chatDraft.v1';
+function loadChatDraft() {
+  try { return localStorage.getItem(CHAT_DRAFT_KEY) || ''; }
+  catch { return ''; }
+}
 function selectContext(messages, contextLength) {
   const budget = Math.max(10000, Math.min(120000, contextLength * 3));
   const selected = []; let used = 0;
@@ -63,7 +68,7 @@ function systemPrompt(mode, memory, intentGuidance = '') {
 
 export default function ChatView({ health, onOpenSettings }) {
   const [messages, setMessages] = useState(loadMessages);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(loadChatDraft);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [fileNotice, setFileNotice] = useState('');
@@ -90,6 +95,12 @@ export default function ChatView({ health, onOpenSettings }) {
   const refreshMemory = useCallback(async () => { try { setMemory(await window.tasse.listMemory('global')); } catch {} }, []);
   useEffect(() => { refreshHistory(); refreshMemory(); }, [refreshHistory, refreshMemory]);
   useEffect(() => { localStorage.setItem(STORE_KEY, JSON.stringify(messages.slice(-100))); }, [messages]);
+  useEffect(() => {
+    try {
+      if (input) localStorage.setItem(CHAT_DRAFT_KEY, input);
+      else localStorage.removeItem(CHAT_DRAFT_KEY);
+    } catch {}
+  }, [input]);
   useEffect(() => {
     if (!messages.some(message => message.role === 'user')) return undefined;
     const timer = setTimeout(async () => {
@@ -484,6 +495,6 @@ export default function ChatView({ health, onOpenSettings }) {
     {error && <div className="inline-error">{error}</div>}
     {(!connected || (connected && !modelAvailable)) && <div className="offline-banner"><Cpu size={16}/> {!connected ? 'Ollama ist noch nicht verbunden.' : `Das ausgewählte Modell ${model} ist nicht lokal installiert.`} Starte Start-TasseAI.cmd erneut, um Ollama zu starten oder das lokale Modell zu installieren. <button onClick={onOpenSettings}>Einstellungen öffnen</button></div>}
     <form className={`composer${busy ? ' working' : ''}`} onSubmit={event => { event.preventDefault(); send(); }}>{busy && <div className="tg-track"><i /></div>}{attachedVideo && <div className="chat-video-attachment"><Video size={15}/><span><strong>{attachedVideo.name}</strong><small>{Math.round(attachedVideo.duration)} Sekunden · bereit für die lokale Clip-Analyse</small></span><button type="button" onClick={() => setAttachedVideo(null)} title="Video entfernen"><X size={14}/></button></div>}<textarea ref={textarea} value={input} onChange={event => setInput(event.target.value)} placeholder={mode === 'research' ? 'Stelle eine Forschungsfrage …' : mode === 'coding' ? 'Beschreibe dein Coding-Problem …' : attachedVideo ? 'Schreibe: Mach TikTok-Clips daraus …' : 'Frage stellen oder YouTube-/Twitch-Link einfügen …'} rows={2} disabled={!connected || !modelAvailable || busy} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/><div className="composer-bottom"><span><kbd>Enter</kbd> senden · <kbd>Shift + Enter</kbd> neue Zeile · {model}</span><div className="composer-actions"><label className="chat-clip-count"><span>Clips</span><select value={clipCount} onChange={event => setClipCount(event.target.value)} disabled={busy} aria-label="Gewünschte Anzahl an TikTok-Clips">{[1, 3, 5, 8, 12, 20].map(value => <option key={value} value={String(value)}>{value}</option>)}</select></label><button type="button" className="subtle-button" onClick={importChatVideo} disabled={busy} title="Video lokal importieren"><Video size={14}/> Video importieren</button>{(window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" className={`subtle-button voice-button ${listening ? 'active' : ''}`} onClick={() => listening ? recognitionRef.current?.stop() : startVoiceInput()} title="Spracherkennung (Windows-/Chromium-Sprachdienst möglich)"><Mic size={14}/>{listening ? 'Aufnahme stoppen' : 'Sprechen'}</button>}{busy ? <button type="button" className="send-button stop-button" onClick={stop}><Square size={14} fill="currentColor"/> Stoppen</button> : <button className="send-button" disabled={!input.trim() || !connected || !modelAvailable}><ArrowUp size={17}/></button>}</div></div></form>
-    <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Keine externen LLM-APIs · Faktenfragen senden Suchbegriffe an DuckDuckGo; die Antwort-KI bleibt lokal. Sprachaufnahme kann Windows-/Chromium-Dienste nutzen</div>
+    <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Keine externen LLM-APIs · Faktenfragen senden Suchbegriffe an DuckDuckGo; die Antwort-KI bleibt lokal. Sprachaufnahme kann Windows-/Chromium-Dienste nutzen · Offene Eingaben bleiben lokal als Entwurf gespeichert</div>
   </section>;
 }

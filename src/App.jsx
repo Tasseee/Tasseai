@@ -6,6 +6,7 @@ import ClipStudioView from './views/ClipStudioView.jsx';
 import SettingsView from './views/SettingsView.jsx';
 import FirstRunWizard from './components/FirstRunWizard.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 
 const NAV_ITEMS = [
   { id: 'chat', label: 'Chat', description: 'Gespräche & Ideen', icon: MessageSquare },
@@ -14,8 +15,17 @@ const NAV_ITEMS = [
   { id: 'settings', label: 'Einstellungen', description: 'Modelle & Hardware', icon: Settings },
 ];
 
+function getInitialPage() {
+  try {
+    const saved = localStorage.getItem('tasse.lastPage');
+    return NAV_ITEMS.some(item => item.id === saved) ? saved : 'chat';
+  } catch {
+    return 'chat';
+  }
+}
+
 export default function App() {
-  const [page, setPage] = useState('chat');
+  const [page, setPage] = useState(getInitialPage);
   const [health, setHealth] = useState({ ok: false, models: [] });
   const [showSetup, setShowSetup] = useState(() => localStorage.getItem('tasse.setup.v051') !== 'done');
   const [commandOpen, setCommandOpen] = useState(false);
@@ -40,6 +50,10 @@ export default function App() {
     const timer = setInterval(refresh, 10000);
     return () => clearInterval(timer);
   }, [refresh]);
+
+  useEffect(() => {
+    try { localStorage.setItem('tasse.lastPage', page); } catch {}
+  }, [page]);
 
   useEffect(() => {
     const handleShortcut = event => {
@@ -94,10 +108,18 @@ export default function App() {
       </aside>
 
       <main className="app-main">
-        <div style={{ display: page === 'chat' ? 'contents' : 'none' }}>
-          <ChatView health={health} onOpenSettings={() => setPage('settings')}/>
+        <div style={{ display: page === 'chat' ? 'contents' : 'none' }} aria-hidden={page !== 'chat'}>
+          <ErrorBoundary><ChatView health={health} onOpenSettings={() => setPage('settings')}/></ErrorBoundary>
         </div>
-        {page === 'coding' ? <CodingView health={health}/> : page === 'clips' ? <ClipStudioView health={health}/> : page === 'settings' ? <SettingsView health={health} onRefresh={refresh} onOpenSetup={() => setShowSetup(true)}/> : null}
+        <div style={{ display: page === 'coding' ? 'contents' : 'none' }} aria-hidden={page !== 'coding'}>
+          <ErrorBoundary><CodingView health={health}/></ErrorBoundary>
+        </div>
+        <div style={{ display: page === 'clips' ? 'contents' : 'none' }} aria-hidden={page !== 'clips'}>
+          <ErrorBoundary><ClipStudioView health={health}/></ErrorBoundary>
+        </div>
+        <div style={{ display: page === 'settings' ? 'contents' : 'none' }} aria-hidden={page !== 'settings'}>
+          <ErrorBoundary><SettingsView health={health} onRefresh={refresh} onOpenSetup={() => setShowSetup(true)}/></ErrorBoundary>
+        </div>
       </main>
       <div className="app-version">TASSE AI <span>•</span> PRIVATE · LOCAL AI STUDIO</div>
       {commandOpen && <CommandPalette items={NAV_ITEMS} onClose={() => setCommandOpen(false)} onNavigate={setPage}/>}

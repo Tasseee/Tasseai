@@ -109,6 +109,16 @@ function chooseAgentModel(selection, installed) {
     || '';
 }
 
+const CODING_DRAFT_KEY = 'tasse.codingDraft.v1';
+function loadCodingDraft(field, maxLength) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CODING_DRAFT_KEY) || '{}');
+    return typeof saved[field] === 'string' ? saved[field].slice(0, maxLength) : '';
+  } catch {
+    return '';
+  }
+}
+
 export default function CodingView({ health }) {
   const [workspace, setWorkspace] = useState(null);
   const [simpleMode, setSimpleMode] = useState(true);
@@ -116,8 +126,8 @@ export default function CodingView({ health }) {
   const [selected, setSelected] = useState(null);
   const [value, setValue] = useState('');
   const [proposals, setProposals] = useState([]);
-  const [agentTask, setAgentTask] = useState('');
-  const [debugDetails, setDebugDetails] = useState('');
+  const [agentTask, setAgentTask] = useState(() => loadCodingDraft('task', 20000));
+  const [debugDetails, setDebugDetails] = useState(() => loadCodingDraft('debugDetails', 12000));
   const [events, setEvents] = useState([]);
   const [activeRun, setActiveRun] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -148,6 +158,15 @@ export default function CodingView({ health }) {
   const resolvedAgentModel = chooseAgentModel(agentModel, installed);
   const agentModelAvailable = installed.includes(resolvedAgentModel);
   const installedKey = installed.join('|');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CODING_DRAFT_KEY, JSON.stringify({
+        task: agentTask.slice(0, 20000),
+        debugDetails: debugDetails.slice(0, 12000),
+      }));
+    } catch {}
+  }, [agentTask, debugDetails]);
   useEffect(() => {
     if (!health?.ok || !installed.length) return;
     if (agentModel !== 'auto' && !installed.includes(agentModel)) {
@@ -509,7 +528,7 @@ ${selected.relativePath}`)) return;
         <div className="debug-context">
           <label htmlFor="coding-debug-output">Fehlermeldung oder Konsolenausgabe (optional)</label>
           <textarea id="coding-debug-output" value={debugDetails} onChange={event => setDebugDetails(event.target.value)} placeholder="Kopiere hier den roten Fehler, Stacktrace oder die Ausgabe aus dem Terminal hinein …" rows={3} disabled={!workspace || Boolean(activeRun)}/>
-          <small>Tasse AI gleicht die Meldung mit den betroffenen Dateien und vorhandenen Tests ab.</small>
+          <small>Tasse AI gleicht die Meldung mit den betroffenen Dateien und vorhandenen Tests ab. Aufgabe und Fehlermeldung werden automatisch lokal als Entwurf gespeichert.</small>
         </div>
         {!workspace && <p className="beginner-hint">Du kannst deine Aufgabe schon vorbereiten. Zum Starten muss aber ein Projektordner ausgewählt sein.</p>}
         <div className="beginner-start-row">

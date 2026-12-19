@@ -1840,3 +1840,32 @@ input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus, select:f
   .clip-score-breakdown > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .clip-score-breakdown > div > span:last-child { grid-column: 1/-1; }
 }
+
+
+/* Recoverable page-level render errors */
+.page-crash {
+  display: grid;
+  min-height: 100%;
+  place-items: center;
+  padding: 32px;
+  color: #e8eaf2;
+}
+.page-crash > div {
+  width: min(100%, 560px);
+  padding: 28px;
+  border: 1px solid rgba(255, 164, 120, .25);
+  border-radius: 17px;
+  background: linear-gradient(145deg, rgba(42, 34, 39, .96), rgba(20, 25, 36, .98));
+}
+.page-crash h2 { margin: 10px 0; color: #f2f3f8; font-size: 19px; }
+.page-crash p { color: #b7c1d0; line-height: 1.65; }
+.page-crash button {
+  min-height: 38px;
+  margin-top: 10px;
+  padding: 0 14px;
+  border: 1px solid rgba(170, 155, 255, .35);
+  border-radius: 9px;
+  background: rgba(116, 100, 206, .18);
+  color: #e8e4ff;
+  cursor: pointer;
+}
