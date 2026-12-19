@@ -136,16 +136,19 @@ function registerIpc() {
       return { role:m.role, content:m.content };
     });
     const mode = ['fast', 'think', 'research', 'coding'].includes(input.mode) ? input.mode : 'fast';
+    const autoResearch = mode !== 'research' && input.autoResearch === true;
     const id = cryptoId(); const controller = new AbortController(); activeChats.set(id, controller);
     const opts = { model, contextLength: Number(input.contextLength) || 4096, thinking: mode === 'think' || mode === 'research' || input.thinking === true, maxTokens: Number(input.maxTokens) || (mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
     const onDelta = delta => send('tasse:chat:event', { type: 'delta', id, delta });
-    const lastUserMessage = [...messages].reverse().find(message => message.role === 'user')?.content || '';
     if (mode === 'think') send('tasse:chat:event', { type: 'progress', id, progress: { stage: 'thinking', message: 'Tasse AI denkt über die Frage nach …' } });
+    const onProgress = progress => send('tasse:chat:event', { type: 'progress', id, progress });
     const operation = mode === 'research'
-      ? ollama.deepResearch(lastUserMessage, opts, progress => send('tasse:chat:event', { type: 'progress', id, progress }), onDelta, controller.signal)
-      : ollama.chat(messages, opts, onDelta, controller.signal);
+      ? ollama.deepResearch(messages, opts, onProgress, onDelta, controller.signal)
+      : autoResearch
+        ? ollama.quickResearch(messages, opts, onProgress, onDelta, controller.signal)
+        : ollama.chat(messages, opts, onDelta, controller.signal);
     void operation
-      .then(result => send('tasse:chat:event', { type: 'complete', id, result: mode === 'research' ? result : undefined }))
+      .then(result => send('tasse:chat:event', { type: 'complete', id, result: mode === 'research' || autoResearch ? result : undefined }))
       .catch(error => send('tasse:chat:event', { type: controller.signal.aborted ? 'cancelled' : 'error', id, message: error.message || 'Chat fehlgeschlagen.' }))
       .finally(() => activeChats.delete(id));
     return { id, mode };
