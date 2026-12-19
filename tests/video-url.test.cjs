@@ -2,15 +2,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  validateSupportedVideoUrl,
-  estimateDownloadBytes,
-  parseDownloaderProgress,
-} = require('../electron/video-url.cjs');
+const { validateSupportedVideoUrl } = require('../electron/video-url.cjs');
+const { ClipStudioService } = require('../electron/clip-studio.cjs');
 
 test('YouTube watch links and www hosts are normalized as single videos', () => {
   const result = validateSupportedVideoUrl('https://www.youtube.com/watch?v=AbC123_defG&list=PLabc', true);
   assert.equal(result.provider, 'youtube');
+  assert.equal(result.kind, 'youtube-video');
   assert.equal(result.videoId, 'AbC123_defG');
   assert.equal(new URL(result.url).searchParams.get('list'), null);
   assert.equal(new URL(result.url).searchParams.get('v'), 'AbC123_defG');
@@ -21,11 +19,13 @@ test('YouTube Shorts, youtu.be and Twitch VOD links are supported', () => {
   assert.equal(validateSupportedVideoUrl('https://youtu.be/AbC123_defG?t=15', true).url, 'https://www.youtube.com/watch?v=AbC123_defG');
   const twitch = validateSupportedVideoUrl('https://www.twitch.tv/videos/1234567890', true);
   assert.equal(twitch.provider, 'twitch');
+  assert.equal(twitch.kind, 'twitch-vod');
   assert.equal(twitch.videoId, '1234567890');
 });
 
 test('Twitch clips are supported but channels and live streams are rejected', () => {
-  assert.equal(validateSupportedVideoUrl('https://clips.twitch.tv/SomeClipSlug_123', true).provider, 'twitch');
+  assert.equal(validateSupportedVideoUrl('https://clips.twitch.tv/SomeClipSlug_123', true).kind, 'twitch-clip');
+  assert.equal(validateSupportedVideoUrl('https://www.twitch.tv/channelname/clip/SomeClipSlug_123', true).kind, 'twitch-clip');
   assert.throws(() => validateSupportedVideoUrl('https://www.twitch.tv/somechannel', true), /gespeichertes Video/);
 });
 
@@ -37,25 +37,24 @@ test('link import requires rights confirmation and rejects unsafe or unrelated h
   assert.throws(() => validateSupportedVideoUrl('https://user:pass@youtube.com/watch?v=AbC123_defG', true), /HTTPS/);
 });
 
-test('download size estimates use known format sizes and a conservative fallback', () => {
-  const exact = estimateDownloadBytes({
-    duration: 60,
-    formats: [
-      { vcodec: 'h264', acodec: 'none', filesize: 2000 },
-      { vcodec: 'none', acodec: 'aac', filesize: 400 },
-    ],
-  });
-  assert.equal(exact.bytes, 2400);
-  assert.equal(exact.exact, true);
-  const approximate = estimateDownloadBytes({ duration: 60 });
-  assert.equal(approximate.exact, false);
-  assert.ok(approximate.bytes >= 60 * 1024 * 1024);
+test('official download guidance only targets the platform creator dashboards', () => {
+  const service = new ClipStudioService('/tmp/tasse-video-link-test', null);
+  const youtube = service.prepareSourceLink({ url: 'https://youtu.be/AbC123_defG', rightsConfirmed: true });
+  assert.equal(youtube.provider, 'youtube');
+  assert.equal(youtube.kind, 'youtube-video');
+  assert.equal(youtube.officialPage, 'https://studio.youtube.com/');
+
+  const vod = service.prepareSourceLink({ url: 'https://www.twitch.tv/videos/1234567890', rightsConfirmed: true });
+  assert.equal(vod.kind, 'twitch-vod');
+  assert.equal(vod.officialPage, 'https://dashboard.twitch.tv/content/video-producer');
+
+  const clip = service.prepareSourceLink({ url: 'https://clips.twitch.tv/SomeClipSlug_123', rightsConfirmed: true });
+  assert.equal(clip.kind, 'twitch-clip');
+  assert.equal(clip.officialPage, 'https://dashboard.twitch.tv/content/clips');
 });
 
-test('yt-dlp progress marker is parsed without trusting arbitrary output', () => {
-  const progress = parseDownloaderProgress('download: __TASSEAI_PROGRESS__ 42.5%|1.2MiB/s|00:20');
-  assert.equal(progress.percent, 42.5);
-  assert.equal(progress.speed, '1.2MiB/s');
-  assert.equal(progress.eta, '00:20');
-  assert.equal(parseDownloaderProgress('some unrelated output'), null);
+test('official download guidance rejects missing rights confirmation and unsupported links', () => {
+  const service = new ClipStudioService('/tmp/tasse-video-link-test', null);
+  assert.throws(() => service.prepareSourceLink({ url: 'https://youtu.be/AbC123_defG' }), /Nutzungsrechte/);
+  assert.throws(() => service.prepareSourceLink({ url: 'https://example.com/video', rightsConfirmed: true }), /Unterstützt werden/);
 });
