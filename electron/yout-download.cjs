@@ -197,7 +197,7 @@ class YoutApiClient {
     if (!response.body) throw new Error('Yout API hat keine Videodaten zurückgegeben.');
     const contentType = String(response.headers?.get?.('content-type') || '').toLowerCase();
     if (/text\/html|application\/json|text\/plain/.test(contentType)) {
-      throw new Error('Yout API hat statt einer MP4-Datei eine Textantwort zurückgegeben.');
+      throw new Error('Yout API hat keine MP4-Datei zurückgegeben (Textantwort statt Videodaten).');
     }
     const declaredLength = Number(response.headers?.get?.('content-length'));
     if (Number.isFinite(declaredLength) && declaredLength > this.maxBytes) {
