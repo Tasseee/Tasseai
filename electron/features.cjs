@@ -190,7 +190,36 @@ const ALLOWED_APPS = Object.freeze({
 });
 
 class PcActionService {
-  constructor(workspaces, shell) { this.workspaces = workspaces; this.shell = shell; }
+  constructor(workspaces, shell, userDataPath) {
+    this.workspaces = workspaces;
+    this.shell = shell;
+    this.appStore = userDataPath
+      ? new JsonStore(path.join(userDataPath, 'pc-apps.json'), { apps: {} })
+      : null;
+  }
+  async configuredAppPath(appId) {
+    if (appId !== 'norisk') throw new Error('Diese Anwendung kann nicht konfiguriert werden.');
+    if (!this.appStore) return null;
+    const data = await this.appStore.read();
+    return typeof data.apps?.norisk === 'string' ? data.apps.norisk : null;
+  }
+  async setConfiguredAppPath(appId, executablePath) {
+    if (appId !== 'norisk') throw new Error('Nur der NoRisk Client kann hier konfiguriert werden.');
+    if (typeof executablePath !== 'string' || !path.isAbsolute(executablePath) || path.extname(executablePath).toLowerCase() !== '.exe') {
+      throw new Error('Bitte die NoRisk-Client-Programmdatei (.exe) auswählen.');
+    }
+    const metadata = await fs.lstat(executablePath).catch(() => null);
+    if (!metadata || !metadata.isFile() || metadata.isSymbolicLink()) {
+      throw new Error('Die ausgewählte NoRisk-Datei ist keine reguläre Programmdatei.');
+    }
+    const canonicalPath = await fs.realpath(executablePath);
+    if (!this.appStore) throw new Error('Der Anwendungsspeicher ist nicht verfügbar.');
+    await this.appStore.mutate(data => ({
+      document: { apps: { ...(data.apps || {}), norisk: canonicalPath } },
+      result: { app: 'norisk', configured: true },
+    }));
+    return { app: 'norisk', configured: true };
+  }
   async openProject(workspaceId) {
     const { absolutePath } = await this.workspaces.resolveDirectory(workspaceId, '.');
     const result = await this.shell.openPath(absolutePath);
@@ -206,6 +235,7 @@ class PcActionService {
     return { opened: true, relativePath: target.relativePath };
   }
   launch(appId) {
+    if (appId === 'norisk') return this.launchNoRisk();
     const entry = ALLOWED_APPS[appId];
     if (!entry) throw new Error('Diese Anwendung ist nicht freigegeben.');
     return new Promise((resolve, reject) => {
@@ -214,6 +244,22 @@ class PcActionService {
       child.once('spawn', () => {
         child.unref();
         resolve({ launched: true, app: appId });
+      });
+    });
+  }
+  async launchNoRisk() {
+    const executablePath = await this.configuredAppPath('norisk');
+    if (!executablePath) throw new Error('NoRisk Client ist noch nicht eingerichtet. Wähle zuerst die NoRiskClient.exe aus.');
+    const metadata = await fs.lstat(executablePath).catch(() => null);
+    if (!metadata || !metadata.isFile() || metadata.isSymbolicLink() || path.extname(executablePath).toLowerCase() !== '.exe') {
+      throw new Error('Die gespeicherte NoRisk-Programmdatei ist nicht mehr gültig. Wähle sie erneut aus.');
+    }
+    return new Promise((resolve, reject) => {
+      const child = spawn(executablePath, [], { detached: true, stdio: 'ignore', windowsHide: false, shell: false });
+      child.once('error', error => reject(new Error(`NoRisk Client konnte nicht gestartet werden: ${error.message}`)));
+      child.once('spawn', () => {
+        child.unref();
+        resolve({ launched: true, app: 'norisk' });
       });
     });
   }
