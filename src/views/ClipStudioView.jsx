@@ -194,13 +194,13 @@ export default function ClipStudioView({ health }) {
     setVideo(null); setJobId(''); setLinkPrepared(false);
     autoLinkPipelineRef.current = false;
     autoExportRef.current = false;
-    setProgress('Videolink wird geprüft und die offizielle Creator-Seite wird geöffnet …');
+    setProgress('Videolink wird geprüft und der Download-Ordner wird vorbereitet …');
+    autoLinkPipelineRef.current = true;
+    autoExportRef.current = false;
     try {
       const result = await window.tasse.openClipSourcePage({ url: sourceUrl.trim(), rightsConfirmed: true });
-      autoLinkPipelineRef.current = true;
-      autoExportRef.current = false;
       setLinkPrepared(true);
-      setProgress(result?.message || 'Nutze die offizielle Downloadfunktion der Plattform. Wähle die gespeicherte Datei anschließend hier aus.');
+      setProgress((result?.message || 'Die offizielle Download-Seite wurde geöffnet.') + (result?.downloadDirectory ? ' Download-Ordner: ' + result.downloadDirectory : ''));
     } catch (e) {
       autoLinkPipelineRef.current = false;
       autoExportRef.current = false;
@@ -215,6 +215,35 @@ export default function ClipStudioView({ health }) {
     try { await window.tasse.cancelClipAnalysis(jobId); }
     catch (e) { setError(e.message || 'Analyse konnte nicht abgebrochen werden.'); }
   };
+
+  useEffect(() => window.tasse.onClipDownloadEvent(event => {
+    const type = String(event.type || '');
+    if (type === 'waiting') {
+      setProgress('Warte auf den Video-Download im Windows-Downloads-Ordner …');
+    }
+    if (type === 'candidate-rejected') {
+      setWarning('Eine neue Datei wurde nicht als lesbares Video erkannt. Tasse AI wartet weiter auf die richtige Datei.');
+    }
+    if (type === 'timeout') {
+      setProgress('Kein fertiger Download erkannt. Du kannst die Datei über „Falls nicht erkannt“ manuell auswählen.');
+    }
+    if (type === 'error') {
+      setWarning(event.message || 'Der Download-Ordner kann nicht überwacht werden. Nutze die manuelle Dateiauswahl.');
+    }
+    if (type === 'complete' && autoLinkPipelineRef.current && event.video?.path) {
+      setBusy(true);
+      setLinkPrepared(false);
+      setProgress('Download abgeschlossen und geprüft. Die lokale Highlight-Analyse startet …');
+      void startAnalysisForVideo(event.video, true).catch(error => {
+        autoLinkPipelineRef.current = false;
+        autoExportRef.current = false;
+        setBusy(false);
+        setAnalysisRunning(false);
+        setProgress('');
+        setError(error.message || 'Das heruntergeladene Video konnte nicht analysiert werden.');
+      });
+    }
+  }), [startAnalysisForVideo]);
 
   useEffect(() => window.tasse.onClipEvent(event => {
     const type = String(event.type || '');
@@ -329,7 +358,7 @@ export default function ClipStudioView({ health }) {
           <button className="primary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> {linkPrepared ? 'Heruntergeladenes Video auswählen' : video ? 'Anderes Video wählen' : 'Video auswählen'}</button>
         </div>
         <div className="clip-url-import">
-          <div className="clip-card-heading"><div className="clip-heading-icon"><Upload size={17}/></div><div><h3>YouTube- oder Twitch-Link verwenden</h3><p>Tasse AI öffnet die offizielle Creator-Seite. Nach dem erlaubten Download startet die Clip-Erstellung automatisch, sobald du die Datei hier auswählst.</p></div></div>
+          <div className="clip-card-heading"><div className="clip-heading-icon"><Upload size={17}/></div><div><h3>YouTube-, Twitch- oder Vimeo-Link verwenden</h3><p>Tasse AI öffnet die offizielle Plattformseite und erkennt das fertige Video automatisch im Windows-Downloads-Ordner. Danach startet die lokale Analyse und Clip-Erstellung.</p></div></div>
           <label className="clip-url-label" htmlFor="clip-source-url">Videolink</label>
           <input
             id="clip-source-url"
@@ -338,22 +367,22 @@ export default function ClipStudioView({ health }) {
             inputMode="url"
             autoComplete="url"
             maxLength={2048}
-            placeholder="https://www.youtube.com/watch?v=… oder https://www.twitch.tv/videos/…"
+            placeholder="YouTube-, Twitch- oder Vimeo-Videolink einfügen"
             value={sourceUrl}
-            onChange={event => { setSourceUrl(event.target.value); setRightsConfirmed(false); setLinkPrepared(false); autoLinkPipelineRef.current = false; autoExportRef.current = false; }}
+            onChange={event => { setSourceUrl(event.target.value); setRightsConfirmed(false); setLinkPrepared(false); autoLinkPipelineRef.current = false; autoExportRef.current = false; void window.tasse.stopClipDownloadWatch().catch(() => undefined); }}
             disabled={busy}
           />
           <label className="clip-rights-confirm">
             <input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)} disabled={busy}/>
-            <span>Ich habe die nötigen Rechte und die Plattform bietet mir für dieses Video eine offizielle Downloadfunktion.</span>
+            <span>Ich habe die nötigen Rechte und verwende nur die Downloadfunktion, die die Plattform für dieses Video anbietet.</span>
           </label>
           <div className="clip-url-actions">
             <button className="primary-button" onClick={startLinkPipeline} disabled={busy || !sourceUrl.trim() || !rightsConfirmed || !tools?.ready || !modelReady}>
-              <ExternalLink size={14}/> Offizielle Download-Seite öffnen
+              <ExternalLink size={14}/> Link prüfen & Download-Seite öffnen
             </button>
           </div>
-          <small className="clip-footnote">Tasse AI lädt keine Plattformvideos automatisch herunter und umgeht weder Login noch DRM oder Bezahlschranken. Nutze ausschließlich die offizielle Downloadfunktion der Plattform. Nachdem du die Datei gespeichert und hier ausgewählt hast, laufen lokale Analyse und Clip-Export automatisch. TikTok wird nicht automatisch veröffentlicht.</small>
-          {linkPrepared && <div className="clip-url-progress" role="status"><p>{progress}</p><button className="primary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> Heruntergeladene Datei auswählen & Clips erstellen</button></div>}
+          <small className="clip-footnote">Tasse AI wartet automatisch im normalen Windows-Downloads-Ordner. Klicke auf der geöffneten Plattformseite selbst auf „Download“. Sobald die Datei fertig ist, prüft Tasse AI sie und startet Analyse sowie Clip-Export. Bei YouTube sind Downloads auf eigene Uploads beschränkt; bei Vimeo muss der Eigentümer Downloads erlauben. Nicht jede Plattform bietet einen automatischen Download. Es werden keine Login-, DRM- oder Bezahlschranken umgangen. TikTok wird nicht automatisch veröffentlicht.</small>
+          {linkPrepared && <div className="clip-url-progress" role="status"><p>{progress}</p><button className="secondary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> Falls nicht erkannt: Datei manuell auswählen</button></div>}
           {busy && autoLinkPipelineRef.current && <div className="clip-url-progress" role="status"><Generating label={progress || 'Video wird verarbeitet …'}/></div>}
         </div>
         <div className={`clip-ready-line ${tools?.ready ? 'ready' : 'needs-setup'}`}>
