@@ -1,13 +1,13 @@
 # Tasse AI 0.5.1 Alpha 1 – Testbericht
 
 ## GitHub Actions – aktueller Branch
-Validierter Code-Stand `561baa1ef4fe051917c1af64b02fabd993dc5530`:
+Validierter Code-Stand `cc6682055ce05da68be677b7f4fca39236e0f055`:
 - **100 Tests bestanden, 0 fehlgeschlagen.**
 - npm-Abhängigkeitsinstallation erfolgreich.
 - Vite-Renderer-Produktionsbuild erfolgreich.
 - Node-Syntaxchecks für Electron-, Script- und Testdateien erfolgreich.
 
-Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50492148405
+Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50492276943
 
 ## Zusätzliche Tests in 0.5.1
 - Setup-Assistent prüft Ollama, lokale Modelle, Clip-Werkzeuge und Hardware; kann erneut geöffnet werden.
@@ -59,7 +59,7 @@ Ein synthetischer Testclip wurde in der Linux-Entwicklungsumgebung mit dem Strea
 - Explizite Einrichtungsfragen starten ebenfalls die Webprüfung; kreative Aufgaben bleiben lokal.
 
 ## FFmpeg-Setup-Reparatur und Regressionstest
-- Der frühere Versionscheck hat die native Prozessausgabe mit `Select-Object -First 1` abgeschnitten. Der neue .NET-Process-Helfer liest stdout und stderr parallel bis zum Prozessende und prüft dann den Exit-Code.
+- Der frühere Versionscheck hat die native Prozessausgabe mit `Select-Object -First 1` abgeschnitten. Der neue .NET-Process-Helfer liest stdout und stderr parallel bis zum Prozessende und prüft dann den Exit-Code. Jeder Tool-Starttest wird nach 30 Sekunden beendet, falls das Programm hängt.
 - Bei einem wirklichen Startfehler enthält das Log jetzt Exit-Code und gekürzte Programmausgabe; beim Startfehler des Prozesses wird die Windows-Ausnahme protokolliert.
 - Bereits vorhandene, nicht startbare FFmpeg-/FFprobe-Dateien lösen eine Reparatur aus.
 - Regressionstest prüft getrennte Prozessausgabe, ReadToEndAsync, Exit-Code, Diagnoseformat und das Fehlen des alten Pipeline-Aufrufs.
