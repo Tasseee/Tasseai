@@ -231,8 +231,14 @@ class ClipStudioService {
     if (!tools.ready) throw new Error('Bitte FFmpeg, FFprobe, whisper-cli und ein GGML-Whisper-Modell konfigurieren.');
     const model = String(input.model || 'qwen3:4b');
     if (!/^[a-zA-Z0-9._:-]{1,120}$/.test(model) || /cloud/i.test(model)) throw new Error('Nur lokale Ollama-Modelle sind erlaubt.');
+    while (this.jobs.size >= 3) {
+      const oldest = [...this.jobs.values()].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))[0];
+      if (!oldest) break;
+      this.jobs.delete(oldest.id);
+      await fs.rm(oldest.directory, { recursive: true, force: true }).catch(() => undefined);
+    }
     const id = crypto.randomUUID(), controller = new AbortController();
-    const job = { id, video, status: 'running', segments: [], candidates: [], controller,
+    const job = { id, video, status: 'running', segments: [], candidates: [], controller, createdAt: Date.now(),
       directory: path.join(this.root, 'jobs', id) };
     this.jobs.set(id, job); this.active.set(id, controller);
     const send = x => { try { emit(Object.assign({ jobId: id }, x)); } catch {} };
@@ -263,13 +269,16 @@ class ClipStudioService {
     const audio = path.join(job.directory, 'audio.wav');
     const prefix = path.join(job.directory, 'transcript');
     emit({ type: 'progress', message: 'Audio wird für die lokale Transkription vorbereitet …' });
-    await run(tools.tools.ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
-      '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio], { signal: job.controller.signal, timeout: 5400000 });
-    emit({ type: 'progress', message: 'Whisper transkribiert das Video lokal …' });
-    const threads = Math.max(1, Math.min(8, (os.cpus() || []).length - 1));
-    await run(tools.tools.whisperCli.path, ['-m', tools.tools.whisperModel.path, '-f', audio, '-osrt', '-of', prefix,
-      '-t', String(threads), '-l', 'auto'], { signal: job.controller.signal, timeout: 14400000 });
-    await fs.rm(audio, { force: true }).catch(() => undefined);
+    try {
+      await run(tools.tools.ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
+        '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio], { signal: job.controller.signal, timeout: 5400000 });
+      emit({ type: 'progress', message: 'Whisper transkribiert das Video lokal …' });
+      const threads = Math.max(1, Math.min(8, (os.cpus() || []).length - 1));
+      await run(tools.tools.whisperCli.path, ['-m', tools.tools.whisperModel.path, '-f', audio, '-osrt', '-of', prefix,
+        '-t', String(threads), '-l', 'auto'], { signal: job.controller.signal, timeout: 14400000 });
+    } finally {
+      await fs.rm(audio, { force: true }).catch(() => undefined);
+    }
     const segments = parseSrt(await fs.readFile(prefix + '.srt', 'utf8'));
     if (!segments.length) throw new Error('Whisper hat keine lesbaren Zeitstempel erzeugt. Prüfe Modell und Audio.');
     job.segments = segments;
@@ -335,7 +344,7 @@ class ClipStudioService {
       const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
         '-ss', item.start.toFixed(3), '-t', (item.end - item.start).toFixed(3)];
       if (input.format !== 'original') args.push('-filter_complex',
-        '[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:10[bg];[0:v]scale=1080:1920:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[v]',
+        '[0:v]scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=20:10[bg];[0:v]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[v]',
         '-map', '[v]');
       else args.push('-map', '0:v:0');
       args.push('-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p',

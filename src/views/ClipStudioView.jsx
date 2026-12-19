@@ -46,6 +46,7 @@ export default function ClipStudioView({ health }) {
     const models = (health && health.models) || [];
     return models.find(item => item.name === 'qwen3:4b')?.name || models[0]?.name || 'qwen3:4b';
   }, [health]);
+  const modelReady = Boolean(health?.ok && health.models?.some(item => item.name === model));
 
   const refreshTools = useCallback(async () => {
     try { setTools(await window.tasse.clipStatus()); }
@@ -168,10 +169,10 @@ export default function ClipStudioView({ health }) {
           <label><span>Exportformat</span><select value={format} onChange={e => setFormat(e.target.value)}><option value="vertical">9:16 · 1080 × 1920</option><option value="original">Originalformat</option></select></label>
         </div>
         <div className="clip-action-row">
-          <span className="clip-model-note">Lokales Modell: {model}</span>
+          <span className="clip-model-note">Lokales Modell: {model}</span>{!modelReady && <span className="clip-model-note">Ollama oder das ausgewählte Modell ist nicht verfügbar.</span>}
           {analysisRunning && jobId
             ? <button className="stop-agent" onClick={cancelAnalysis}><Square size={12}/> Analyse stoppen</button>
-            : <button className="primary-button" disabled={!video || !tools?.ready || busy} onClick={startAnalysis}><Play size={13}/> Highlights erkennen</button>}
+            : <button className="primary-button" disabled={!video || !tools?.ready || !modelReady || busy} onClick={startAnalysis}><Play size={13}/> Highlights erkennen</button>}
         </div>
         {progress && <div className="clip-progress"><span className="spinner"/>{progress}</div>}
         {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
