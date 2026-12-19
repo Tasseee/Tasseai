@@ -26,7 +26,7 @@ Deep Research ist keine LLM-Cloud-API, benötigt jedoch normales Internet und se
 - Bei Faktenfragen wie „Was ist X?“, kurzen Themenangaben wie „Minecraft Server“ und konkreten Einrichtungsfragen sucht Tasse AI automatisch im Internet, auch außerhalb des Deep-Research-Modus.
 - Vor der Suche wertet ein lokaler Modellschritt den bisherigen Gesprächsverlauf aus. Er erstellt Suchanfragen, behält die Originalschreibweise bei und kann eine mögliche Tippfehler-Variante als zusätzliche Suche prüfen.
 - Die Antwort gleicht Treffer mit dem Gesprächskontext ab. Wenn ein Name mehrere Bedeutungen haben kann oder keine zuverlässigen Treffer auftauchen, soll Tasse AI nachfragen statt eine Bedeutung zu erfinden.
-- Suchbegriffe (nicht der vollständige Chatverlauf) werden an DuckDuckGo gesendet. Die lokale Ollama-KI erstellt die Suchanfragen und formuliert die Antwort; es wird keine externe LLM-API verwendet. Ausgewählte öffentliche Webseiten werden abgerufen und als nicht vertrauenswürdige Quelldaten behandelt.
+- Nur die daraus abgeleiteten Suchbegriffe (nicht der vollständige Chatverlauf) werden an DuckDuckGo gesendet. Private Angaben wie Adressen, Kontaktdaten oder Zugangsdaten sollen nicht in Suchanfragen übernommen werden. Die lokale Ollama-KI erstellt die Suchanfragen und formuliert die Antwort; es wird keine externe LLM-API verwendet. Ausgewählte öffentliche Webseiten werden abgerufen und als nicht vertrauenswürdige Quelldaten behandelt.
 - Begrüßungen und erkennbare kreative Erstellungsaufträge lösen keine automatische Websuche aus.
 
 ## Bestehende Funktionen aus 0.3.0 Alpha
