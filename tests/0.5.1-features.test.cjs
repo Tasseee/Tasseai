@@ -13,8 +13,9 @@ function read(relativePath) {
 test('first-run setup wizard checks Ollama, models, clip tools and hardware', () => {
   const app = read('src/App.jsx');
   const wizard = read('src/components/FirstRunWizard.jsx');
+  const appState = read('src/utils/app-state.mjs');
   assert.match(app, /FirstRunWizard/);
-  assert.match(app, /tasse\.setup\.v051/);
+  assert.match(appState, /tasse\.setup\.v051/);
   assert.match(wizard, /window\.tasse\.clipStatus\(\)/);
   assert.match(wizard, /window\.tasse\.hardware\(\)/);
   assert.match(wizard, /health\?\.models/);

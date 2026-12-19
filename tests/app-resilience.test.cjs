@@ -30,8 +30,9 @@ test('all main views stay mounted so navigation does not discard editor or media
 test('the last selected workspace page is restored safely on the next launch', () => {
   const app = read('src/App.jsx');
   assert.match(app, /function getInitialPage\(\)/);
-  assert.match(app, /NAV_ITEMS\.some\(item => item\.id === saved\)/);
-  assert.match(app, /localStorage\.getItem\('tasse\.lastPage'\)/);
+  const state = read('src/utils/app-state.mjs');
+  assert.match(state, /validPageIds\.includes\(saved\)/);
+  assert.match(state, /storage\?\.getItem\('tasse\.lastPage'\)/);
   assert.match(app, /localStorage\.setItem\('tasse\.lastPage', page\)/);
 });
 
@@ -66,7 +67,7 @@ test('startup tolerates unavailable local storage and health polling cannot over
   assert.match(app, /healthCheckInFlight\.current/);
   assert.match(app, /window\.addEventListener\('focus', refreshOnFocus\)/);
   assert.match(app, /15000/);
-  assert.match(state, /catch \{ return true; \}/);
+  assert.match(state, /catch \{\s*return true;\s*\}/);
   assert.match(app, /className="sidebar-local-card"/);
   assert.match(app, /onClick=\{\(\) => setPage\('settings'\)\}/);
 });
