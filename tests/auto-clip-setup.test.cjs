@@ -39,6 +39,17 @@ test('clip dependencies are integrity-checked and installed in a stable local us
   assert.match(service, /models', 'whisper', 'ggml-small\.bin'/);
 });
 
+test('FFmpeg startup validation captures complete native output before reading the exit code', () => {
+  const installer = read('setup/Ensure-ClipTools.ps1');
+  assert.match(installer, /function Invoke-NativeVersionCheck/);
+  assert.match(installer, /\$captured = @\(& \$Executable @Arguments 2>&1\)/);
+  assert.match(installer, /\$exitCode = \$LASTEXITCODE/);
+  assert.match(installer, /Exit-Code \{1\}.*Ausgabe: \{2\}/);
+  assert.match(installer, /Invoke-NativeVersionCheck \$FfmpegExe @\('-version'\) 'FFmpeg'/);
+  assert.match(installer, /Invoke-NativeVersionCheck \$FfprobeExe @\('-version'\) 'FFprobe'/);
+  assert.doesNotMatch(installer, /& \$FfmpegExe -version 2>&1 \| Select-Object -First 1/);
+});
+
 test('Clip Studio no longer asks the user to select four executable/model files', () => {
   const view = read('src/views/ClipStudioView.jsx');
   assert.doesNotMatch(view, /Datei auswählen/);
