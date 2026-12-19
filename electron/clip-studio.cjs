@@ -6,6 +6,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { validateSupportedVideoUrl, estimateDownloadBytes, parseDownloaderProgress } = require('./video-url.cjs');
 
 const VIDEO_EXT = new Set(['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v']);
 const PROFILES = {
@@ -360,6 +361,7 @@ function run(exe, args, options = {}) {
     if (options.signal && options.signal.aborted) return reject(new Error('Abgebrochen.'));
     const child = spawn(exe, args, { cwd: options.cwd, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '', done = false;
+    const maxOutputChars = Math.max(100000, Math.min(6000000, Number(options.maxOutputChars) || 100000));
     const finish = (error, value) => {
       if (done) return;
       done = true; clearTimeout(timer);
@@ -369,11 +371,32 @@ function run(exe, args, options = {}) {
     const abort = () => { child.kill(); finish(new Error('Abgebrochen.')); };
     const timer = setTimeout(() => { child.kill(); finish(new Error('Zeitlimit des Medienwerkzeugs erreicht.')); }, options.timeout || 1800000);
     if (options.signal) options.signal.addEventListener('abort', abort, { once: true });
-    child.stdout.on('data', x => { stdout = (stdout + x.toString()).slice(-100000); });
-    child.stderr.on('data', x => { stderr = (stderr + x.toString()).slice(-100000); });
+    const capture = (stream, key) => {
+      let pending = '';
+      stream.on('data', chunk => {
+        const value = chunk.toString();
+        if (key === 'stdout') stdout = (stdout + value).slice(-maxOutputChars);
+        else stderr = (stderr + value).slice(-maxOutputChars);
+        if (typeof options.onLine === 'function') {
+          pending += value;
+          const lines = pending.split(/\\r?\\n/);
+          pending = lines.pop() || '';
+          for (const line of lines) {
+            try { options.onLine(line, key); } catch { }
+          }
+        }
+      });
+      stream.on('end', () => {
+        if (pending && typeof options.onLine === 'function') {
+          try { options.onLine(pending, key); } catch { }
+        }
+      });
+    };
+    capture(child.stdout, 'stdout');
+    capture(child.stderr, 'stderr');
     child.once('error', e => finish(new Error('Programmstart fehlgeschlagen: ' + e.message)));
     child.once('close', code => code === 0 ? finish(null, { stdout, stderr }) :
-      finish(new Error('Medienwerkzeug Exit-Code ' + code + ': ' + stderr.slice(-1200))));
+      finish(new Error('Medienwerkzeug Exit-Code ' + code + ': ' + stderr.slice(-1800))));
   });
 }
 function findOnPath(names) {
@@ -419,6 +442,7 @@ class ClipStudioService {
     this.ollama = ollama;
     this.jobs = new Map();
     this.active = new Map();
+    this.downloadJobs = new Map();
     this.starting = false;
   }
   async settings() {
@@ -434,6 +458,7 @@ class ClipStudioService {
       ffprobe: path.join(installRoot, 'tools', 'ffmpeg', 'ffprobe.exe'),
       whisperCli: path.join(installRoot, 'tools', 'whisper', 'whisper-cli.exe'),
       whisperModel: path.join(installRoot, 'models', 'whisper', 'ggml-small.bin'),
+      ytDlp: path.join(installRoot, 'tools', 'yt-dlp', 'yt-dlp.exe'),
     };
     const resolve = async (key, names) => {
       for (const candidate of [cfg[key], defaults[key]]) {
@@ -447,10 +472,11 @@ class ClipStudioService {
       ffprobe: await resolve('ffprobe', ['ffprobe']),
       whisperCli: await resolve('whisperCli', ['whisper-cli', 'main']),
       whisperModel: await resolve('whisperModel', []),
+      ytDlp: await resolve('ytDlp', ['yt-dlp']),
     };
     const modelOk = Boolean(paths.whisperModel && await fs.stat(paths.whisperModel).then(x => x.isFile()).catch(() => false));
     return {
-      ready: Boolean(paths.ffmpeg && paths.ffprobe && paths.whisperCli && modelOk),
+      ready: Boolean(paths.ffmpeg && paths.ffprobe && paths.whisperCli && modelOk && paths.ytDlp),
       automaticInstall: true,
       tools: Object.fromEntries(Object.entries(paths).map(([key, value]) => [key, {
         available: key === 'whisperModel' ? modelOk : Boolean(value),
@@ -482,6 +508,136 @@ class ClipStudioService {
     if (!audio) throw new Error('Das Video hat keinen Audiostream; Transkription ist nicht möglich.');
     return { path: path.resolve(file), name: path.basename(file), duration,
       width: Number(video.width) || 0, height: Number(video.height) || 0 };
+  }
+  defaultOutputDirectory() {
+    return path.join(os.homedir(), 'Videos', 'TasseAI-Clips');
+  }
+  async startDownloadFromUrl(input, emit) {
+    if (typeof emit !== 'function') throw new Error('Download-Ereignisziel ist ungültig.');
+    const source = validateSupportedVideoUrl(input?.url, input?.rightsConfirmed === true);
+    const tools = await this.status();
+    if (!tools.ready || !tools.tools.ytDlp.available) {
+      throw new Error('Der Video-Link-Downloader ist noch nicht eingerichtet. Starte Start-TasseAI.cmd erneut, damit yt-dlp und die Clip-Werkzeuge installiert werden.');
+    }
+    if (this.downloadJobs.size > 0) throw new Error('Es läuft bereits ein Video-Download.');
+    const id = crypto.randomUUID();
+    const controller = new AbortController();
+    const directory = path.join(this.root, 'downloads', id);
+    await fs.mkdir(directory, { recursive: true });
+    this.downloadJobs.set(id, { controller, directory, source });
+    const send = event => { try { emit({ jobId: id, ...event }); } catch { } };
+    void this.downloadVideoFromUrl({ id, source, directory, tools, controller }, send)
+      .catch(async error => {
+        const cancelled = controller.signal.aborted || error.name === 'AbortError' || error.message === 'Abgebrochen.';
+        if (cancelled) {
+          send({ type: 'download-cancelled', message: 'Video-Download abgebrochen.' });
+          await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
+        } else {
+          send({ type: 'download-error', message: error.message || 'Video konnte nicht heruntergeladen werden.' });
+        }
+      })
+      .finally(() => this.downloadJobs.delete(id));
+    return { downloadId: id, provider: source.provider };
+  }
+  async downloadVideoFromUrl(job, emit) {
+    const { source, directory, tools, controller } = job;
+    const signal = controller.signal;
+    emit({ type: 'download-progress', stage: 'metadata', percent: 0, message: 'Videolink wird geprüft …' });
+    const metadataArgs = ['--no-playlist', '--no-warnings', '--no-progress', '--skip-download', '--dump-single-json'];
+    if (source.provider === 'youtube') metadataArgs.push('--js-runtimes', 'node');
+    metadataArgs.push(source.url);
+    const metadataResult = await run(tools.tools.ytDlp.path, metadataArgs, {
+      signal, timeout: 120000, maxOutputChars: 6000000,
+    });
+    let metadata;
+    try { metadata = JSON.parse(metadataResult.stdout.trim()); }
+    catch { throw new Error('yt-dlp konnte keine gültigen Videoinformationen lesen. Prüfe, ob das Video öffentlich verfügbar ist.'); }
+    const duration = Number(metadata.duration);
+    if (!Number.isFinite(duration) || duration < 5 || duration > 8 * 60 * 60) {
+      throw new Error('Unterstützt werden einzelne Videos mit 5 Sekunden bis höchstens 8 Stunden Länge.');
+    }
+    const estimate = estimateDownloadBytes(metadata);
+    const maxBytes = 40 * 1024 ** 3;
+    if (estimate.bytes > maxBytes) throw new Error('Das Video ist voraussichtlich größer als das Download-Limit von 40 GB.');
+    if (typeof fs.statfs === 'function') {
+      const disk = await fs.statfs(directory);
+      const availableBytes = Number(disk.bavail) * Number(disk.bsize);
+      const requiredBytes = estimate.bytes * 1.35 + 512 * 1024 ** 2;
+      if (Number.isFinite(availableBytes) && availableBytes < requiredBytes) {
+        throw new Error('Nicht genügend freier Speicher. Geschätzt werden mindestens ' +
+          (requiredBytes / (1024 ** 3)).toFixed(1) + ' GB für Video und Sicherheitsreserve benötigt.');
+      }
+    }
+    const title = String(metadata.title || 'Video').replace(/[\\r\\n\\t\\x00-\\x1f]/g, ' ').trim().slice(0, 180) || 'Video';
+    emit({
+      type: 'download-info',
+      provider: source.provider,
+      title,
+      duration,
+      uploader: String(metadata.uploader || metadata.channel || '').slice(0, 100),
+      estimatedBytes: estimate.bytes,
+      estimatedSize: estimate.bytes / (1024 ** 3),
+      estimateExact: estimate.exact,
+      message: 'Gefunden: ' + title + ' · ' + Math.floor(duration / 60) + ' Minuten',
+    });
+
+    const outputTemplate = path.join(directory, 'source.%(ext)s');
+    const downloadArgs = [
+      '--no-playlist', '--no-warnings', '--newline', '--progress',
+      '--format', 'bv*[height<=1080]+ba/b[height<=1080]/best[height<=1080]/best',
+      '--merge-output-format', 'mp4', '--remux-video', 'mp4',
+      '--max-filesize', '40G', '--output', outputTemplate,
+    ];
+    if (source.provider === 'youtube') downloadArgs.push('--js-runtimes', 'node');
+    downloadArgs.push(
+      '--progress-template',
+      'download:__TASSEAI_PROGRESS__%(progress._percent_str)s|%(progress._speed_str)s|%(progress.eta)s',
+      source.url,
+    );
+    emit({ type: 'download-progress', stage: 'download', percent: 0, message: 'Video wird vollständig heruntergeladen …' });
+    await run(tools.tools.ytDlp.path, downloadArgs, {
+      signal,
+      timeout: Math.max(2 * 60 * 60 * 1000, Math.min(12 * 60 * 60 * 1000, duration * 1500)),
+      maxOutputChars: 500000,
+      onLine: line => {
+        const progress = parseDownloaderProgress(line);
+        if (!progress) return;
+        emit({
+          type: 'download-progress', stage: 'download', percent: progress.percent,
+          speed: progress.speed, eta: progress.eta,
+          message: progress.percent === null ? 'Video wird heruntergeladen …' :
+            'Video wird heruntergeladen: ' + progress.percent.toFixed(1) + '%',
+        });
+      },
+    });
+
+    if (signal.aborted) throw new Error('Abgebrochen.');
+    const entries = await fs.readdir(directory, { withFileTypes: true });
+    const candidates = entries.filter(entry => entry.isFile() && !entry.isSymbolicLink())
+      .map(entry => path.join(directory, entry.name))
+      .filter(file => VIDEO_EXT.has(path.extname(file).toLowerCase()) && !/\\.(?:part|ytdl)$/i.test(file));
+    if (!candidates.length) throw new Error('Download beendet, aber keine fertige Videodatei wurde gefunden.');
+    let finalPath = candidates.find(file => path.basename(file).toLowerCase() === 'source.mp4');
+    if (!finalPath) {
+      const sized = await Promise.all(candidates.map(async file => ({ file, size: (await fs.stat(file)).size })));
+      sized.sort((a, b) => b.size - a.size);
+      finalPath = sized[0]?.file;
+    }
+    const video = await this.inspectVideo(finalPath);
+    emit({
+      type: 'download-complete',
+      video,
+      provider: source.provider,
+      sourceUrl: source.url,
+      sourceTitle: title,
+      message: 'Download abgeschlossen. Die automatische Clip-Analyse startet jetzt …',
+    });
+  }
+  async cancelDownload(jobId) {
+    const job = this.downloadJobs.get(jobId);
+    if (!job) throw new Error('Kein laufender Video-Download gefunden.');
+    job.controller.abort();
+    return { cancelled: true };
   }
   async startAnalysis(input, emit) {
     if (this.starting || this.active.size > 0) throw new Error('Es läuft bereits eine Clip-Analyse. Warte, bis sie fertig ist oder stoppe sie zuerst.');
@@ -743,7 +899,9 @@ class ClipStudioService {
       .slice(0, 30)
       .map(candidate => applyCandidateEdit(candidate, edits[candidate.id], job.video.duration));
     if (!selected.length) throw new Error('Bitte mindestens einen Clip auswählen.');
-    const output = await fs.realpath(input.outputDirectory);
+    const requestedOutput = input.outputDirectory || this.defaultOutputDirectory();
+    await fs.mkdir(requestedOutput, { recursive: true });
+    const output = await fs.realpath(requestedOutput);
     const st = await fs.lstat(output);
     if (!st.isDirectory() || st.isSymbolicLink()) throw new Error('Exportordner ungültig.');
     const tools = await this.status();
