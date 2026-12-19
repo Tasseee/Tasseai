@@ -35,7 +35,7 @@ const PIPELINE_STEPS = [
 function getPipelineStep(status) {
   const value = String(status || '').toLocaleLowerCase('de');
   if (/cover|caption|hashtags|postpaket|untertitel/.test(value)) return 3;
-  if (/clip \\d+\\/|clips? werden|render|export|bild-effekt|hochformat|schnitt/.test(value)) return 2;
+  if (/clip\s+\d+\//|clips? werden|render|export|bild-effekt|hochformat|schnitt/.test(value)) return 2;
   if (/audio|whisper|transkript|highlight|visuell|bild(er)?|analyse|analysiert|ordnet/.test(value)) return 1;
   return 0;
 }
