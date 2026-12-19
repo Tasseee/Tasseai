@@ -1,4 +1,4 @@
-# Tasse AI 0.5.0 Alpha 1 Preview – Verified Coding & Chat Video Workflow
+# Tasse AI 0.5.1 Alpha 1 Preview – Guided Setup, Clip Editor & Project Templates
 
 Tasse AI ist eine Windows-Desktop-Anwendung auf Basis von **Node.js, Electron, React und Vite**. Chat, Coding-Agent und Multi-Agent verwenden lokale Modelle über Ollama unter `http://127.0.0.1:11434`. Es sind keine OpenAI-, ChatGPT-, DeepSeek- oder sonstigen Cloud-LLM-API-Schlüssel erforderlich.
 
@@ -245,3 +245,31 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 - Vite-Produktionsbuild erfolgreich.
 - Node-Syntaxchecks erfolgreich.
 - Geprüfter PR-Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50481116583
+
+
+## Tasse AI 0.5.1 Alpha 1 – Setup, Clip-Editor und Projekte
+
+### Einrichtungs-Assistent
+- Beim ersten Start prüft ein Assistent, ob Ollama erreichbar ist, mindestens ein lokales Modell vorhanden ist und die Video-Werkzeuge eingerichtet sind.
+- Er zeigt erkannte Hardware-Informationen und führt bei fehlendem Modell in die Einstellungen oder bei fehlenden Clip-Werkzeugen zum Bereich Video-Clips.
+- Der Assistent kann jederzeit in den Einstellungen erneut geöffnet werden.
+- Es werden keine unbekannten EXE-Dateien automatisch installiert. FFmpeg/Whisper müssen weiterhin aus vertrauenswürdigen Quellen bereitgestellt und lokal ausgewählt werden.
+
+### Clip-Editor vor dem Export
+- Bei jedem erkannten Highlight lassen sich Start- und Endzeit, Titel, Beschreibung und Hashtags bearbeiten.
+- Die Änderungen werden an den lokalen Export übergeben; Zeitbereiche müssen innerhalb der Quelldatei liegen und zwischen 3 und 180 Sekunden lang sein.
+- Titel, Beschreibung und Hashtags werden begrenzt und bereinigt, bevor der Render-Vorgang startet.
+- Der eigentliche Schnitt erfolgt weiterhin mit lokalem FFmpeg. Es gibt keine automatische Veröffentlichung auf TikTok.
+
+### Code-Hilfe: Vorlagen und Projekt-Verlauf
+- Neue Vorlagen: Website, Mini-Spiel, Portfolio und Dashboard.
+- Vorlagen werden zuerst als Dateiänderungsvorschläge erstellt. Jede Datei muss einzeln geprüft und freigegeben werden; vorhandene Dateien werden übersprungen.
+- Jede Übernahme zeigt eine zusätzliche Bestätigung. Bestehende Dateien werden vor dem Schreiben außerhalb des Projekts gesichert und können mit Undo wiederhergestellt werden.
+- Der Projekt-Verlauf speichert lokal gestartete Aufgaben, übernommene Änderungen, Rücknahmen und Vorlagen. Frühere Aufgaben können wieder in das Eingabefeld übernommen werden.
+- Es wurde **kein „Erklär mir das“-Knopf** ergänzt.
+
+### Grenzen
+- Der Einrichtungs-Assistent prüft Erreichbarkeit und Verfügbarkeit, installiert aber keine externen Programme automatisch.
+- Der Clip-Editor schneidet vorhandene Vorschläge; eine echte Vorschau mit frei bewegbarer Timeline und Frame-genauer Drag-and-drop-Steuerung ist noch nicht enthalten.
+- Projekt-Verlauf liegt lokal im Browser-Speicher der App und ist kein synchronisierter Cloud-Verlauf.
+- Windows-11-Desktopstart, echte FFmpeg-/Whisper-Verarbeitung und GPU-Auslastung müssen weiterhin auf dem Ziel-PC getestet werden.
