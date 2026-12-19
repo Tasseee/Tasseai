@@ -47,6 +47,7 @@ test('FFmpeg startup validation drains full process output and records the real 
   assert.match(installer, /StandardOutput\.ReadToEndAsync\(\)/);
   assert.match(installer, /StandardError\.ReadToEndAsync\(\)/);
   assert.match(installer, /\$exitCode = \$process\.ExitCode/);
+  assert.match(installer, /\$outputText -split '\\\\r\?\\\\n'/);
   assert.match(installer, /Exit-Code \{1\}.*Ausgabe: \{2\}/);
   assert.match(installer, /Invoke-NativeVersionCheck \$FfmpegExe @\('-version'\) 'FFmpeg'/);
   assert.match(installer, /Invoke-NativeVersionCheck \$FfprobeExe @\('-version'\) 'FFprobe'/);
