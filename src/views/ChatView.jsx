@@ -172,6 +172,7 @@ export default function ChatView({ health, onOpenSettings }) {
       return;
     }
     setError('');
+    setBusy(true);
     setResearchStatus('Prüfe lokale Video-Werkzeuge …');
     try {
       const toolStatus = await window.tasse.clipStatus();
@@ -189,7 +190,6 @@ export default function ChatView({ health, onOpenSettings }) {
       setMessages(old => [...old, user, assistant].slice(-100));
       setInput('');
       setAttachedVideo(null);
-      setBusy(true);
       clipWorkflowRef.current = { assistantId, jobId: null, warnings: [], exporting: false };
       setResearchStatus('Transkript und Videobilder werden lokal analysiert …');
       const started = await window.tasse.startClipAnalysis({
