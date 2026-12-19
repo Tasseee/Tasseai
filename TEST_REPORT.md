@@ -65,11 +65,12 @@ Ein synthetischer Testclip wurde in der Linux-Entwicklungsumgebung mit dem Strea
 - Regressionstest prüft getrennte Prozessausgabe, ReadToEndAsync, Exit-Code, Diagnoseformat und das Fehlen des alten Pipeline-Aufrufs.
 - CI: 114/114 Tests bestanden, Renderer-Build und Node-Syntax erfolgreich. Ein echter Windows-PowerShell-/FFmpeg-Smoke-Test ist weiterhin erforderlich.
 
-## Video-Link-Assistent und lokaler Auto-Clip-Flow
-- YouTube-Video-/Shorts-, Twitch-VOD- und Twitch-Clip-Links werden validiert.
-- Der Assistent öffnet die feste offizielle Creator-Seite je Linktyp. Er lädt keine Plattformvideos automatisiert herunter und nutzt keinen Scraper.
-- Nach dem Download über die offizielle Plattformfunktion und der Auswahl der lokalen Datei startet die lokale Analyse und der Export automatisch.
-- Regressionstests prüfen URL-Typen, Rechtebestätigung, feste Creator-Ziele, IPC-Anbindung und das Entfernen automatisierter Downloader-Abhängigkeiten.
+## Video-Link-Assistent und automatischer Download-Import
+- YouTube-Video-/Shorts-, Twitch-VOD-/Clip- und Vimeo-Links werden validiert.
+- Der Assistent öffnet die offizielle Plattformseite. Der Nutzer löst den Download dort selbst aus; Tasse AI verwendet keine inoffizielle Plattform-API oder Scraper.
+- Ein neuer lokaler Datei-Watcher überwacht den Windows-Downloads-Ordner, wartet auf eine abgeschlossene/stabile Videodatei und lässt sie mit FFprobe prüfen. Danach startet die lokale Analyse und der Export automatisch.
+- Bei Browsern mit anderem Downloadziel oder Fehlern bleibt eine manuelle Dateiauswahl verfügbar.
+- Regressionstests decken Vimeo-URLs, offizielle Creator-Ziele, IPC-Ereignisse sowie vollständige und unvollständige Browserdownloads ab.
 - Windows-End-to-End-Test mit einem eigenen, offiziell heruntergeladenen Video bleibt offen.
 
 ## Coding-Agent: Mehrschrittige Fertigstellung
