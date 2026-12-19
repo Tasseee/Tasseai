@@ -5,6 +5,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const setup = fs.readFileSync(path.join(root, 'setup', 'Setup-TasseAI.ps1'), 'utf8').replace(/^\uFEFF/, '');
 const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'src', 'App.jsx'), 'utf8');
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const ensure = fs.readFileSync(path.join(root, 'scripts', 'ensure-electron.mjs'), 'utf8');
 
@@ -61,6 +62,11 @@ test('release metadata and Electron retry documentation stay aligned', () => {
   assert.match(setup, /\$SetupVersion = '0\.5\.0-alpha\.1'/);
 });
 
+
+test('chat remains mounted in the background so chat video jobs can finish after navigation', () => {
+  assert.match(app, /display: page === 'chat' \? 'contents' : 'none'/);
+  assert.match(app, /<ChatView health=\{health\}/);
+});
 
 test('chat exposes Schnell, Nachdenken, Deep Research and Coding modes with explicit thinking', () => {
   const services = fs.readFileSync(path.join(root, 'electron', 'services.cjs'), 'utf8');
