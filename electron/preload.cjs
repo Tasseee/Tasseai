@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   pickClipVideo: () => ipcRenderer.invoke('tasse:clip:pick-video'),
   pickClipOutput: () => ipcRenderer.invoke('tasse:clip:pick-output'),
   openClipSourcePage: (input) => ipcRenderer.invoke('tasse:clip:open-source-page', input),
+  stopClipDownloadWatch: () => ipcRenderer.invoke('tasse:clip:stop-download-watch'),
+  onClipDownloadEvent: (callback) => subscribe('tasse:clip:download-event', callback),
   startClipAnalysis: (input) => ipcRenderer.invoke('tasse:clip:analyze', input),
   cancelClipAnalysis: (id) => ipcRenderer.invoke('tasse:clip:cancel', id),
   exportClips: (input) => ipcRenderer.invoke('tasse:clip:export', input),
