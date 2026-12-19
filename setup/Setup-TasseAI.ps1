@@ -39,27 +39,55 @@ function Write-Info([string]$Message) { Write-Host "  $Message" -ForegroundColor
 function Write-Warn([string]$Message) { Write-Host "  WARNUNG: $Message" -ForegroundColor Yellow }
 function Fail([string]$Message) { throw $Message }
 
+function Get-OllamaVersion([string]$Exe) {
+  if (!$Exe) { return $null }
+  try {
+    $text = (& $Exe --version 2>&1 | Out-String)
+    if ($text -match '(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)') { return $Matches[1] }
+  } catch { }
+  return $null
+}
+
+function ConvertTo-OllamaNumericVersion([string]$Version) {
+  if ([string]::IsNullOrWhiteSpace($Version)) { return $null }
+  if ($Version -match '^\s*[vV]?(\d+\.\d+\.\d+)') {
+    try { return [version]::Parse($Matches[1]) } catch { return $null }
+  }
+  return $null
+}
+
 function Find-Ollama {
   $candidates = @()
-  $cmd = Get-Command 'ollama.exe' -ErrorAction SilentlyContinue
-  if ($cmd -and $cmd.Source) { $candidates += $cmd.Source }
+  $commands = @(Get-Command 'ollama.exe' -All -ErrorAction SilentlyContinue)
+  foreach ($command in $commands) {
+    $source = if ($command.Source) { $command.Source } else { $command.Path }
+    if ($source) { $candidates += [string]$source }
+  }
   if ($env:LOCALAPPDATA) {
     $candidates += (Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe')
     $candidates += (Join-Path $env:LOCALAPPDATA 'Ollama\ollama.exe')
   }
   if ($env:ProgramFiles) { $candidates += (Join-Path $env:ProgramFiles 'Ollama\ollama.exe') }
   if (${env:ProgramFiles(x86)}) { $candidates += (Join-Path ${env:ProgramFiles(x86)} 'Ollama\ollama.exe') }
-  foreach ($candidate in ($candidates | Select-Object -Unique)) {
-    if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
-  }
-  return $null
-}
 
-function Get-OllamaVersion([string]$Exe) {
-  if (!$Exe) { return $null }
-  $text = (& $Exe --version 2>&1 | Out-String)
-  if ($text -match '(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)') { return $Matches[1] }
-  return $null
+  $existing = @($candidates | Select-Object -Unique | Where-Object {
+    $_ -and (Test-Path -LiteralPath $_ -PathType Leaf)
+  })
+  if ($existing.Count -eq 0) { return $null }
+
+  # PATH can contain an old copy left behind by a previous install. Prefer
+  # the newest valid Ollama binary instead of blindly selecting the first hit.
+  $bestPath = [string]$existing[0]
+  $bestVersion = $null
+  foreach ($candidate in $existing) {
+    $versionText = Get-OllamaVersion ([string]$candidate)
+    $parsedVersion = ConvertTo-OllamaNumericVersion $versionText
+    if ($parsedVersion -and (!$bestVersion -or $parsedVersion -gt $bestVersion)) {
+      $bestVersion = $parsedVersion
+      $bestPath = [string]$candidate
+    }
+  }
+  return $bestPath
 }
 
 function Get-OllamaApiJson([string]$Uri, [int]$TimeoutMs = 8000) {
@@ -173,15 +201,29 @@ function Get-LatestStableOllama {
 function Install-OrUpdateOllama {
   $currentExe = Find-Ollama
   $currentVersion = Get-OllamaVersion $currentExe
+  $currentVersionParsed = ConvertTo-OllamaNumericVersion $currentVersion
   $latest = Get-LatestStableOllama
+  $latestVersionParsed = if ($latest) { ConvertTo-OllamaNumericVersion ([string]$latest.Version) } else { $null }
   $needsInstall = !$currentExe
-  if ($currentExe -and $latest -and $currentVersion -ne $latest.Version) { $needsInstall = $true }
-  # If the GitHub release lookup is unavailable, keep an existing Ollama install.
-  # Do not force-reinstall merely because a version lookup timed out.
+
+  if ($currentExe) {
+    if (!$currentVersionParsed) {
+      # Never reinstall an existing working application just because a version
+      # string could not be parsed by this setup script.
+      Write-Warn 'Die installierte Ollama-Version konnte nicht sicher gelesen werden. Die vorhandene Installation wird weiterverwendet; es erfolgt keine unnötige Neuinstallation.'
+      $needsInstall = $false
+    } elseif ($latestVersionParsed -and $latestVersionParsed -gt $currentVersionParsed) {
+      $needsInstall = $true
+      Write-Info ("Ollama {0} ist älter als die stabile Version {1}; das Update wird automatisch ausgeführt." -f $currentVersion, $latest.Version)
+    } else {
+      # Equal/newer, malformed latest data, or GitHub unavailable: keep local.
+      $needsInstall = $false
+    }
+  }
 
   if (!$needsInstall) {
-    $displayVersion = if ($currentVersion) { $currentVersion } else { 'Version unbekannt' }
-    Write-Step ("Ollama ist bereits installiert ({0})." -f $displayVersion)
+    $displayVersion = if ($currentVersion) { $currentVersion } else { 'vorhanden, Version nicht lesbar' }
+    Write-Step ("Ollama ist bereits installiert ({0}); vorhandene Installation wird verwendet." -f $displayVersion)
     $script:OllamaExe = $currentExe
     return
   }

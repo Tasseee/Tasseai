@@ -37,3 +37,17 @@ test('Ollama API readiness checks use loopback without inheriting a system proxy
   assert.match(setup, /\$request\.Proxy = \$null/);
   assert.match(setup, /OLLAMA_NO_CLOUD = '1'/);
 });
+
+
+test('Ollama setup reuses existing installs when version parsing is unavailable', () => {
+  assert.match(setup, /function ConvertTo-OllamaNumericVersion/);
+  assert.match(setup, /if \(!\$currentVersionParsed\)[\s\S]*Die installierte Ollama-Version konnte nicht sicher gelesen werden[\s\S]*\$needsInstall = \$false/);
+  assert.match(setup, /vorhandene Installation wird verwendet/);
+});
+
+test('Ollama setup compares numeric versions and selects the newest discovered binary', () => {
+  assert.match(setup, /Get-Command 'ollama\.exe' -All/);
+  assert.match(setup, /\$parsedVersion -gt \$bestVersion/);
+  assert.match(setup, /\$latestVersionParsed -gt \$currentVersionParsed/);
+  assert.doesNotMatch(setup, /\$currentVersion -ne \$latest\.Version/);
+});
