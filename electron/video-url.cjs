@@ -1,7 +1,7 @@
 'use strict';
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-const TWITCH_ID = /^\\d{5,20}$/;
+const TWITCH_ID = /^\d{5,20}$/;
 const TWITCH_CLIP = /^[A-Za-z0-9_-]{3,100}$/;
 
 function validateSupportedVideoUrl(value, rightsConfirmed = false) {
@@ -20,7 +20,7 @@ function validateSupportedVideoUrl(value, rightsConfirmed = false) {
     throw new Error('Aus Sicherheitsgründen werden nur normale HTTPS-Videolinks ohne Zugangsdaten unterstützt.');
   }
   parsed.hash = '';
-  const host = parsed.hostname.toLowerCase().replace(/^www\\./, '');
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
   const segments = parsed.pathname.split('/').filter(Boolean);
 
   if (['youtube.com', 'm.youtube.com', 'music.youtube.com'].includes(host)) {
