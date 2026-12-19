@@ -359,8 +359,9 @@ function selectDiverseCandidates(rows, limit, duration) {
       const nearest = selected.length
         ? Math.min(...selected.map(item => Math.abs(centre - (item.start + item.end) / 2)))
         : targetSpacing;
-      const diversityBonus = selected.length ? Math.min(10, (nearest / targetSpacing) * 5) : 0;
-      const utility = clamp(candidate.score, 0, 100, 50) + diversityBonus;
+      const diversityBonus = selected.length ? Math.min(12, (nearest / targetSpacing) * 6) : 0;
+      const proximityPenalty = selected.length ? Math.max(0, targetSpacing - nearest) * 0.22 : 0;
+      const utility = clamp(candidate.score, 0, 100, 50) + diversityBonus - proximityPenalty;
       if (utility > bestUtility) { bestUtility = utility; bestIndex = index; }
     }
     if (bestIndex < 0) break;
@@ -419,8 +420,10 @@ function clipSrt(segments, start, end) {
       continue;
     }
     let cursor = a;
+    const minCueDuration = Math.min(0.55, duration / blocks.length);
+    const weightedDuration = Math.max(0, duration - minCueDuration * blocks.length);
     for (let i = 0; i < blocks.length; i += 1) {
-      const cueEnd = i === blocks.length - 1 ? b : cursor + duration * (weights[i] / totalWeight);
+      const cueEnd = i === blocks.length - 1 ? b : cursor + minCueDuration + weightedDuration * (weights[i] / totalWeight);
       out.push(String(index++), timestamp(cursor - start) + ' --> ' + timestamp(cueEnd - start), blocks[i], '');
       cursor = cueEnd;
     }
