@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { validateSupportedVideoUrl } = require('./video-url.cjs');
+const { fetchYouTubeCaptions } = require('./youtube-captions.cjs');
 
 const VIDEO_EXT = new Set([".mp4",".mov",".mkv",".webm",".avi",".m4v",".mpg",".mpeg",".m2v",".ts",".m2ts",".mts",".wmv",".flv",".3gp",".ogv",".vob",".mxf",".asf",".f4v"]);
 const PROFILES = {
@@ -191,7 +192,7 @@ function buildSubtitleFilter(fileName) {
   }
   const escaped = value.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");
   return "subtitles=filename='" + escaped +
-    "':force_style='FontName=Arial,FontSize=48,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101824,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=245'";
+    "':force_style='FontName=Arial,FontSize=52,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=4,Shadow=1,Alignment=2,MarginL=90,MarginR=190,MarginV=390'";
 }
 function buildStreamerLayoutFilter(video, inset, effects = '', subtitleFilter = '') {
   const rect = cameraCropPixels(video, inset);
@@ -578,7 +579,7 @@ function clipSrt(segments, start, end) {
   for (const part of segments) {
     const a = Math.max(start, part.start), b = Math.min(end, part.end);
     if (b <= a) continue;
-    const blocks = wrapSubtitleBlocks(part.text);
+    const blocks = wrapSubtitleBlocks(part.text, 28, 2);
     if (!blocks.length) continue;
     const weights = blocks.map(block => Math.max(1, block.replace(/\s/g, '').length));
     const totalWeight = weights.reduce((sum, value) => sum + value, 0);
@@ -946,13 +947,13 @@ class ClipStudioService {
       await fs.rm(oldest.directory, { recursive: true, force: true }).catch(() => undefined);
     }
     const id = crypto.randomUUID(), controller = new AbortController();
-    const job = { id, video, status: 'running', segments: [], candidates: [], controller, createdAt: Date.now(), visionModel, model,
+    const job = { id, video, status: 'running', segments: [], candidates: [], subtitleSource: null, controller, createdAt: Date.now(), visionModel, model,
       cameraObservations: [], cameraInset: null, sampledFrameCount: 0, visualSummaries: [], videoAnalysis: null,
       directory: path.join(this.root, 'jobs', id) };
     this.jobs.set(id, job); this.active.set(id, controller);
     const send = x => { try { emit(Object.assign({ jobId: id }, x)); } catch {} };
     void this.analyse(job, input, tools, send).then(warning => {
-      job.status = 'complete'; send({ type: 'complete', video, candidates: job.candidates, candidateStats: job.candidateStats, videoAnalysis: job.videoAnalysis, cameraInset: job.cameraInset, warning });
+      job.status = 'complete'; send({ type: 'complete', video, candidates: job.candidates, candidateStats: job.candidateStats, videoAnalysis: job.videoAnalysis, cameraInset: job.cameraInset, subtitleSource: job.subtitleSource || null, warning });
     }).catch(error => {
       job.status = 'error'; send({ type: controller.signal.aborted ? 'cancelled' : 'error', message: error.message });
     }).finally(() => this.active.delete(id));
@@ -992,32 +993,60 @@ class ClipStudioService {
         job.audioDynamics = [];
         emit({ type: 'warning', message: 'Audio-Dynamik konnte nicht ausgewertet werden. Die redaktionelle Clip-Bewertung läuft ohne dieses Zusatzsignal weiter.' });
       }
-      emit({ type: 'progress', stage: 'transcription', percent: 0, currentSeconds: 0, duration: job.video.duration,
-        message: 'Whisper transkribiert das Video lokal …' });
-      const threads = Math.max(1, Math.min(8, (os.cpus() || []).length - 1));
-      await run(tools.tools.whisperCli.path, ['-m', tools.tools.whisperModel.path, '-f', audio, '-osrt', '-of', prefix,
-        '-t', String(threads), '-l', 'auto', '-pp'], {
-        signal: job.controller.signal,
-        timeout: 14400000,
-        onLine: line => {
-          const percent = parseWhisperProgress(line);
-          if (percent === null) return;
-          const currentSeconds = job.video.duration * percent / 100;
-          const current = timestamp(currentSeconds).slice(0, 8);
-          const total = timestamp(job.video.duration).slice(0, 8);
-          emit({ type: 'transcription-progress', stage: 'transcription', percent, currentSeconds,
-            duration: job.video.duration, message: 'Transkription: ' + percent + '% · ' + current + ' / ' + total });
-        },
-      });
+      let segments = [];
+      let importedCaptions = null;
+      if (input.sourceUrl) {
+        emit({ type: 'progress', stage: 'caption-import', message: 'Vorhandene YouTube-Untertitel werden geprüft …' });
+        try {
+          importedCaptions = await fetchYouTubeCaptions(input.sourceUrl, {
+            duration: job.video.duration,
+            signal: job.controller.signal,
+          });
+        } catch (captionError) {
+          if (job.controller.signal.aborted) throw captionError;
+          emit({ type: 'warning', message: 'YouTube-Untertitel konnten nicht übernommen werden. Tasse AI verwendet stattdessen die lokale Whisper-Transkription.' });
+        }
+      }
+      if (importedCaptions?.segments?.length) {
+        segments = importedCaptions.segments;
+        job.subtitleSource = {
+          type: 'youtube',
+          language: importedCaptions.language || 'unknown',
+          isAutoGenerated: importedCaptions.isAutoGenerated === true,
+          trackName: importedCaptions.trackName || '',
+        };
+        emit({ type: 'progress', stage: 'caption-import', message: 'Vorhandene YouTube-Untertitel (' +
+          job.subtitleSource.language + ') übernommen. Keine erneute Sprachtranskription nötig.' });
+      } else {
+        job.subtitleSource = { type: 'whisper', language: 'auto', isAutoGenerated: true, trackName: 'Lokale Whisper-Transkription' };
+        emit({ type: 'progress', stage: 'transcription', percent: 0, currentSeconds: 0, duration: job.video.duration,
+          message: 'Keine passenden YouTube-Untertitel gefunden. Whisper transkribiert das Video lokal …' });
+        const threads = Math.max(1, Math.min(8, (os.cpus() || []).length - 1));
+        await run(tools.tools.whisperCli.path, ['-m', tools.tools.whisperModel.path, '-f', audio, '-osrt', '-of', prefix,
+          '-t', String(threads), '-l', 'auto', '-pp'], {
+          signal: job.controller.signal,
+          timeout: 14400000,
+          onLine: line => {
+            const percent = parseWhisperProgress(line);
+            if (percent === null) return;
+            const currentSeconds = job.video.duration * percent / 100;
+            const current = timestamp(currentSeconds).slice(0, 8);
+            const total = timestamp(job.video.duration).slice(0, 8);
+            emit({ type: 'transcription-progress', stage: 'transcription', percent, currentSeconds,
+              duration: job.video.duration, message: 'Transkription: ' + percent + '% · ' + current + ' / ' + total });
+          },
+        });
+        segments = parseSrt(await fs.readFile(prefix + '.srt', 'utf8'));
+      }
     } finally {
       await fs.rm(audio, { force: true }).catch(() => undefined);
     }
-    const segments = parseSrt(await fs.readFile(prefix + '.srt', 'utf8'));
-    if (!segments.length) throw new Error('Whisper hat keine lesbaren Zeitstempel erzeugt. Prüfe Modell und Audio.');
+    if (!segments.length) throw new Error('Es konnten keine lesbaren Untertitel oder Zeitstempel erzeugt werden. Prüfe den YouTube-Untertiteltrack oder das lokale Whisper-Modell.');
     job.segments = segments;
     const profile = PROFILES[input.profile] ? input.profile : 'universal';
     emit({ type: 'progress', message: 'Tasse AI ordnet ein, worum es im Video geht …' });
     job.videoAnalysis = await this.describeVideoContext(segments, profile, job);
+    job.videoAnalysis.subtitleSource = job.subtitleSource;
     let visualCandidates = [];
     let visualWarning = null;
     if (input.visual !== false) {
@@ -1109,7 +1138,7 @@ class ClipStudioService {
     if (!job.candidates.length) throw new Error('Die KI hat ' + job.candidateStats.scored + ' mögliche Momente bewertet, aber kein eigenständiger Treffer erreichte mindestens ' + MIN_HIGHLIGHT_SCORE + '/100. Probiere ein anderes Profil oder prüfe die Untertitel.');
     await fs.writeFile(path.join(job.directory, 'analysis.json'), JSON.stringify({
       video: { name: job.video.name, duration: job.video.duration }, profile, segments,
-      visualModel: job.visionModel || null, videoAnalysis: job.videoAnalysis,
+      visualModel: job.visionModel || null, videoAnalysis: job.videoAnalysis, subtitleSource: job.subtitleSource || null,
       audioSecondsAnalysed: job.audioDynamics?.length || 0,
       cameraInset: job.cameraInset, candidateStats: job.candidateStats, candidates: job.candidates
     }, null, 2), 'utf8');
@@ -1443,7 +1472,7 @@ class ClipStudioService {
     await fs.writeFile(path.join(folder, 'TIKTOK-POSTPAKET.txt'), buildTikTokPostGuide(result, job.videoAnalysis), 'utf8');
     await fs.writeFile(path.join(folder, 'export.json'), JSON.stringify({
       source: job.video.name, format: input.format === 'original' ? 'original' : 'vertical-1080x1920',
-      exportedAt: new Date().toISOString(), clips: result, videoAnalysis: job.videoAnalysis,
+      exportedAt: new Date().toISOString(), clips: result, videoAnalysis: job.videoAnalysis, subtitleSource: job.subtitleSource || null,
       cameraInsetDetected: Boolean(job.cameraInset), cameraOverlayRequested: input.includeStreamerCam !== false,
       effectPreset, resolvedEffectCategory: job.videoAnalysis?.category || 'other',
       burnSubtitlesRequested: input.burnSubtitles !== false, directTikTokUpload: false

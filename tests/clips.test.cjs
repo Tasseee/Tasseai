@@ -186,8 +186,9 @@ test('second-pass ranking combines score dimensions into a transparent overall s
 
 test('subtitle filter accepts only a safe SRT basename and can be combined with vertical rendering', () => {
   const filter = buildSubtitleFilter('01-captions.srt');
-  assert.match(filter, /FontSize=48/);
-  assert.match(filter, /MarginV=245/);
+  assert.match(filter, /FontSize=52/);
+  assert.match(filter, /MarginV=390/);
+  assert.match(filter, /MarginR=190/);
   assert.throws(() => buildSubtitleFilter('../outside.srt'), /Dateiname ist ungültig/);
   assert.throws(() => buildSubtitleFilter('folder\\captions.srt'), /Dateiname ist ungültig/);
   assert.match(buildVerticalFilter('', filter), /subtitles=filename='01-captions.srt'/);

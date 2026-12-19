@@ -194,7 +194,7 @@ export default function ClipStudioView({ health }) {
     }
   };
 
-  const startAnalysisForVideo = useCallback(async (nextVideo, automatic = false) => {
+  const startAnalysisForVideo = useCallback(async (nextVideo, automatic = false, sourceUrlForCaptions = '') => {
     if (!nextVideo?.path || !tools?.ready) throw new Error('Das Video oder die Clip-Werkzeuge sind noch nicht bereit.');
     if (!modelReady) throw new Error('Ollama oder das lokale Textmodell ist noch nicht bereit.');
     setVideo(nextVideo);
@@ -206,6 +206,7 @@ export default function ClipStudioView({ health }) {
     if (automatic) autoExportRef.current = true;
     const result = await window.tasse.startClipAnalysis({
       videoPath: nextVideo.path,
+      sourceUrl: sourceUrlForCaptions || undefined,
       model,
       profile,
       clipCount: Number(clipCount),
@@ -230,7 +231,7 @@ export default function ClipStudioView({ health }) {
         setLinkPrepared(false);
         setProgress('Datei ausgewählt. Die lokale Highlight-Analyse startet …');
         try {
-          await startAnalysisForVideo(result, true);
+          await startAnalysisForVideo(result, true, sourceUrl.trim());
         } catch (error) {
           autoLinkPipelineRef.current = false;
           autoExportRef.current = false;
@@ -342,7 +343,7 @@ export default function ClipStudioView({ health }) {
       setBusy(true);
       setLinkPrepared(false);
       setProgress('Download abgeschlossen und geprüft. Die lokale Highlight-Analyse startet …');
-      void startAnalysisForVideo(event.video, true).catch(error => {
+      void startAnalysisForVideo(event.video, true, event.source?.url || sourceUrl.trim()).catch(error => {
         autoLinkPipelineRef.current = false;
         autoExportRef.current = false;
         setBusy(false);
@@ -370,7 +371,7 @@ export default function ClipStudioView({ health }) {
     if (type === 'complete') {
       setTranscriptionProgress(null);
       const nextCandidates = Array.isArray(event.candidates) ? event.candidates : [];
-      setVideoAnalysis({ ...(event.videoAnalysis || {}), cameraInset: event.cameraInset || null });
+      setVideoAnalysis({ ...(event.videoAnalysis || {}), cameraInset: event.cameraInset || null, subtitleSource: event.subtitleSource || event.videoAnalysis?.subtitleSource || null });
       setCandidates(nextCandidates);
       setCandidateStats(event.candidateStats || null);
       setSelected(nextCandidates.map(item => item.id));
@@ -615,7 +616,7 @@ export default function ClipStudioView({ health }) {
 
       <section className="clip-card">
         <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>Schritt 2 · Highlights finden</h2><p>Die KI sucht automatisch spannende Momente. Du kannst die Ergebnisse danach selbst auswählen.</p></div></div>
-        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>{clipCount} Clips · Hochformat für TikTok und Shorts · Untertitel eingeschaltet · passende Bild-Effekte</span><span>Streamer-Kamera wird erkannt und bei sicherer Erkennung extra im Hochformat platziert.</span></div>}
+        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>{clipCount} Clips · Hochformat für TikTok und Shorts · YouTube-Untertitel zuerst, Whisper nur als Ersatz · passende Bild-Effekte</span><span>Streamer-Kamera wird erkannt und bei sicherer Erkennung extra im Hochformat platziert.</span></div>}
         <div className="clip-count-control">
           <label htmlFor="clip-count"><strong>Wie viele TikTok-Clips möchtest du?</strong><small>Tasse AI bewertet alle erkannten Kandidaten und wählt die besten mit mindestens 60/100 aus. Wenn es weniger gute Momente gibt, werden entsprechend weniger Clips erstellt.</small></label>
           <select id="clip-count" value={clipCount} onChange={event => setClipCount(event.target.value)} disabled={busy}>
@@ -635,7 +636,7 @@ export default function ClipStudioView({ health }) {
           </label>
           <label className="clip-check-option">
             <input type="checkbox" checked={burnSubtitles} onChange={e => setBurnSubtitles(e.target.checked)}/>
-            <span><Captions size={14}/><strong>Untertitel ins Video einbrennen</strong><small>Untertitel bleiben direkt sichtbar; SRT wird zusätzlich gespeichert</small></span>
+            <span><Captions size={14}/><strong>Untertitel ins Video einbrennen</strong><small>Vorhandene YouTube-Untertitel werden übernommen; sonst transkribiert Whisper. SRT wird zusätzlich gespeichert.</small></span>
           </label>
           <label className="clip-check-option">
             <input type="checkbox" checked={includeStreamerCam} onChange={e => setIncludeStreamerCam(e.target.checked)} disabled={!videoAnalysis?.cameraDetected || format === 'original'}/>
@@ -686,6 +687,7 @@ export default function ClipStudioView({ health }) {
           <div><strong>Worum geht es in deinem Video?</strong><p>{videoAnalysis.summary || 'Der Inhalt wurde grob analysiert.'}</p>
           {videoAnalysis.category && <small>Erkanntes Thema: {videoAnalysis.category === 'gaming' ? 'Gaming' : videoAnalysis.category === 'podcast' ? 'Podcast / Stream' : videoAnalysis.category === 'reaction' ? 'Reaction' : videoAnalysis.category === 'tutorial' ? 'Tutorial' : videoAnalysis.category === 'vlog' ? 'Vlog' : 'Allgemein'}</small>}
           {videoAnalysis.topics?.length > 0 && <small>Themen: {videoAnalysis.topics.join(' · ')}</small>}
+          {videoAnalysis.subtitleSource && <small>Untertitelquelle: {videoAnalysis.subtitleSource.type === 'youtube' ? 'Vorhandene YouTube-Untertitel (' + videoAnalysis.subtitleSource.language + ') übernommen' : 'Lokal mit Whisper transkribiert'}{videoAnalysis.subtitleSource.isAutoGenerated && videoAnalysis.subtitleSource.type === 'youtube' ? ' · automatisch erzeugt' : ''}</small>}
           {videoAnalysis.visualSummary && <small>Im Bild erkannt: {videoAnalysis.visualSummary}</small>}
           {videoAnalysis.warning && <small>{videoAnalysis.warning}</small>}</div>
           <div className="clip-camera-status">
