@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Generating from '../components/Generating.jsx';
-import { AlertCircle, CheckCircle2, Clapperboard, Film, FolderOpen, Play, RefreshCw, Scissors, Settings2, Square, Upload, Video, Eye, Captions, Download, ExternalLink } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clapperboard, Film, FolderOpen, Play, RefreshCw, Scissors, Settings2, Square, Upload, Video, Eye, Captions, Download, ExternalLink, Copy } from 'lucide-react';
 
 const PROFILE_OPTIONS = [
   { id: 'universal', label: 'Universal' },
@@ -445,6 +445,17 @@ export default function ClipStudioView({ health }) {
     catch (e) { setError(e.message || 'TikTok konnte nicht geöffnet werden.'); }
   };
 
+  const copyPostDetails = async item => {
+    const tags = Array.isArray(item.hashtags) ? item.hashtags.map(tag => '#' + String(tag).replace(/^#+/, '')).join(' ') : '';
+    const postText = [item.caption || item.title, tags].filter(Boolean).join('\n\n');
+    try {
+      await navigator.clipboard.writeText(postText);
+      setProgress('Caption und Hashtags für „' + item.title + '“ wurden kopiert.');
+    } catch (e) {
+      setError(e.message || 'Caption und Hashtags konnten nicht kopiert werden.');
+    }
+  };
+
   return <section className="clip-page">
     <header className="page-topbar clip-page-topbar">
       <div><div className="eyebrow">VIDEO-ASSISTENT</div><h1>Video-Clips</h1><p className="topbar-subtitle">Wähle ein Video. Tasse AI findet spannende Stellen und macht fertige Kurzvideos daraus.</p></div>
@@ -674,10 +685,11 @@ export default function ClipStudioView({ health }) {
         <div className="clip-card-heading"><div className="clip-heading-icon"><CheckCircle2 size={18}/></div><div><h2>3. Fertige Clips</h2><p>Videodateien, Cover, Untertitel und Beschreibung liegen im Exportordner.</p></div><div className="clip-header-actions"><button className="secondary-button" onClick={openOutput}><FolderOpen size={13}/> Clips ansehen</button><button className="primary-button" onClick={openTikTok}><Upload size={13}/> TikTok öffnen</button></div></div>
         <div className="clip-export-grid">
           {exports.map(item => <article className="clip-export-item" key={item.id}>
-            <div className="clip-export-cover"><Film size={24}/><span>Cover gespeichert</span></div>
+            <div className="clip-export-cover">{item.coverUrl ? <img src={item.coverUrl} alt={'Cover für ' + item.title} loading="lazy"/> : <><Film size={24}/><span>Cover gespeichert</span></>}</div>
             <strong>{item.title}</strong>
             <p>{item.caption}</p>
             <small>{item.hashtags.map(tag => '#' + tag).join(' ')}</small>
+            <button type="button" className="quiet-button clip-copy-post" onClick={() => copyPostDetails(item)}><Copy size={12}/> Caption + Hashtags kopieren</button>
             <div className="clip-file-links"><span>MP4</span><span>Cover JPG</span>{item.srtUrl && <span>SRT</span>}<span>Beschreibung TXT</span>{item.cameraOverlayApplied && <span>Streamer-Cam</span>}<span>Effekte: {item.effectPreset === 'auto' ? item.effectCategory : item.effectPreset}</span></div>
           </article>)}
         </div>
