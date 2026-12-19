@@ -477,7 +477,7 @@ class MultiAgentService {
       const planRaw = await this.ollama.completeJson(input.model, [
         { role: 'system', content: 'Du bist der Planner eines lokalen Software-Agententeams. Zerlege die Aufgabe in 3 bis 8 konkrete, überprüfbare Implementierungsschritte. Bei mehrteiligen Funktionen plane Oberfläche, verbundene Logik, Fehlerbehandlung und Tests. Gib nur das geforderte JSON zurück. Erfinde keine Projektstruktur.' },
         { role: 'user', content: `Aufgabe: ${input.task}\nProjekt: ${input.workspaceName || 'ausgewählter Workspace'}\nErstelle eine sinnvolle Reihenfolge.` },
-      ], input.contextLength || 4096, state.controller.signal, schema);
+      ], input.contextLength || 4096, state.controller.signal, schema, { thinking: true, maxTokens: 2048 });
       const plan = JSON.parse(planRaw);
       send({ type: 'multiagent_progress', role: 'Planner', status: 'completed', message: plan.steps.join('\n') });
       if (state.controller.signal.aborted) throw new Error('Abgebrochen.');
@@ -522,7 +522,7 @@ class MultiAgentService {
       const reviewRaw = await this.ollama.completeJson(input.model, [
         { role: 'system', content: 'Du bist ein strenger unabhängiger Senior-Code-Reviewer. Vergleiche die ursprüngliche Nutzeraufgabe mit allen vorliegenden Änderungsauszügen. Prüfe, ob die verlangten Funktionen wirklich verbunden sind (Oberfläche, Zustände, Datenfluss, Backend, Fehlerbehandlung), ob wichtige Randfälle fehlen und ob passende Tests ergänzt wurden. Eine Schaltfläche, ein Platzhalter oder ein reiner Build-Vorschlag erfüllt keine Funktionsanforderung. Setze ready nur dann auf true, wenn die Änderungen die Aufgabe nachvollziehbar umsetzen und keine kritischen oder wesentlichen Lücken erkennbar sind. Bei fehlendem Kontext, offenen Anforderungen oder unsicheren Belegen muss ready false sein und risks/followUps müssen die konkreten offenen Punkte nennen. Behaupte nicht, du hättest Code ausgeführt. Gib ausschließlich JSON zurück.' },
         { role: 'user', content: `Ursprüngliche Nutzeraufgabe: ${input.task}\nAnzahl Änderungsvorschläge: ${candidates.length}\nÄnderungsvorschläge:\n${JSON.stringify(candidates).slice(0, 24000)}\n\nGib ready=false zurück, wenn eine verlangte Kernfunktion nicht aus den Diffs hervorgeht, wenn eine Integration fehlt oder wenn keine sinnvollen Änderungsvorschläge vorhanden sind.` },
-      ], input.contextLength || 4096, state.controller.signal, reviewSchema);
+      ], input.contextLength || 4096, state.controller.signal, reviewSchema, { thinking: true, maxTokens: 2400 });
       const review = JSON.parse(reviewRaw);
       if (typeof review.ready !== 'boolean' || typeof review.summary !== 'string'
         || !Array.isArray(review.risks) || !Array.isArray(review.followUps)) {

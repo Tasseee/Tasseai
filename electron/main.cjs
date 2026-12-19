@@ -154,7 +154,7 @@ function registerIpc() {
     const mode = ['fast', 'think', 'research', 'coding'].includes(input.mode) ? input.mode : 'fast';
     const autoResearch = mode !== 'research' && input.autoResearch === true;
     const id = cryptoId(); const controller = new AbortController(); activeChats.set(id, controller);
-    const opts = { model, contextLength: Number(input.contextLength) || 4096, thinking: mode === 'think' || mode === 'research' || input.thinking === true, maxTokens: Number(input.maxTokens) || (mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
+    const opts = { model, mode, contextLength: Number(input.contextLength) || 4096, thinking: mode !== 'fast' || input.thinking === true, maxTokens: Number(input.maxTokens) || (mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
     const onDelta = delta => send('tasse:chat:event', { type: 'delta', id, delta });
     if (mode === 'think') send('tasse:chat:event', { type: 'progress', id, progress: { stage: 'thinking', message: 'Tasse AI denkt über die Frage nach …' } });
     const onProgress = progress => send('tasse:chat:event', { type: 'progress', id, progress });

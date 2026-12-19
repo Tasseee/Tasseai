@@ -8,9 +8,10 @@ import Markdown from '../components/Markdown.jsx';
 import { createAssistantFilePayload, createCodeFilePayload } from '../utils/artifact-content.mjs';
 import { buildChatIntentGuidance, shouldAutoResearch } from '../utils/chat-intent.mjs';
 import { extractSupportedClipLink, shouldStartClipWorkflow } from '../utils/video-link.mjs';
+import { DEFAULT_CHAT_MODEL, chooseChatModel } from '../utils/model-selection.mjs';
 import Generating from '../components/Generating.jsx';
 
-const CHAT_MODEL = 'qwen3:4b';
+const CHAT_MODEL = DEFAULT_CHAT_MODEL;
 const STORE_KEY = 'tasse.chat.v2';
 const MODES = [
   { id: 'fast', label: 'Schnell', hint: 'Normale Antworten mit Webcheck bei Faktenfragen', icon: Sparkles },
@@ -57,7 +58,7 @@ function systemPrompt(mode, memory, intentGuidance = '') {
     'ANTWORTQUALITÄT: Beginne mit der eigentlichen Antwort statt mit einer langen Einleitung. Schreibe natürlich, verständlich und konkret. Vermeide Wiederholungen, leere Floskeln, unnötige Warnhinweise und ungefragte Zusatzangebote. Passe die Länge an die Frage an: kurze Frage = kurze Antwort; komplexe Aufgabe = klare Schritte und alle nötigen Details. Nutze Überschriften oder Listen nur, wenn sie die Antwort übersichtlicher machen. Erkläre Fachbegriffe kurz und verwende Beispiele, wenn sie das Verständnis verbessern.',
     'ZUVERLÄSSIGKEIT: Trenne bestätigte Fakten, Schätzungen und Vermutungen. Nenne Einschränkungen offen. Behaupte niemals, eine Datei geändert, etwas ausgeführt, hochgeladen oder getestet zu haben, wenn es nicht tatsächlich geschehen ist. Wenn eine Information fehlen könnte oder aktuell sein muss, prüfe sie mit den verfügbaren Quellen statt sie zu erfinden.',
   ].join(' ');
-  const coding = ' Du bist zusätzlich ein erfahrener Softwareentwickler. Unterstütze HTML5, CSS, JavaScript, TypeScript, React, Node.js, Python, Lua/Luau, Java, C#, C/C++, Go, Rust, PHP, Ruby, SQL, JSON, YAML, XML, PowerShell und Bash. Liefere vollständige, direkt nutzbare Beispiele, behandle Fehler und Randfälle, achte auf Sicherheit, Zugänglichkeit und Performance. Bei Webseiten verwende semantisches HTML und responsives CSS.';
+  const coding = ' Du bist zusätzlich ein erfahrener Softwareentwickler. Unterstütze HTML5, CSS, JavaScript, TypeScript, React, Node.js, Python, Lua/Luau, Java, C#, C/C++, Go, Rust, PHP, Ruby, SQL, JSON, YAML, XML, PowerShell und Bash. Liefere vollständige, direkt nutzbare Beispiele mit allen nötigen Imports und zusammengehörigen Dateien statt unverbundener Ausschnitte. Bei mehreren Dateien nenne zuerst den Pfad und halte Schnittstellen, Namen und Datenformate konsistent. Bei Fehlersuche leite die wahrscheinlichste Ursache aus den konkreten Hinweisen ab, prüfe Alternativen und schlage eine kleine nachvollziehbare Korrektur vor statt das Projekt unnötig neu zu schreiben. Erfinde keine Bibliotheken, APIs, Dateiinhalte oder Testergebnisse. Achte auf sichere Eingaben, Fehler- und Ladezustände, Zugänglichkeit, mobile Darstellung und Performance. Bei Webseiten verwende semantisches HTML und responsives CSS.';
   const modeText = mode === 'coding' ? ' MODUS: CODING. Priorisiere direkt nutzbare Implementierungen, erkläre wichtige Architekturentscheidungen, nenne Dateien und Start-/Testbefehle. Wenn kein Projektordner geöffnet ist, frage nicht unnötig nach, sondern liefere ausführbaren Code oder verweise auf das Coding Studio für dateiübergreifende Änderungen.'
     : mode === 'think' ? ' MODUS: NACHDENKEN. Bearbeite komplexe Fragen sorgfältig, vergleiche Alternativen, prüfe Annahmen und liefere ein strukturiertes Ergebnis. Gib keine verborgenen internen Gedankengänge aus; zeige stattdessen eine nachvollziehbare Zusammenfassung, Kriterien und Schlussfolgerungen.'
       : mode === 'research' ? ' MODUS: DEEP RESEARCH. Die App führt eine mehrstufige öffentliche Websuche aus und übergibt Suchtreffer an dich. Nutze nur diese gelieferten Quellen als aktuelle Belege, zitiere sie mit nummerierten Markdown-Links, unterscheide Fakten von Einschätzungen und nenne Informationslücken. Behaupte nicht, eine Seite vollständig gelesen zu haben, wenn nur Suchtreffer-Snippets geliefert wurden.'
@@ -114,9 +115,16 @@ export default function ChatView({ health, onOpenSettings }) {
   useEffect(() => {
     if (!health?.ok) return;
     const installed = (health.models || []).map(item => item.name);
-    if (installed.length && !installed.includes(model)) {
-      const fallback = installed.includes(CHAT_MODEL) ? CHAT_MODEL : installed[0];
-      setModel(fallback); localStorage.setItem('tasse.chatModel', fallback);
+    if (!installed.length) return;
+    const savedSelection = localStorage.getItem('tasse.chatModel') || '';
+    const nextModel = savedSelection && installed.includes(savedSelection)
+      ? savedSelection
+      : chooseChatModel(installed);
+    if (nextModel && nextModel !== model) {
+      setModel(nextModel);
+      localStorage.setItem('tasse.chatModel', nextModel);
+    } else if (nextModel && !savedSelection) {
+      localStorage.setItem('tasse.chatModel', nextModel);
     }
   }, [health, model]);
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, researchStatus, researchSources]);
@@ -394,7 +402,7 @@ export default function ChatView({ health, onOpenSettings }) {
       const contextLength = Number(localStorage.getItem('tasse.context') || 4096);
       const savedMemory = await window.tasse.listMemory('global').catch(() => memory);
       const requestMessages = [{ role: 'system', content: systemPrompt(mode, savedMemory, buildChatIntentGuidance(prompt)) }, ...selectContext([...messages, user], contextLength)];
-      const result = await window.tasse.startChat({ model, mode, contextLength, thinking: mode === 'think' || mode === 'research', maxTokens: mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536, messages: requestMessages, autoResearch });
+      const result = await window.tasse.startChat({ model, mode, contextLength, thinking: mode !== 'fast', maxTokens: mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536, messages: requestMessages, autoResearch });
       if (doneEarly.current.has(result.id)) { doneEarly.current.delete(result.id); pending.current = false; activeId.current = null; }
       else { activeId.current = result.id; pending.current = false; }
     } catch (e) { pending.current = false; activeId.current = null; setBusy(false); setError(e.message || 'Die lokale KI konnte nicht antworten.'); }

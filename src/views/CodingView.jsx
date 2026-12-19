@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
 import Generating from '../components/Generating.jsx';
+import { chooseAgentModel } from '../utils/model-selection.mjs';
 import {
   Braces, Check, ChevronDown, ChevronRight, FileCode2, Folder, FolderOpen,
   FolderPlus, Play, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Sparkles, X,
@@ -97,17 +98,6 @@ function agentActivityLabel(event) {
   return 'Coding-Agent arbeitet …';
 }
 
-
-function chooseAgentModel(selection, installed) {
-  if (selection !== 'auto') return selection;
-  // Prefer a small dedicated coder on a 6 GB GPU, then a general model that
-  // can still handle tool calls. Never select a model that is not installed.
-  const preference = ['qwen2.5-coder:3b', 'qwen3:4b', 'starcoder2:3b', 'deepseek-coder:6.7b', 'qwen2.5-coder:7b'];
-  return preference.find(name => installed.includes(name))
-    || installed.find(name => /coder|starcoder|code/i.test(name))
-    || installed[0]
-    || '';
-}
 
 const CODING_DRAFT_KEY = 'tasse.codingDraft.v1';
 function loadCodingDraft(field, maxLength) {
