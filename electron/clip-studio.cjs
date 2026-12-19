@@ -338,6 +338,8 @@ function buildTikTokPostGuide(clips, context = null) {
       'Hashtags: ' + hashtags.map(tag => '#' + tag).join(' '),
       'Cover: ' + safe(clip.coverFileName),
       'Untertitel: ' + (clip.burnedInSubtitles ? 'im Video eingebrannt' : safe(clip.srtFileName) || 'keine SRT vorhanden'),
+      'Streamer-Kamera: ' + (clip.cameraOverlayApplied ? 'als separates Kamerafeld eingeblendet' : 'keine separate Kamera-Einblendung'),
+      'Bild-Effekte: ' + safe(clip.effectPreset || 'auto'),
       '',
     );
   });
