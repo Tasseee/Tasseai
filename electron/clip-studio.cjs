@@ -266,6 +266,25 @@ async function regularFile(file, label, extensions) {
   return st;
 }
 
+function applyCandidateEdit(candidate, edit, videoDuration) {
+  if (!edit || typeof edit !== 'object' || Array.isArray(edit)) return candidate;
+  const start = edit.start === undefined || edit.start === '' ? candidate.start : Number(edit.start);
+  const end = edit.end === undefined || edit.end === '' ? candidate.end : Number(edit.end);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > videoDuration || end - start < 3 || end - start > 180) {
+    throw new Error('Clip-Zeit muss innerhalb des Videos liegen und zwischen 3 und 180 Sekunden lang sein.');
+  }
+  const cleanLine = (value, fallback, max) => String(value === undefined ? fallback : value)
+    .replace(/[\r\n\t]+/g, ' ').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, max);
+  const title = cleanLine(edit.title, candidate.title, 100);
+  const caption = cleanLine(edit.caption, candidate.caption, 500);
+  if (!title) throw new Error('Der Clip braucht einen Titel.');
+  const rawTags = edit.hashtags === undefined ? candidate.hashtags : edit.hashtags;
+  const tags = (Array.isArray(rawTags) ? rawTags : String(rawTags || '').split(/[\s,]+/))
+    .map(tag => String(tag).replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, '').slice(0, 32))
+    .filter(Boolean).slice(0, 15);
+  return { ...candidate, start, end, title, caption, hashtags: tags };
+}
+
 class ClipStudioService {
   constructor(userData, ollama) {
     this.root = path.join(userData, 'clip-studio');
@@ -508,8 +527,12 @@ class ClipStudioService {
   async exportClips(input, emit) {
     const job = this.jobs.get(input.jobId);
     if (!job || job.status !== 'complete') throw new Error('Analyse ist nicht mehr verfügbar. Bitte erneut analysieren.');
+    const edits = input.edits && typeof input.edits === 'object' && !Array.isArray(input.edits) ? input.edits : {};
     const selected = (Array.isArray(input.clipIds) ? input.clipIds : [])
-      .map(id => job.candidates.find(x => x.id === id)).filter(Boolean).slice(0, 30);
+      .map(id => job.candidates.find(x => x.id === id))
+      .filter(Boolean)
+      .slice(0, 30)
+      .map(candidate => applyCandidateEdit(candidate, edits[candidate.id], job.video.duration));
     if (!selected.length) throw new Error('Bitte mindestens einen Clip auswählen.');
     const output = await fs.realpath(input.outputDirectory);
     const st = await fs.lstat(output);
@@ -584,4 +607,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, buildTikTokPostGuide };
+module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, buildTikTokPostGuide, applyCandidateEdit };
