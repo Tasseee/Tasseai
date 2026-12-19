@@ -219,13 +219,14 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 - Untertitel werden automatisch in kurze, höchstens zweizeilige Blöcke umgebrochen und zeitlich aufgeteilt. Die fertigen Exporte erhalten Lautstärke-Normalisierung und werden nach dem Rendern auf Dauer und 1080×1920-Hochformat geprüft.
 
 ### Video-Link direkt in Clip Studio
-- Du kannst eine direkte YouTube-Video-/Shorts-Adresse, einen Twitch-VOD-Link oder einen Twitch-Clip-Link einfügen. Kanal-, Playlist-, Livestream- und private Links werden nicht akzeptiert.
-- Tasse AI prüft den Link und öffnet die offizielle Creator-Seite: YouTube Studio, Twitch Video Producer oder Twitch Clip Manager.
-- Lade das Video ausschließlich über die offizielle Downloadfunktion der Plattform herunter, sofern sie für dieses Video angeboten wird. Tasse AI umgeht keine Anmeldung, DRM- oder Bezahlschranke und greift die Plattform nicht automatisiert ab.
-- Wähle die gespeicherte Videodatei danach in Clip Studio aus. Ab diesem Schritt starten die lokale Highlight-Analyse und der automatische Export ohne weitere Zwischenschritte.
-- Bis zu fünf Hochformat-Clips mit Untertiteln, Titeln, Hashtags und TikTok-Postpaket landen unter `Videos\\TasseAI-Clips`.
-- FFmpeg, FFprobe, whisper.cpp und das Whisper-Modell werden beim Setup geprüft und bei Bedarf aus den festgelegten offiziellen Quellen geladen und per SHA-256 geprüft. TikTok veröffentlicht nichts automatisch.
-- Verwende den Ablauf nur für Material, dessen Bearbeitung und Veröffentlichung dir erlaubt ist und für das die Plattform eine Downloadmöglichkeit bereitstellt.
+- Unterstützt werden einzelne YouTube-Videos/Shorts, Twitch-VODs/Clips und Vimeo-Videos. Kanal-, Playlist- und Livestream-Adressen werden abgewiesen.
+- Nach ausdrücklicher Rechtebestätigung öffnet Tasse AI die passende offizielle Plattformseite: YouTube Studio, Twitch Video Producer/Clip Manager oder die Vimeo-Videoseite.
+- Tasse AI überwacht danach automatisch den normalen Windows-Downloads-Ordner. Sobald eine Videodatei vollständig heruntergeladen ist, wartet die App auf eine stabile Datei, prüft sie mit FFprobe und startet die lokale Analyse sowie den Clip-Export ohne erneute Dateiauswahl.
+- Falls der Browser in einen anderen Ordner lädt oder die Überwachung nicht möglich ist, bleibt die manuelle Dateiauswahl als Rückfall verfügbar.
+- Du musst den Download auf der Plattform selbst auslösen: YouTube erlaubt den Studio-Download eigener Uploads; Twitch stellt Downloads für eigene Videos im Video Producer bereit; bei Vimeo muss der Eigentümer Downloads freigeben.
+- Es wird kein `yt-dlp`-Scraper und keine inoffizielle Plattform-Download-API verwendet. Login, DRM und Bezahlschranken werden nicht umgangen.
+- Bis zu fünf Hochformat-Clips mit Untertiteln, Titeln, Hashtags und TikTok-Postpaket landen unter `Videos\\TasseAI-Clips`. TikTok veröffentlicht nichts automatisch.
+- Verwende den Ablauf nur für Material, dessen Bearbeitung und Veröffentlichung dir erlaubt ist.
 
 ### Video direkt im normalen Chat
 1. Im Chat auf **Video importieren** klicken.
