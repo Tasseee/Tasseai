@@ -238,3 +238,10 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 ### Chat und Navigation
 - Navigation heißt jetzt „Code-Hilfe“ und „Video-Clips“ statt „Coding Studio“ und „Clip Studio“.
 - Die Startseite erklärt direkt, wie man ein Video importiert oder die Code-Hilfe öffnet.
+
+
+## Aktueller Qualitätscheck 0.5.0 Alpha 1
+- GitHub Actions: **63/63 Tests bestanden**.
+- Vite-Produktionsbuild erfolgreich.
+- Node-Syntaxchecks erfolgreich.
+- Geprüfter PR-Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50481116583
