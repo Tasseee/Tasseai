@@ -120,7 +120,7 @@ function registerIpc() {
     'tasse:model:pull', 'tasse:model:cancel-pull', 'tasse:model:delete', 'tasse:model:import-gguf',
     'tasse:preview:start', 'tasse:preview:update', 'tasse:preview:stop', 'tasse:system:hardware',
     'tasse:clip:status', 'tasse:clip:set-tool', 'tasse:clip:pick-video', 'tasse:clip:pick-output',
-    'tasse:clip:download-url', 'tasse:clip:cancel-download', 'tasse:clip:analyze', 'tasse:clip:cancel',
+    'tasse:clip:open-source-page', 'tasse:clip:analyze', 'tasse:clip:cancel',
     'tasse:clip:export', 'tasse:clip:auto-export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
     'tasse:file:save',
   ];
@@ -230,11 +230,16 @@ function registerIpc() {
   handle('tasse:preview:stop', async workspaceId => previewService.stop(requireText(workspaceId, 'Workspace-ID', 100)));
   handle('tasse:file:save', async input => saveAssistantArtifact(input, dialog, mainWindow, app.getPath('downloads')));
   handle('tasse:clip:status', async () => clipStudio.status());
-  handle('tasse:clip:download-url', async input => {
+  handle('tasse:clip:open-source-page', async input => {
     if (!input || typeof input !== 'object') throw new Error('Video-Link-Anfrage ist ungültig.');
-    return clipStudio.startDownloadFromUrl(input, event => send('tasse:clip:event', event));
+    const prepared = clipStudio.prepareSourceLink(input);
+    await shell.openExternal(prepared.officialPage);
+    return {
+      provider: prepared.provider,
+      kind: prepared.kind,
+      message: prepared.message,
+    };
   });
-  handle('tasse:clip:cancel-download', async id => clipStudio.cancelDownload(requireText(id, 'Download-ID', 100)));
   handle('tasse:clip:set-tool', async key => {
     const allowed = ['ffmpeg', 'ffprobe', 'whisperCli', 'whisperModel'];
     if (!allowed.includes(key)) throw new Error('Unbekanntes Clip-Werkzeug.');
