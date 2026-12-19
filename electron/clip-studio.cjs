@@ -316,6 +316,7 @@ function createVisualCandidates(events, frames, duration, minSeconds, maxSeconds
       id: crypto.randomUUID(),
       start: Math.round(start * 1000) / 1000,
       end: Math.round(end * 1000) / 1000,
+      coverTime: Math.round(frame.time * 1000) / 1000,
       title: title || 'Visuelles Highlight',
       reason: 'Visuell erkannt: ' + reason,
       score,
@@ -1056,7 +1057,11 @@ class ClipStudioService {
         throw new Error('Der fertige Clip ist deutlich länger oder kürzer als der gewählte Schnittbereich.');
       }
       emit({ type: 'export-progress', message: 'Untertitel, Cover, Caption und Hashtags für Clip ' + (i + 1) + '/' + selected.length + ' werden erstellt …' });
-      const coverAt = Math.max(0, Math.min(expectedDuration - 0.1, expectedDuration * 0.38));
+      const fallbackCoverAt = Math.max(0, Math.min(expectedDuration - 0.1, expectedDuration * 0.38));
+      const preferredCoverAt = typeof item.coverTime === 'number' && Number.isFinite(item.coverTime)
+        ? item.coverTime - item.start
+        : fallbackCoverAt;
+      const coverAt = clamp(preferredCoverAt, 0, Math.max(0, expectedDuration - 0.1), fallbackCoverAt);
       await run(tools.tools.ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-ss',
         coverAt.toFixed(3), '-i', videoPath, '-frames:v', '1', '-q:v', '2', coverPath], { timeout: 120000 });
       const description = [item.title, '', item.caption, '', item.hashtags.map(x => '#' + x).join(' '),
@@ -1068,7 +1073,10 @@ class ClipStudioService {
         effectPreset, effectCategory: job.videoAnalysis?.category || 'other',
         cameraOverlayApplied, cameraOverlayWarning, cameraLocation: cameraOverlayApplied ? cameraInset?.location || null : null,
         burnedInSubtitles, subtitleWarning,
-        fileName: path.basename(videoPath), coverFileName: path.basename(coverPath), srtFileName: subtitles ? path.basename(srtPath) : null,
+        fileName: path.basename(videoPath), coverFileName: path.basename(coverPath),
+        coverSource: typeof item.coverTime === 'number' && Number.isFinite(item.coverTime) ? 'visual-highlight' : 'clip-still',
+        coverAtSeconds: coverAt,
+        srtFileName: subtitles ? path.basename(srtPath) : null,
         descriptionFileName: path.basename(txtPath), videoUrl: pathToFileURL(videoPath).href,
         coverUrl: pathToFileURL(coverPath).href, srtUrl: subtitles ? pathToFileURL(srtPath).href : null,
         descriptionUrl: pathToFileURL(txtPath).href });
