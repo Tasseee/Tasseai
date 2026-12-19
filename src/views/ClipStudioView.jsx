@@ -48,6 +48,14 @@ export default function ClipStudioView({ health }) {
   const [minDuration, setMinDuration] = useState('20');
   const [maxDuration, setMaxDuration] = useState('60');
   const [format, setFormat] = useState('vertical');
+  const [framing, setFraming] = useState('blur');
+  const [subtitleStyle, setSubtitleStyle] = useState('tiktok');
+  const [renderQuality, setRenderQuality] = useState('balanced');
+  const [exportFps, setExportFps] = useState('source');
+  const [normalizeAudio, setNormalizeAudio] = useState(true);
+  const [editorClipId, setEditorClipId] = useState('');
+  const [previewPosition, setPreviewPosition] = useState(0);
+  const previewRef = useRef(null);
   const [jobId, setJobId] = useState('');
   const [candidates, setCandidates] = useState([]);
   const [candidateStats, setCandidateStats] = useState(null);
@@ -375,6 +383,8 @@ export default function ClipStudioView({ health }) {
       setCandidates(nextCandidates);
       setCandidateStats(event.candidateStats || null);
       setSelected(nextCandidates.map(item => item.id));
+      setEditorClipId(nextCandidates[0]?.id || '');
+      setPreviewPosition(Number(nextCandidates[0]?.start) || 0);
       setAnalysisRunning(false);
       if (event.warning) setWarning(event.warning);
       if (autoLinkPipelineRef.current && autoExportRef.current) {
@@ -389,6 +399,11 @@ export default function ClipStudioView({ health }) {
           jobId: event.jobId,
           clipIds: nextCandidates.map(item => item.id),
           format: 'vertical',
+          framing: 'blur',
+          subtitleStyle: 'tiktok',
+          renderQuality: 'balanced',
+          frameRate: 'source',
+          normalizeAudio: true,
           burnSubtitles: true,
           edits: {},
           includeStreamerCam: true,
@@ -448,12 +463,82 @@ export default function ClipStudioView({ health }) {
     if (candidateEdits[item.id]?.[field] !== undefined) return candidateEdits[item.id][field];
     return field === 'hashtags' ? (item.hashtags || []).join(' ') : item[field];
   };
+  const editorCandidate = candidates.find(item => item.id === editorClipId) || candidates[0] || null;
+  const editorStart = editorCandidate ? Number(candidateValue(editorCandidate, 'start')) : 0;
+  const editorEnd = editorCandidate ? Number(candidateValue(editorCandidate, 'end')) : 0;
+  const editorCoverTime = editorCandidate
+    ? Number(candidateValue(editorCandidate, 'coverTime') ?? (editorStart + editorEnd) / 2)
+    : 0;
+
+  useEffect(() => {
+    const element = previewRef.current;
+    if (!element || !video?.previewUrl || !editorCandidate) return;
+    const seek = () => {
+      const safeTime = Math.max(0, Math.min(Math.max(0, element.duration - 0.05), editorStart));
+      element.currentTime = safeTime;
+      setPreviewPosition(safeTime);
+    };
+    if (element.readyState >= 1) seek();
+  }, [video?.previewUrl, editorClipId]);
+
+  const seekPreview = value => {
+    const duration = Number(video?.duration) || 0;
+    const safeTime = Math.max(0, Math.min(Math.max(0, duration - 0.05), Number(value) || 0));
+    const element = previewRef.current;
+    if (element) {
+      try { element.currentTime = safeTime; } catch {}
+    }
+    setPreviewPosition(safeTime);
+  };
+
+  const updateEditorTrim = (field, rawValue) => {
+    if (!editorCandidate || !video) return;
+    const value = Number(rawValue);
+    if (!Number.isFinite(value)) return;
+    const duration = Number(video.duration) || 0;
+    let start = editorStart;
+    let end = editorEnd;
+    if (field === 'start') {
+      start = Math.max(0, Math.min(Math.max(0, duration - 3), value));
+      if (end - start < 3) end = Math.min(duration, start + 3);
+      updateCandidate(editorCandidate.id, 'start', String(Number(start.toFixed(3))));
+      if (end !== editorEnd) updateCandidate(editorCandidate.id, 'end', String(Number(end.toFixed(3))));
+      seekPreview(start);
+    } else {
+      end = Math.max(Math.min(duration, start + 3), Math.min(duration, value));
+      updateCandidate(editorCandidate.id, 'end', String(Number(end.toFixed(3))));
+      seekPreview(end);
+    }
+  };
+
+  const openInEditor = item => {
+    setEditorClipId(item.id);
+    setSelected(current => current.includes(item.id) ? current : [...current, item.id]);
+    seekPreview(Number(candidateValue(item, 'start')) || item.start || 0);
+  };
+
+  const capturePreviewMark = field => {
+    if (!editorCandidate) return;
+    updateEditorTrim(field, previewPosition);
+  };
+
+  const handlePreviewTime = event => {
+    const element = event.currentTarget;
+    const current = Number(element.currentTime) || 0;
+    if (editorCandidate && !element.paused && current >= editorEnd) {
+      element.pause();
+      element.currentTime = Math.max(editorStart, editorEnd);
+      setPreviewPosition(Math.max(editorStart, editorEnd));
+      return;
+    }
+    setPreviewPosition(current);
+  };
 
   const exportSelected = async () => {
     if (!jobId || !selected.length || busy) return;
     setBusy(true); setError(''); setProgress('Export wird vorbereitet …'); setOutputDirectory('');
     try {
-      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, burnSubtitles, edits: candidateEdits, includeStreamerCam, effectPreset });
+      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, framing, subtitleStyle, renderQuality, frameRate: exportFps, normalizeAudio, burnSubtitles, edits: candidateEdits, includeStreamerCam, effectPreset });
       if (result) {
         setExports(result.clips || []);
         setOutputDirectory(result.outputDirectory || '');

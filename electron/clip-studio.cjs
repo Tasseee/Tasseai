@@ -185,44 +185,14 @@ function resolveEffectFilter(requested, category) {
   return presets[key] ?? presets.other;
 }
 
-function buildSubtitleFilter(fileName, style = 'tiktok') {
+function buildSubtitleFilter(fileName) {
   const value = String(fileName || '');
   if (!value || path.basename(value) !== value || !/^[\p{L}\p{N}_. -]+\.srt$/iu.test(value)) {
     throw new Error('Untertitel-Dateiname ist ungültig.');
   }
   const escaped = value.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");
-  const styles = {
-    tiktok: 'FontName=Arial,FontSize=52,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=4,Shadow=1,Alignment=2,MarginL=90,MarginR=190,MarginV=390',
-    clean: 'FontName=Arial,FontSize=46,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101018,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginL=110,MarginR=110,MarginV=300',
-    boxed: 'FontName=Arial,FontSize=48,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101018,BackColour=&H900B0D14,BorderStyle=3,Outline=10,Shadow=0,Alignment=2,MarginL=120,MarginR=120,MarginV=340',
-  };
-  const safeStyle = Object.prototype.hasOwnProperty.call(styles, style) ? style : 'tiktok';
-  return "subtitles=filename='" + escaped + "':force_style='" + styles[safeStyle] + "'";
-}
-
-const OUTPUT_PROFILES = Object.freeze({
-  vertical: { id: 'vertical', label: '9:16 · TikTok / Reels / Shorts', width: 1080, height: 1920 },
-  square: { id: 'square', label: '1:1 · Instagram Quadrat', width: 1080, height: 1080 },
-  landscape: { id: 'landscape', label: '16:9 · YouTube', width: 1920, height: 1080 },
-});
-function resolveOutputProfile(format) {
-  return OUTPUT_PROFILES[String(format || '')] || null;
-}
-function buildCanvasFilter(width, height, framing = 'blur', effects = '', subtitleFilter = '') {
-  const w = Math.round(clamp(width, 2, 3840, 1080) / 2) * 2;
-  const h = Math.round(clamp(height, 2, 3840, 1920) / 2) * 2;
-  const layout = ['blur', 'crop', 'fit'].includes(framing) ? framing : 'blur';
-  const finish = [effects, subtitleFilter].filter(Boolean).join(',');
-  const suffix = (finish ? ',' + finish : '') + '[v]';
-  if (layout === 'crop') {
-    return '[0:v]scale=' + w + ':' + h + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h + ',setsar=1' + suffix;
-  }
-  if (layout === 'fit') {
-    return '[0:v]scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + w + ':' + h + ':(ow-iw)/2:(oh-ih)/2:color=black,setsar=1' + suffix;
-  }
-  return '[0:v]scale=' + w + ':' + h + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h + ',boxblur=22:12[bg];' +
-    '[0:v]scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2[fg];' +
-    '[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1' + (finish ? ',' + finish : '') + '[v]';
+  return "subtitles=filename='" + escaped +
+    "':force_style='FontName=Arial,FontSize=52,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=4,Shadow=1,Alignment=2,MarginL=90,MarginR=190,MarginV=390'";
 }
 function buildStreamerLayoutFilter(video, inset, effects = '', subtitleFilter = '') {
   const rect = cameraCropPixels(video, inset);
@@ -237,8 +207,10 @@ function buildStreamerLayoutFilter(video, inset, effects = '', subtitleFilter = 
   ];
   return filters.join(';');
 }
-function buildVerticalFilter(effects = '', subtitleFilter = '', framing = 'blur') {
-  return buildCanvasFilter(1080, 1920, framing, effects, subtitleFilter);
+function buildVerticalFilter(effects = '', subtitleFilter = '') {
+  return '[0:v]scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=20:10[bg];' +
+    '[0:v]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];' +
+    '[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1' + (effects ? ',' + effects : '') + (subtitleFilter ? ',' + subtitleFilter : '') + '[v]';
 }
 function timestamp(seconds) {
   const ms = Math.max(0, Math.round(Number(seconds || 0) * 1000));
@@ -822,16 +794,7 @@ function applyCandidateEdit(candidate, edit, videoDuration) {
   const tags = (Array.isArray(rawTags) ? rawTags : String(rawTags || '').split(/[\s,]+/))
     .map(tag => String(tag).replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, '').slice(0, 32))
     .filter(Boolean).slice(0, 15);
-  let coverTime = Number.isFinite(Number(candidate.coverTime)) ? Number(candidate.coverTime) : undefined;
-  if (edit.coverTime !== undefined && edit.coverTime !== '') {
-    coverTime = Number(edit.coverTime);
-    if (!Number.isFinite(coverTime) || coverTime < start || coverTime > end) {
-      throw new Error('Der Cover-Zeitpunkt muss innerhalb des gewählten Schnittbereichs liegen.');
-    }
-  } else if (coverTime !== undefined && (coverTime < start || coverTime > end)) {
-    coverTime = undefined;
-  }
-  return { ...candidate, start, end, title, caption, hashtags: tags, ...(coverTime !== undefined ? { coverTime } : {}) };
+  return { ...candidate, start, end, title, caption, hashtags: tags };
 }
 
 class ClipStudioService {
@@ -926,8 +889,7 @@ class ClipStudioService {
     const duration = Number(parsed.format && parsed.format.duration);
     if (!video || !Number.isFinite(duration) || duration <= 0) throw new Error('Kein lesbarer Videostream gefunden.');
     if (!audio) throw new Error('Das Video hat keinen Audiostream; Transkription ist nicht möglich.');
-    const absolutePath = path.resolve(file);
-    return { path: absolutePath, previewUrl: pathToFileURL(absolutePath).href, name: path.basename(file), duration,
+    return { path: path.resolve(file), name: path.basename(file), duration,
       width: Number(video.width) || 0, height: Number(video.height) || 0 };
   }
   defaultOutputDirectory() {
@@ -1400,20 +1362,7 @@ class ClipStudioService {
     const allowedEffects = ['auto', 'none', 'gaming', 'podcast', 'tutorial', 'reaction', 'vlog'];
     const effectPreset = allowedEffects.includes(input.effectPreset) ? input.effectPreset : 'auto';
     const effectFilter = resolveEffectFilter(effectPreset, job.videoAnalysis?.category || 'other');
-    const format = input.format === 'original' ? 'original' : (resolveOutputProfile(input.format)?.id || 'vertical');
-    const outputProfile = resolveOutputProfile(format);
-    const framing = ['blur', 'crop', 'fit'].includes(input.framing) ? input.framing : 'blur';
-    const subtitleStyle = ['tiktok', 'clean', 'boxed'].includes(input.subtitleStyle) ? input.subtitleStyle : 'tiktok';
-    const renderQuality = ['draft', 'balanced', 'high'].includes(input.renderQuality) ? input.renderQuality : 'balanced';
-    const qualityPresets = {
-      draft: { preset: 'veryfast', crf: 25 },
-      balanced: { preset: 'veryfast', crf: 20 },
-      high: { preset: 'slow', crf: 17 },
-    };
-    const quality = qualityPresets[renderQuality];
-    const frameRate = ['30', '60'].includes(String(input.frameRate)) ? String(input.frameRate) : 'source';
-    const normalizeAudio = input.normalizeAudio !== false;
-    const cameraInset = format === 'vertical' && framing === 'blur' && input.includeStreamerCam !== false ? job.cameraInset : null;
+    const cameraInset = input.includeStreamerCam === false ? null : job.cameraInset;
     const folder = path.join(output, 'TasseAI-Clips-' + new Date().toISOString().replace(/[:.]/g, '-'));
     await fs.mkdir(folder);
     const result = [];
@@ -1425,18 +1374,16 @@ class ClipStudioService {
       const burnSubtitles = input.burnSubtitles !== false;
       const subtitles = clipSrt(job.segments, item.start, item.end);
       if (subtitles) await fs.writeFile(srtPath, subtitles, 'utf8');
-      const requestedSubtitleFilter = burnSubtitles && subtitles ? buildSubtitleFilter(path.basename(srtPath), subtitleStyle) : '';
+      const requestedSubtitleFilter = burnSubtitles && subtitles ? buildSubtitleFilter(path.basename(srtPath)) : '';
       emit({ type: 'export-progress', message: 'Clip ' + (i + 1) + '/' + selected.length + ' wird in einem Durchgang geschnitten und gestaltet …' });
 
       // Seek before input to avoid decoding the full source from the start for every later clip.
       // During transcoding FFmpeg keeps accurate seek enabled and decodes the short boundary region.
       const baseArgs = ['-hide_banner', '-loglevel', 'error', '-y',
         '-ss', item.start.toFixed(3), '-i', job.video.path, '-t', (item.end - item.start).toFixed(3)];
-      const encoderArgs = ['-map', '0:a?', '-c:v', 'libx264', '-preset', quality.preset, '-crf', String(quality.crf), '-pix_fmt', 'yuv420p'];
-      if (frameRate !== 'source') encoderArgs.push('-r', frameRate);
-      if (normalizeAudio) encoderArgs.push('-af', 'loudnorm=I=-16:TP=-1.5:LRA=11');
-      encoderArgs.push('-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', videoPath);
-      const smartCameraAvailable = format === 'vertical' && cameraInset
+      const encoderArgs = ['-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+        '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', videoPath];
+      const smartCameraAvailable = input.format !== 'original' && cameraInset
         ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, '')
         : null;
       let useCameraLayout = Boolean(smartCameraAvailable);
@@ -1453,12 +1400,10 @@ class ClipStudioService {
         const smartCameraFilter = useCameraLayout
           ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, subtitleFilter)
           : null;
-        const regularOutputFilter = outputProfile
-          ? buildCanvasFilter(outputProfile.width, outputProfile.height, framing, effectFilter, subtitleFilter)
-          : '';
+        const regularVerticalFilter = buildVerticalFilter(effectFilter, subtitleFilter);
         const renderArgs = [...baseArgs];
-        if (outputProfile) {
-          renderArgs.push('-filter_complex', smartCameraFilter || regularOutputFilter, '-map', '[v]');
+        if (input.format !== 'original') {
+          renderArgs.push('-filter_complex', smartCameraFilter || regularVerticalFilter, '-map', '[v]');
         } else {
           const filters = [effectFilter, subtitleFilter].filter(Boolean).join(',');
           if (filters) renderArgs.push('-vf', filters);
@@ -1493,8 +1438,8 @@ class ClipStudioService {
 
       const exportedVideo = await this.inspectVideo(videoPath);
       const expectedDuration = item.end - item.start;
-      if (outputProfile && (exportedVideo.width !== outputProfile.width || exportedVideo.height !== outputProfile.height)) {
-        throw new Error('Der fertige Export hat nicht das erwartete Format ' + outputProfile.width + '×' + outputProfile.height + '.');
+      if (input.format !== 'original' && (exportedVideo.width !== 1080 || exportedVideo.height !== 1920)) {
+        throw new Error('Der fertige Hochformat-Clip hat nicht das erwartete 1080×1920-Format.');
       }
       if (Math.abs(exportedVideo.duration - expectedDuration) > 1.5) {
         throw new Error('Der fertige Clip ist deutlich länger oder kürzer als der gewählte Schnittbereich.');
@@ -1514,8 +1459,6 @@ class ClipStudioService {
       result.push({ id: item.id, title: item.title, caption: item.caption, hashtags: item.hashtags, score: item.score,
         start: item.start, end: item.end, source: item.source || 'transcript', eventType: item.eventType || null,
         effectPreset, effectCategory: job.videoAnalysis?.category || 'other',
-        outputFormat: outputProfile?.id || 'original', outputLabel: outputProfile?.label || 'Originalformat',
-        framing: outputProfile ? framing : 'original', renderQuality, frameRate, normalizeAudio, subtitleStyle,
         cameraOverlayApplied, cameraOverlayWarning, cameraLocation: cameraOverlayApplied ? cameraInset?.location || null : null,
         burnedInSubtitles, subtitleWarning,
         fileName: path.basename(videoPath), coverFileName: path.basename(coverPath),
@@ -1528,8 +1471,7 @@ class ClipStudioService {
     }
     await fs.writeFile(path.join(folder, 'TIKTOK-POSTPAKET.txt'), buildTikTokPostGuide(result, job.videoAnalysis), 'utf8');
     await fs.writeFile(path.join(folder, 'export.json'), JSON.stringify({
-      source: job.video.name, format: outputProfile ? outputProfile.width + 'x' + outputProfile.height : 'original',
-      outputFormat: format, framing: outputProfile ? framing : 'original', renderQuality, frameRate, normalizeAudio, subtitleStyle,
+      source: job.video.name, format: input.format === 'original' ? 'original' : 'vertical-1080x1920',
       exportedAt: new Date().toISOString(), clips: result, videoAnalysis: job.videoAnalysis, subtitleSource: job.subtitleSource || null,
       cameraInsetDetected: Boolean(job.cameraInset), cameraOverlayRequested: input.includeStreamerCam !== false,
       effectPreset, resolvedEffectCategory: job.videoAnalysis?.category || 'other',
@@ -1539,4 +1481,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, VIDEO_EXT };
+module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, VIDEO_EXT };
