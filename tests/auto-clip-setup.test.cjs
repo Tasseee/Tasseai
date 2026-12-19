@@ -1,0 +1,48 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.join(__dirname, '..');
+
+function read(relativePath) {
+  return fs.readFileSync(path.join(root, relativePath), 'utf8');
+}
+
+test('one-click Windows setup automatically runs the clip tools installer before the app starts', () => {
+  const launcher = read('Start-TasseAI.cmd');
+  const setup = read('setup/Setup-TasseAI.ps1');
+  const installer = read('setup/Ensure-ClipTools.ps1');
+  assert.match(launcher, /Setup-TasseAI\.ps1/);
+  assert.match(setup, /Ensure-ClipTools\.ps1/);
+  assert.match(setup, /Richte Clip Studio automatisch ein/);
+  assert.match(setup, /Ensure-QwenModel[\s\S]*Ensure-ClipTools\.ps1[\s\S]*npm run build[\s\S]*npm start/);
+  assert.match(installer, /FFmpeg-Builds\/FFmpeg-Builds/);
+  assert.match(installer, /ggml-org\/whisper\.cpp/);
+  assert.match(installer, /huggingface\.co\/ggerganov\/whisper\.cpp/);
+});
+
+test('clip dependencies are integrity-checked and installed in a stable local user folder', () => {
+  const installer = read('setup/Ensure-ClipTools.ps1');
+  const service = read('electron/clip-studio.cjs');
+  for (const token of ['Get-FileHash', 'checksums.sha256', 'Download-Checked', 'WhisperSha256', 'WhisperModelSha256']) {
+    assert.ok(installer.includes(token), 'missing integrity check ' + token);
+  }
+  assert.match(installer, /whisper-bin-x64\.zip/);
+  assert.match(installer, /ggml-small\.bin/);
+  assert.match(installer, /LOCALAPPDATA/);
+  assert.match(installer, /clip-tools\.json/);
+  assert.match(service, /path\.join\(localRoot, 'TasseAI'\)/);
+  assert.match(service, /tools', 'ffmpeg', 'ffmpeg\.exe'/);
+  assert.match(service, /tools', 'whisper', 'whisper-cli\.exe'/);
+  assert.match(service, /models', 'whisper', 'ggml-small\.bin'/);
+});
+
+test('Clip Studio no longer asks the user to select four executable/model files', () => {
+  const view = read('src/views/ClipStudioView.jsx');
+  assert.doesNotMatch(view, /Datei auswählen/);
+  assert.doesNotMatch(view, /configureTool/);
+  assert.match(view, /Status prüfen/);
+  assert.match(view, /beim Start über Start-TasseAI\.cmd automatisch ein/);
+});
