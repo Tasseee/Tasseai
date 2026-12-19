@@ -271,13 +271,13 @@ export default function ClipStudioView({ health }) {
         {progress && <div className="clip-progress clip-generating"><Generating label={progress} /></div>}
         {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
         {candidates.length > 0 && <div className="clip-results">
-          <div className="clip-results-heading"><strong>{candidates.length} Highlights erkannt</strong><span>Nach redaktionellem Potenzial sortiert</span></div>
+          <div className="clip-results-heading"><strong>{candidates.length} Highlights erkannt</strong><span>{simpleMode ? 'Die spannendsten Vorschläge zuerst' : 'Nach redaktionellem Potenzial sortiert'}</span></div>
           {candidates.map((item, index) => <label className="clip-candidate" key={item.id}>
             <input type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleSelected(item.id)}/>
             <div className="clip-candidate-main">
-              <div className="clip-candidate-title"><strong>{index + 1}. {item.title}</strong><span>{item.score}/100 · {item.source === 'visual' ? 'Bild' : 'Sprache'}</span></div>
+              <div className="clip-candidate-title"><strong>{index + 1}. {item.title}</strong><span>{simpleMode ? (item.source === 'visual' ? 'Im Bild erkannt' : 'Im Ton erkannt') : item.score + '/100 · ' + (item.source === 'visual' ? 'Bild' : 'Sprache')}</span></div>
               <small>{formatDuration(item.start)} – {formatDuration(item.end)} · {formatDuration(item.end - item.start)}</small>
-              <p>{item.reason}</p>{item.source === 'visual' && <small className="clip-visual-label">Visuell erkannt{item.eventType ? ' · ' + item.eventType : ''}</small>}
+              <p>{item.reason}</p>{item.source === 'visual' && <small className="clip-visual-label">{simpleMode ? 'Auch anhand des Bildes erkannt' : 'Visuell erkannt' + (item.eventType ? ' · ' + item.eventType : '')}</small>}
               <div className="clip-caption-preview">{item.caption} {item.hashtags.map(tag => '#' + tag).join(' ')}</div>
             </div>
           </label>)}
