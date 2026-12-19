@@ -1,13 +1,13 @@
 # Tasse AI 0.5.1 Alpha 1 – Testbericht
 
 ## GitHub Actions – aktueller Branch
-Validierter Code-Stand `273acfeaf6444137f165ccf47f661a876222aa39`:
-- **99 Tests bestanden, 0 fehlgeschlagen.**
+Validierter Code-Stand `561baa1ef4fe051917c1af64b02fabd993dc5530`:
+- **100 Tests bestanden, 0 fehlgeschlagen.**
 - npm-Abhängigkeitsinstallation erfolgreich.
 - Vite-Renderer-Produktionsbuild erfolgreich.
 - Node-Syntaxchecks für Electron-, Script- und Testdateien erfolgreich.
 
-Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50488784910
+Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50492148405
 
 ## Zusätzliche Tests in 0.5.1
 - Setup-Assistent prüft Ollama, lokale Modelle, Clip-Werkzeuge und Hardware; kann erneut geöffnet werden.
@@ -57,6 +57,13 @@ Ein synthetischer Testclip wurde in der Linux-Entwicklungsumgebung mit dem Strea
 - DuckDuckGo-Suche und Abruf öffentlicher, SSRF-geprüfter HTTPS-Seiten werden gemockt; kein externer Ollama-/LLM-Dienst wird in Tests aufgerufen.
 - Tests prüfen, dass vorheriger Gesprächskontext beim lokalen Antwortmodell ankommt, Treffer als nicht vertrauenswürdige Quelldaten behandelt werden und bei leeren Suchergebnissen keine Bedeutung erfunden werden soll.
 - Explizite Einrichtungsfragen starten ebenfalls die Webprüfung; kreative Aufgaben bleiben lokal.
+
+## FFmpeg-Setup-Reparatur und Regressionstest
+- Der frühere Versionscheck hat die native Prozessausgabe mit `Select-Object -First 1` abgeschnitten. Der neue .NET-Process-Helfer liest stdout und stderr parallel bis zum Prozessende und prüft dann den Exit-Code.
+- Bei einem wirklichen Startfehler enthält das Log jetzt Exit-Code und gekürzte Programmausgabe; beim Startfehler des Prozesses wird die Windows-Ausnahme protokolliert.
+- Bereits vorhandene, nicht startbare FFmpeg-/FFprobe-Dateien lösen eine Reparatur aus.
+- Regressionstest prüft getrennte Prozessausgabe, ReadToEndAsync, Exit-Code, Diagnoseformat und das Fehlen des alten Pipeline-Aufrufs.
+- CI: 100/100 Tests bestanden, Renderer-Build und Node-Syntax erfolgreich. Ein echter Windows-PowerShell-/FFmpeg-Smoke-Test ist weiterhin erforderlich.
 
 ## Aktueller Testumfang
 - 99 Tests bestanden, 0 fehlgeschlagen.
