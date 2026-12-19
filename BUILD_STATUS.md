@@ -69,8 +69,11 @@
 - Echter PowerShell-/FFmpeg-Start auf dem Nutzer-Windows-PC bleibt als Smoke-Test offen.
 
 ## Link-Assistent und Coding-Agent-Abschlussprüfung
-- YouTube-/Twitch-Links werden validiert und öffnen ausschließlich die offizielle Creator-Seite. Nach dem rechtmäßigen Plattformdownload wählt der Nutzer die Datei aus; lokale Highlight-Analyse und Clip-Export laufen danach automatisch.
-- Kein yt-dlp-Scraping, kein automatisierter Plattformdownload und keine Umgehung von Login, DRM oder Bezahlschranken.
+- YouTube-/Twitch-/Vimeo-Links werden validiert und öffnen die offizielle Plattformseite.
+- Der Windows-Downloads-Ordner wird automatisch überwacht. Erst wenn die Videodatei fertig geschrieben ist, wird sie geprüft und ohne manuelle Dateiauswahl an die lokale Highlight-Analyse und den Auto-Export übergeben.
+- Bei abweichendem Downloadordner oder Überwachungsfehler bleibt die manuelle Dateiauswahl als Rückfall verfügbar.
+- Der Plattform-Downloadbutton muss vom Nutzer selbst ausgelöst werden. YouTube Studio beschränkt Downloads auf eigene Uploads; Twitch nutzt den Video Producer; Vimeo benötigt eine Freigabe durch den Eigentümer.
+- Kein yt-dlp-Scraping, keine inoffizielle Download-API und keine Umgehung von Login, DRM oder Bezahlschranken.
 - Coding-Agent kann bis zu 48 Schritte nutzen; der unabhängige Abschlusscheck prüft jeden Planpunkt gegen tatsächliche Dateibelege und bestandene Datei-Reviews. Bei offenen Anforderungen meldet der Agent noch keinen Abschluss.
 - Multi-Agent propagiert `needs_attention` des Implementers und blockiert die Fertigmeldung auch bei wesentlichen Reviewer-Befunden.
 - Der Coding-Agent erhält bei unabhängigen Reviews Kontextzeilen um Änderungen und soll passende Regressionstests ergänzen.
