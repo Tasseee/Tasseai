@@ -138,7 +138,7 @@ test('canvas layouts render crop, fit and blur modes at the exact requested dime
 
   const blur = buildCanvasFilter(1920, 1080, 'blur');
   assert.match(blur, /boxblur=22:12/);
-  assert.match(blur, /overlay=\\(W-w\\)\\/2:\\(H-h\\)\\/2/);
+  assert.ok(blur.includes('overlay=(W-w)/2:(H-h)/2'));
   assert.match(blur, /setsar=1/);
 });
 
