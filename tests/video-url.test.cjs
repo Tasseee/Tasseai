@@ -27,7 +27,6 @@ test('YouTube Shorts, youtu.be and Twitch VOD links are supported', () => {
 test('Twitch clips are supported but channels and live streams are rejected', () => {
   assert.equal(validateSupportedVideoUrl('https://clips.twitch.tv/SomeClipSlug_123', true).provider, 'twitch');
   assert.throws(() => validateSupportedVideoUrl('https://www.twitch.tv/somechannel', true), /VOD oder einen Clip/);
-  assert.throws(() => validateSupportedVideoUrl('https://www.twitch.tv/somechannel', true), /VOD oder einen Clip/);
 });
 
 test('link import requires rights confirmation and rejects unsafe or unrelated hosts', () => {
