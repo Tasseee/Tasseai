@@ -15,6 +15,8 @@ test('automatic web lookup covers definitions and short topic names but skips sm
   assert.equal(shouldAutoResearch('Und was bedeutet SMP?'), true);
   assert.equal(shouldAutoResearch('Hallo'), false);
   assert.equal(shouldAutoResearch('Erstelle mir eine Website'), false);
+  assert.equal(shouldAutoResearch('Programmiere eine Website'), false);
+  assert.equal(shouldAutoResearch('Entwickle ein Minecraft-Spiel'), false);
 });
 
 test('quick research plans queries from recent conversation while preserving the exact user wording', async () => {
