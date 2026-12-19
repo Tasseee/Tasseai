@@ -251,7 +251,7 @@ export default function ClipStudioView({ health }) {
   const startLinkPipeline = async () => {
     if (busy || !sourceUrl.trim()) return;
     if (!rightsConfirmed) {
-      setError('Bestätige bitte, dass du die nötigen Rechte besitzt und die Plattform für dieses Video eine offizielle Downloadfunktion anbietet.');
+      setError('Bestätige bitte, dass du die schriftliche Erlaubnis des Creators hast und der gewählte Downloadweg für dieses Video erlaubt ist.');
       return;
     }
     if (!tools?.ready) {
@@ -270,6 +270,7 @@ export default function ClipStudioView({ health }) {
     setProgress('Videolink wird geprüft und der Download-Ordner wird vorbereitet …');
     autoLinkPipelineRef.current = true;
     autoExportRef.current = false;
+    setBusy(true);
     try {
       const result = await window.tasse.openClipSourcePage({
         url: sourceUrl.trim(),
@@ -283,8 +284,9 @@ export default function ClipStudioView({ health }) {
       autoLinkPipelineRef.current = false;
       autoExportRef.current = false;
       setLinkPrepared(false);
+      setBusy(false);
       setProgress('');
-      setError(e.message || 'Offizielle Download-Seite konnte nicht geöffnet werden.');
+      setError(e.message || 'Der Video-Download konnte nicht gestartet werden.');
     }
   };
 
@@ -310,17 +312,19 @@ export default function ClipStudioView({ health }) {
       return;
     }
     if (type === 'waiting') {
-      setProgress('Warte auf den Video-Download im Windows-Downloads-Ordner …');
+      setProgress(event.message || 'Warte auf den Video-Download im Windows-Downloads-Ordner …');
     }
     if (type === 'candidate-rejected') {
       setWarning('Eine neue Datei wurde nicht als lesbares Video erkannt. Tasse AI wartet weiter auf die richtige Datei.');
     }
     if (type === 'timeout') {
+      setBusy(false);
       setProgress('Kein fertiger Download erkannt. Du kannst die Datei über „Falls nicht erkannt“ manuell auswählen.');
     }
     if (type === 'error') {
       setYoutDownloadId('');
-      setWarning(event.message || 'Der Download-Ordner kann nicht überwacht werden. Nutze die manuelle Dateiauswahl.');
+      setBusy(false);
+      setWarning(event.message || 'Der Download ist fehlgeschlagen. Du kannst die Datei auch manuell auswählen.');
     }
     if (type === 'complete' && autoLinkPipelineRef.current && event.video?.path) {
       setYoutDownloadId('');
@@ -476,7 +480,7 @@ export default function ClipStudioView({ health }) {
                 void window.tasse.stopClipDownloadWatch().catch(() => undefined);
               }
             }} disabled={busy}/>
-            <span>Ich habe die nötigen Rechte und verwende nur die Downloadfunktion, die die Plattform für dieses Video anbietet.</span>
+            <span>Ich habe die schriftliche Erlaubnis des Creators und nutze nur einen für dieses Video und meinen Account erlaubten Downloadweg.</span>
           </label>
           <div className="clip-url-actions">
             <button className="primary-button" onClick={startLinkPipeline} disabled={busy || !sourceUrl.trim() || !rightsConfirmed || !tools?.ready || !modelReady}>
@@ -514,7 +518,7 @@ export default function ClipStudioView({ health }) {
             </label>
             <small>Yout beschränkt die Nutzung auf private, nicht-kommerzielle Zwecke; die API verbraucht Credits. Nur der Kontoinhaber bzw. ein Erziehungsberechtigter sollte den Schlüssel und mögliche Kosten einrichten. Ohne bestätigte Freigabe bleibt der normale Browser-Download aktiv. <a href="https://yout.com/terms/" target="_blank" rel="noreferrer">Yout-Bedingungen</a> · <a href="https://yout.com/api/" target="_blank" rel="noreferrer">API-Doku</a> · <a href="https://yout.com/pricing/api/" target="_blank" rel="noreferrer">API-Preise</a></small>
           </div>
-          <small className="clip-footnote">Yout.com öffnet den YouTube-Link vorausgefüllt; wähle MP4 und starte den Download. Bei Twitch liegt der Link nach dem Öffnen von Clipsey in deiner Zwischenablage. Füge ihn dort ein, starte den Download und wähle den Windows-Downloads-Ordner als Ziel. Sobald die MP4 fertig ist, startet Tasse AI automatisch Analyse, Schnitt und Export von bis zu fünf vertikalen TikTok-Clips mit Untertiteln. Clipsey unterstützt nur öffentliche VODs und Clips. Kein Login-, DRM- oder Bezahlschranken-Umgehen. Die Veröffentlichung bei TikTok bleibt manuell.</small>
+          <small className="clip-footnote">{tools?.youtApi?.enabled ? 'Der freigegebene Yout-API-Modus lädt YouTube- und Twitch-Videos im Hintergrund als MP4. Nach erfolgreicher Prüfung startet Tasse AI die lokale Analyse, den Schnitt und den Export automatisch.' : 'Ohne Yout-API-Freigabe öffnet Tasse AI Yout.com für YouTube oder Clipsey für Twitch. Starte dort den Download und speichere die Datei in Windows-Downloads; Tasse AI erkennt sie und beginnt danach automatisch mit Analyse, Schnitt und Export.'} Keine Login-, DRM- oder Bezahlschranken-Umgehung. Die Veröffentlichung auf TikTok bleibt manuell.</small>
           {(linkPrepared || busy) && <div className="clip-pipeline-progress" role="status" aria-live="polite">
             <div className="clip-pipeline-current">
               <strong><Clapperboard size={14}/> Was Tasse AI gerade macht</strong>
