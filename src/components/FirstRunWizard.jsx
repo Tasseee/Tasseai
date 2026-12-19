@@ -81,7 +81,7 @@ export default function FirstRunWizard({ health, onOpenSettings, onOpenClips, on
           </div>
           <div className="setup-check-row ready">
             <span/>
-            <div><strong>Sprachmodus integriert</strong><small>Mikrofon und Vorlesen verwenden die Sprachfunktionen von Windows/Chromium. Die Spracherkennung kann einen externen Dienst nutzen; sie wird erst nach deinem Klick aktiviert.</small></div>
+            <div><strong>Sprach- und Fenstersteuerung integriert</strong><small>Mikrofon und Vorlesen verwenden die Sprachfunktionen von Windows/Chromium. Auf Windows kann Tasse außerdem zugängliche Fenster über die eingebaute Windows UI Automation untersuchen und bedienen; nicht jede App unterstützt das. Die Spracherkennung kann einen externen Dienst nutzen; sie wird erst nach deinem Klick aktiviert.</small></div>
             <Mic size={15}/>
           </div>
         </div>

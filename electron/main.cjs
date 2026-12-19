@@ -2,7 +2,7 @@ const { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell } = r
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
-const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS, validatePcCommand, requiresExplicitPcCommandApproval, executePcCommand } = require('./services.cjs');
+const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS, validatePcCommand, requiresExplicitPcCommandApproval, validateDesktopAutomationRequest, requiresExplicitDesktopApproval, executeDesktopAutomation, executePcCommand } = require('./services.cjs');
 const { AgentService } = require('./agent.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
 const { ClipStudioService, VIDEO_EXT } = require('./clip-studio.cjs');
@@ -151,6 +151,41 @@ function registerIpc() {
   };
 
   const executeDesktopTool = async (name, args = {}) => {
+    if (name === 'pc_desktop_list_windows') {
+      return executeDesktopAutomation('list_windows', {});
+    }
+    if (name === 'pc_desktop_inspect_window') {
+      return executeDesktopAutomation('inspect_window', args);
+    }
+    if (name === 'pc_desktop_click' || name === 'pc_desktop_type_text') {
+      const operation = name === 'pc_desktop_click' ? 'click' : 'type_text';
+      const request = validateDesktopAutomationRequest(operation, args);
+      const approvalMode = await pcActions.getApprovalMode();
+      const needsApproval = approvalMode !== 'standard'
+        || requiresExplicitDesktopApproval(operation, request.element_name || request.automation_id, request.text || '');
+      if (needsApproval) {
+        const target = request.element_name || request.automation_id;
+        const description = operation === 'click'
+          ? 'Das Element „' + target + '“ betätigen.'
+          : 'Text in „' + target + '“ eingeben:\n' + request.text;
+        const approval = await dialog.showMessageBox(mainWindow, {
+          type: 'warning',
+          title: 'Windows-Oberflächenaktion bestätigen',
+          message: 'Tasse AI möchte im Fenster „' + request.window_title + '“ folgende Aktion ausführen:',
+          detail: description + (approvalMode === 'standard' ? '\n\nDiese Aktion wird trotz der allgemeinen Freigabe zusätzlich bestätigt.' : ''),
+          buttons: ['Aktion ausführen', 'Abbrechen'],
+          defaultId: 1,
+          cancelId: 1,
+          noLink: true,
+        });
+        if (approval.response !== 0) throw new Error('Die Windows-Oberflächenaktion wurde abgebrochen.');
+      }
+      return {
+        ...(await executeDesktopAutomation(operation, request)),
+        approved: true,
+        approvalMode,
+      };
+    }
     if (name === 'pc_get_system_info') {
       return {
         ...(await hardwareService.inspect()),

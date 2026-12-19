@@ -53,6 +53,11 @@ test('explicit PC actions use the local tool loop while how-to questions remain 
   assert.equal(shouldPreferPcTools('Öffne bitte den Datei-Explorer.'), true);
   assert.equal(shouldPreferPcTools('Kannst du Chrome starten?'), true);
   assert.equal(shouldPreferPcTools('Run npm test'), true);
+  assert.equal(shouldPreferPcTools('Zeige mir offene Fenster.'), true);
+  assert.equal(shouldPreferPcTools('Klicke in Chrome auf Einstellungen.'), true);
+  assert.equal(shouldPreferPcTools('Tippe „Hallo“ in das Suchfeld.'), true);
+  assert.equal(shouldPreferPcTools('Bediene das Fenster von Discord.'), true);
+  assert.equal(shouldPreferPcTools('Wie klicke ich in Chrome auf Einstellungen?'), false);
   assert.equal(shouldPreferPcTools('Wie starte ich Minecraft?'), false);
   assert.equal(shouldPreferPcTools('Wie installiere ich Minecraft?'), false);
   assert.equal(shouldPreferPcTools('Was ist OpenCode?'), false);

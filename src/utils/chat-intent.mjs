@@ -69,8 +69,8 @@ export function shouldAutoResearch(message) {
   return /\?/.test(text) && /\b(?:was|wer|wie|wo|wann|warum|wieso|weshalb|welche[rns]?|welcher|welches)\b/i.test(text);
 }
 
-const LOCAL_PC_ACTION = /(?<![\p{L}\p{N}_])(?:öffne|oeffne|öffnen|oeffnen|open|starte|starten|installiere|installieren|führe|fuehre|ausführen|ausfuehren|launch|run|execute|deinstalliere|deinstallieren|schließe|schliesse|schließen|schliessen)(?![\p{L}\p{N}_])/iu;
-const PC_HOW_TO_QUESTION = /^(?:wie\s+(?:kann|soll|muss)\s+ich|wie\s+(?:starte|oeffne|öffne|installiere)\s+ich|how\s+(?:do|can|should)\s+i|was\s+ist|what\s+is|warum|wieso|weshalb)\b/i;
+const LOCAL_PC_ACTION = /(?<![\p{L}\p{N}_])(?:öffne|oeffne|öffnen|oeffnen|open|starte|starten|installiere|installieren|führe|fuehre|ausführen|ausfuehren|launch|run|execute|deinstalliere|deinstallieren|schließe|schliesse|schließen|schliessen|klicke|klicken|anklicken|tippe|tippen|eingeben|bediene|bedienen|ausfüllen|ausfuellen|click|type|interact|offene?\s+fenster|fenster\s+(?:anzeigen|untersuchen))(?![\p{L}\p{N}_])/iu;
+const PC_HOW_TO_QUESTION = /^(?:wie\s+(?:kann|soll|muss)\s+ich|wie\s+(?:starte|oeffne|öffne|installiere|klicke|tippe|bediene)\s+ich|how\s+(?:do|can|should)\s+i|was\s+ist|what\s+is|warum|wieso|weshalb)\b/i;
 
 /** Route explicit computer actions to the local PC tool loop instead of web-only research. */
 export function shouldPreferPcTools(message) {

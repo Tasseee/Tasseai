@@ -341,6 +341,10 @@ test('normal chat offers a generic PC command tool and returns the execution res
     assert.deepEqual(actions[0].args, { command: 'npm run build', timeout_seconds: 90 });
     assert.ok(requests[0].tools.some(item => item.function?.name === 'pc_select_working_folder'));
     assert.ok(requests[0].tools.some(item => item.function?.name === 'pc_run_command'));
+    assert.ok(requests[0].tools.some(item => item.function?.name === 'pc_desktop_list_windows'));
+    assert.ok(requests[0].tools.some(item => item.function?.name === 'pc_desktop_inspect_window'));
+    assert.ok(requests[0].tools.some(item => item.function?.name === 'pc_desktop_click'));
+    assert.ok(requests[0].tools.some(item => item.function?.name === 'pc_desktop_type_text'));
     assert.ok(requests[1].messages.some(item => item.role === 'tool' && item.tool_name === 'pc_run_command' && item.content.includes('"exitCode":0')));
     assert.equal(result.actions.length, 1);
     assert.equal(result.actions[0].result.stdout, 'renderer built');
