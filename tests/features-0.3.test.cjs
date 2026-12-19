@@ -72,7 +72,7 @@ test('PC command runner permits ordinary user commands but blocks destructive sy
   assert.throws(() => validatePcCommand('Remove-Item C:\\ -Recurse -Force'), /Sicherheitsgründen blockiert/i);
   assert.throws(() => validatePcCommand('git reset --hard'), /Sicherheitsgründen blockiert/i);
   assert.throws(() => validatePcCommand('Start-Process cmd -Verb RunAs'), /Sicherheitsgründen blockiert/i);
-  await assert.rejects(Promise.resolve().then(() => validatePcCommand('Write-Output ok\\nRemove-Item C:\\')), /einzelne Zeile/i);
+  await assert.rejects(Promise.resolve().then(() => validatePcCommand('Write-Output ok\nRemove-Item C:\\')), /einzelne Zeile/i);
 
   const command = process.platform === 'win32'
     ? 'Write-Output pc-agent-test-ok'

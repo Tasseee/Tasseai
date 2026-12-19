@@ -315,12 +315,12 @@ test('normal chat offers a generic PC command tool and returns the execution res
           function: { name: 'pc_run_command', arguments: { command: 'npm run build', timeout_seconds: 90 } },
         }] },
         done: true,
-      }) + '\\n', { headers: { 'content-type': 'application/x-ndjson' } });
+      }) + '\n', { headers: { 'content-type': 'application/x-ndjson' } });
     }
     return new Response(JSON.stringify({
       message: { content: 'Der Befehl wurde mit Exit-Code 0 abgeschlossen.' },
       done: true,
-    }) + '\\n', { headers: { 'content-type': 'application/x-ndjson' } });
+    }) + '\n', { headers: { 'content-type': 'application/x-ndjson' } });
   };
   const actions = [];
   try {

@@ -520,7 +520,7 @@ class OllamaService {
         }, signal);
       } catch (error) {
         if (round === 0 && toolsAvailable && /Ollama-Fehler (?:400|404|422):[\s\S]*(?:tool|function|support|unterstützt)/i.test(error.message || '')) {
-          onProgress?.({ stage: 'warning', message: 'Dieses lokale Modell unterstützt keine nativen Werkzeugaufrufe. Ich antworte direkt ohne Webwerkzeuge.' });
+          onProgress?.({ stage: 'warning', message: 'Dieses lokale Modell unterstützt keine nativen Werkzeugaufrufe. Ich antworte direkt ohne Werkzeuge.' });
           return this.chat(messages, opts, onDelta, signal);
         }
         throw error;

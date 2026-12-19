@@ -173,8 +173,8 @@ function registerIpc() {
         type: 'warning',
         title: 'PC-Befehl ausführen?',
         message: 'Tasse AI möchte diesen Befehl auf deinem PC ausführen:',
-        detail: command + '\\n\\nArbeitsordner: ' + workingDirectory
-          + '\\n\\nAusführung mit den normalen Rechten deines Windows-Benutzerkontos. Der Befehl kann Dateien ändern, Programme starten oder Software installieren. Prüfe ihn vor der Freigabe. Tasse AI fordert keine Administratorrechte automatisch an.',
+        detail: command + '\n\nArbeitsordner: ' + workingDirectory
+          + '\n\nAusführung mit den normalen Rechten deines Windows-Benutzerkontos. Der Befehl kann Dateien ändern, Programme starten oder Software installieren. Prüfe ihn vor der Freigabe. Tasse AI fordert keine Administratorrechte automatisch an.',
         buttons: ['Befehl ausführen', 'Abbrechen'],
         defaultId: 1,
         cancelId: 1,
