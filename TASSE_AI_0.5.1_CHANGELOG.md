@@ -37,6 +37,22 @@
 - Bei offenen Anforderungen, unsicheren Belegen, nicht bestandenen Reviews oder erreichtem Aktionslimit meldet der Agent `needs_attention` statt `complete`. Der Nutzer sieht, was noch fehlt.
 - Test-/Build-Befehle bleiben Vorschläge und benötigen weiter die ausdrückliche Nutzerfreigabe. Der Abschlussprüfer darf vorgeschlagene Tests nicht als ausgeführt darstellen.
 
+## Videoanalyse und Schnittqualität
+- Die Themenanalyse wählt für die Zusammenfassung sowohl gleichmäßig verteilte Transkriptstellen als auch inhaltlich aussagekräftige Aussagen, Fragen und Wendepunkte aus.
+- Die Highlight-Auswahl bewertet Einstieg/Hook, verständlichen Kontext, Pointe/Ergebnis und eigenständige Verständlichkeit stärker. Begrüßungen, Füllwörter, lange Pausen und fast gleiche Wiederholungen sollen seltener vorgeschlagen werden.
+- Die Kandidaten werden an nahe Whisper-Sprach- und Satzgrenzen angepasst, sofern die gewählte Mindest- und Höchstdauer eingehalten wird.
+- Die finale Auswahl verteilt sich stärker über die Laufzeit des Videos und vermeidet Überschneidungen.
+- Die visuelle Analyse verarbeitet kleinere Gruppen von vier Bildern bei 576 Pixel Bildbreite, um den Speicherbedarf lokaler Vision-Modelle zu senken.
+- Untertitel werden automatisch in kurze Blöcke mit höchstens zwei Zeilen umgebrochen und zeitlich aufgeteilt, wenn die Sprechdauer dafür ausreicht.
+- Der Export verwendet eine moderatere H.264-Qualitätseinstellung (CRF 20), normalisiert die Sprachlautstärke auf einen konsistenten Zielpegel und prüft nach dem Rendern die Videodauer sowie das erwartete 1080×1920-Hochformat.
+- Coverbilder werden aus einer späteren Stelle im Clip statt aus den ersten Sekunden erzeugt.
+
+## Coding-Agent und Multi-Agent: stärkere Codequalität
+- Änderungsvorschläge für Code werden mit unveränderten Kontextzeilen an den unabhängigen Reviewer übergeben, damit Imports, Funktionssignaturen und angrenzende Datenflüsse besser bewertet werden können.
+- Der Agent soll bei Projekten mit vorhandenem Testframework passende Regressionstests als Änderungsvorschläge ergänzen; ein reiner Build- oder Testbefehl reicht nicht als Testabdeckung.
+- Der Multi-Agent-Reviewer liefert ein explizites Abnahmeergebnis. Bei wesentlichen Lücken, fehlender Integration oder unsicheren Belegen folgt `needs_attention` statt `complete`.
+- Neue Regressionstests decken Sprachgrenzen, zeitlich verteilte Highlight-Auswahl, Untertitel-Umbruch, kontextreiche Transkriptstichproben und die Reviewer-Abnahme ab.
+
 ## Nicht enthalten
 - Kein „Erklär mir das“-Knopf.
 - Keine automatische TikTok-Veröffentlichung.
