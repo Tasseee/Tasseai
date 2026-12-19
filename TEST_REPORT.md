@@ -1,7 +1,7 @@
 # Tasse AI 0.5.1 Alpha 1 – Testbericht
 
 ## GitHub Actions – aktueller Branch
-Branch-Head `7b00a4cc2f28063619b1e855a7a161ecaf2248b5`:
+Validierter Code-Stand `273acfeaf6444137f165ccf47f661a876222aa39`:
 - **99 Tests bestanden, 0 fehlgeschlagen.**
 - npm-Abhängigkeitsinstallation erfolgreich.
 - Vite-Renderer-Produktionsbuild erfolgreich.
@@ -61,4 +61,4 @@ Ein synthetischer Testclip wurde in der Linux-Entwicklungsumgebung mit dem Strea
 ## Aktueller Testumfang
 - 99 Tests bestanden, 0 fehlgeschlagen.
 - Vite-Renderer-Build und Node-Syntaxchecks erfolgreich.
-- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50487307390
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50488934364
