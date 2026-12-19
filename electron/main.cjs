@@ -126,7 +126,7 @@ function registerIpc() {
     if (executablePath) {
       try {
         const metadata = await fs.lstat(executablePath);
-        validPath = metadata.isFile() && !metadata.isSymbolicLink();
+        validPath = metadata.isFile() && !metadata.isSymbolicLink() && path.extname(executablePath).toLowerCase() === '.exe';
       } catch { validPath = false; }
     }
     if (!validPath) {
