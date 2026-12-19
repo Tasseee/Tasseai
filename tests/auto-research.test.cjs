@@ -244,6 +244,5 @@ test('native web tools reject private credentials in search terms and private pa
   } finally {
     global.fetch = originalFetch;
     features.searchDuckDuckGo = originalSearch;
-    features.fetchPublicResearchPage = originalPage;
   }
 });
