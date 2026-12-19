@@ -382,7 +382,7 @@ export default function ClipStudioView({ health }) {
           />
           <label className="clip-rights-confirm">
             <input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)} disabled={busy}/>
-            <span>Ich habe das Video selbst erstellt oder besitze die erforderlichen Rechte und Erlaubnisse, es herunterzuladen und zu bearbeiten.</span>
+            <span>Ich habe das Video selbst erstellt oder eine ausdrückliche Erlaubnis, und der Download ist nach den Regeln der Plattform zulässig.</span>
           </label>
           <div className="clip-url-actions">
             <button className="primary-button" onClick={startLinkPipeline} disabled={busy || !sourceUrl.trim() || !rightsConfirmed || !tools?.ready || !modelReady}>
