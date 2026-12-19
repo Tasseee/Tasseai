@@ -1,13 +1,13 @@
 # Tasse AI 0.5.1 Alpha 1 – Testbericht
 
 ## GitHub Actions – aktueller Branch
-Code-Commit `7905349c2d23e000eb70e14b80b6d03d75b01d5d`:
-- **90 Tests bestanden, 0 fehlgeschlagen.**
+Branch-Head `7b00a4cc2f28063619b1e855a7a161ecaf2248b5`:
+- **99 Tests bestanden, 0 fehlgeschlagen.**
 - npm-Abhängigkeitsinstallation erfolgreich.
 - Vite-Renderer-Produktionsbuild erfolgreich.
 - Node-Syntaxchecks für Electron-, Script- und Testdateien erfolgreich.
 
-Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50487307390
+Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50488784910
 
 ## Zusätzliche Tests in 0.5.1
 - Setup-Assistent prüft Ollama, lokale Modelle, Clip-Werkzeuge und Hardware; kann erneut geöffnet werden.
@@ -50,7 +50,15 @@ Ein synthetischer Testclip wurde in der Linux-Entwicklungsumgebung mit dem Strea
 - Tests prüfen den Code-only-Dateiexport mit passender Endung und unabhängigem Export des vollständigen Chattexts.
 - Tests prüfen das Debug-Feld für Stacktraces/Konsolenausgaben und die Root-Cause-Anweisungen des Coding-Agenten.
 
+## Automatische Web- und Kontextrecherche
+- Automatische Suche im normalen Chat bei Faktenfragen wie „Was ist X?“, kurzen Themenangaben wie „Minecraft Server“ und konkreten Einrichtungsfragen.
+- Begrüßungen und klar erkennbare kreative Erstellungs-/Programmieraufträge lösen keine automatische Suche aus.
+- Der lokale Suchplaner erhält die letzten Gesprächsnachrichten und erstellt kontextbezogene Suchbegriffe. Die exakte Originalschreibweise bleibt immer eine eigene Suchanfrage.
+- DuckDuckGo-Suche und Abruf öffentlicher, SSRF-geprüfter HTTPS-Seiten werden gemockt; kein externer Ollama-/LLM-Dienst wird in Tests aufgerufen.
+- Tests prüfen, dass vorheriger Gesprächskontext beim lokalen Antwortmodell ankommt, Treffer als nicht vertrauenswürdige Quelldaten behandelt werden und bei leeren Suchergebnissen keine Bedeutung erfunden werden soll.
+- Explizite Einrichtungsfragen starten ebenfalls die Webprüfung; kreative Aufgaben bleiben lokal.
+
 ## Aktueller Testumfang
-- 90 Tests bestanden, 0 fehlgeschlagen.
+- 99 Tests bestanden, 0 fehlgeschlagen.
 - Vite-Renderer-Build und Node-Syntaxchecks erfolgreich.
 - Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50487307390
