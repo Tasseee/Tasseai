@@ -67,7 +67,10 @@ export default function App() {
       </aside>
 
       <main className="app-main">
-        {page === 'chat' ? <ChatView health={health} onOpenSettings={() => setPage('settings')}/> : page === 'coding' ? <CodingView health={health}/> : page === 'clips' ? <ClipStudioView health={health}/> : <SettingsView health={health} onRefresh={refresh}/>}
+        <div style={{ display: page === 'chat' ? 'contents' : 'none' }}>
+          <ChatView health={health} onOpenSettings={() => setPage('settings')}/>
+        </div>
+        {page === 'coding' ? <CodingView health={health}/> : page === 'clips' ? <ClipStudioView health={health}/> : page === 'settings' ? <SettingsView health={health} onRefresh={refresh}/> : null}
       </main>
       <div className="app-version">TASSE AI <span>•</span> PRIVATE LOCAL WORKSPACE</div>
     </div>
