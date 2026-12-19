@@ -393,7 +393,7 @@ export default function ClipStudioView({ health }) {
             {Number.isFinite(Number(downloadInfo.estimatedSize)) ? ' · ca. ' + Number(downloadInfo.estimatedSize).toFixed(2) + ' GB' : ''}
             {downloadInfo.estimateExact === false ? ' · geschätzt' : ''}
           </small>}
-          <small className="clip-footnote">Unterstützt öffentliche Einzelvideos, Twitch-VODs und Twitch-Clips. Keine Livestreams, Playlists, privaten Videos oder Umgehung von Login, DRM oder Bezahlschranken. Der Download und die Verarbeitung erfolgen lokal; TikTok veröffentlicht nichts automatisch. Ergebnisse landen unter Videos\\TasseAI-Clips.</small>
+          <small className="clip-footnote">Unterstützt öffentliche Einzelvideos, Twitch-VODs und Twitch-Clips, soweit der Download nach Plattformregeln zulässig ist. Keine Livestreams, Playlists, privaten Videos oder Umgehung von Login, DRM oder Bezahlschranken. Die Analyse läuft lokal ohne Cloud-KI. TikTok veröffentlicht nichts automatisch. Ergebnisse landen unter Videos\\TasseAI-Clips. Die heruntergeladene Quelle bleibt in %LOCALAPPDATA%\\TasseAI\\downloads, damit du später erneut exportieren kannst; lösche sie bei Bedarf manuell.</small>
           {busy && autoLinkPipelineRef.current && <div className="clip-url-progress" role="status"><Generating label={progress || 'Video wird verarbeitet …'}/></div>}
         </div>
         <div className={`clip-ready-line ${tools?.ready ? 'ready' : 'needs-setup'}`}>
