@@ -1,13 +1,13 @@
 # Tasse AI 0.5.1 Alpha 1 – Testbericht
 
 ## GitHub Actions – aktueller Branch
-Validierter Code-Stand `cc6682055ce05da68be677b7f4fca39236e0f055`:
-- **100 Tests bestanden, 0 fehlgeschlagen.**
+Validierter Code-Stand `c560b599e18ed0b5020bf2c3e4e62fbc8fe36d25`:
+- **114 Tests bestanden, 0 fehlgeschlagen.**
 - npm-Abhängigkeitsinstallation erfolgreich.
 - Vite-Renderer-Produktionsbuild erfolgreich.
 - Node-Syntaxchecks für Electron-, Script- und Testdateien erfolgreich.
 
-Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50492276943
+Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50498296988
 
 ## Zusätzliche Tests in 0.5.1
 - Setup-Assistent prüft Ollama, lokale Modelle, Clip-Werkzeuge und Hardware; kann erneut geöffnet werden.
@@ -63,9 +63,23 @@ Ein synthetischer Testclip wurde in der Linux-Entwicklungsumgebung mit dem Strea
 - Bei einem wirklichen Startfehler enthält das Log jetzt Exit-Code und gekürzte Programmausgabe; beim Startfehler des Prozesses wird die Windows-Ausnahme protokolliert.
 - Bereits vorhandene, nicht startbare FFmpeg-/FFprobe-Dateien lösen eine Reparatur aus.
 - Regressionstest prüft getrennte Prozessausgabe, ReadToEndAsync, Exit-Code, Diagnoseformat und das Fehlen des alten Pipeline-Aufrufs.
-- CI: 100/100 Tests bestanden, Renderer-Build und Node-Syntax erfolgreich. Ein echter Windows-PowerShell-/FFmpeg-Smoke-Test ist weiterhin erforderlich.
+- CI: 114/114 Tests bestanden, Renderer-Build und Node-Syntax erfolgreich. Ein echter Windows-PowerShell-/FFmpeg-Smoke-Test ist weiterhin erforderlich.
+
+## Video-Link-Assistent und lokaler Auto-Clip-Flow
+- YouTube-Video-/Shorts-, Twitch-VOD- und Twitch-Clip-Links werden validiert.
+- Der Assistent öffnet die feste offizielle Creator-Seite je Linktyp. Er lädt keine Plattformvideos automatisiert herunter und nutzt keinen Scraper.
+- Nach dem Download über die offizielle Plattformfunktion und der Auswahl der lokalen Datei startet die lokale Analyse und der Export automatisch.
+- Regressionstests prüfen URL-Typen, Rechtebestätigung, feste Creator-Ziele, IPC-Anbindung und das Entfernen automatisierter Downloader-Abhängigkeiten.
+- Windows-End-to-End-Test mit einem eigenen, offiziell heruntergeladenen Video bleibt offen.
+
+## Coding-Agent: Mehrschrittige Fertigstellung
+- Der Arbeitsschritt-Rahmen beträgt bis zu 48 Aktionen; Pläne müssen 3–8 überprüfbare Punkte enthalten.
+- Ein separater lokaler Abschlussprüfer vergleicht Nutzeraufgabe, Plan, gelesene/geänderte Dateien, Änderungsvorschläge und unabhängige Datei-Reviews.
+- Unvollständige Aufgaben oder erreichter Aktionsrahmen erzeugen `needs_attention`, nicht `complete`.
+- Multi-Agent propagiert offene Anforderungen des Implementers an die Oberfläche.
+- Regressionstests decken Dateibelege, ausstehende Anforderungen, nicht bestandene Reviews und die Multi-Agent-Weitergabe ab.
 
 ## Aktueller Testumfang
-- 100 Tests bestanden, 0 fehlgeschlagen.
+- 114 Tests bestanden, 0 fehlgeschlagen.
 - Vite-Renderer-Build und Node-Syntaxchecks erfolgreich.
-- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50492276943
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50498296988
