@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
-  visualSampleInterval, createVisualCandidates, sampleTranscriptForContext, snapClipToSpeech, selectDiverseCandidates, wrapSubtitleBlocks, buildTikTokPostGuide
+  visualSampleInterval, createVisualCandidates, sampleTranscriptForContext, snapClipToSpeech, selectDiverseCandidates, applyRankingFactors, buildSubtitleFilter, buildVerticalFilter, wrapSubtitleBlocks, buildTikTokPostGuide
 } = require('../electron/clip-studio.cjs');
 
 test('parseSrt liest Zeitstempel, Text und Komma-/Punktformat', () => {
@@ -98,6 +98,7 @@ test('cleanName entfernt ungültige Dateinamenzeichen', () => {
 test('visualSampleInterval respects the requested cadence and caps long recordings', () => {
   assert.equal(visualSampleInterval(60, 2, 180), 2);
   assert.equal(visualSampleInterval(3600, 2, 180), 20);
+  assert.equal(visualSampleInterval(3000, 2, 360), 3000 / 360, '50-minute videos get a denser frame sample than the old 180-frame cap');
   assert.equal(visualSampleInterval(60, 99, 180), 20);
 });
 
@@ -115,8 +116,8 @@ test('createVisualCandidates maps actual frame timestamps into bounded clips', (
   assert.equal(candidates[0].eventType, 'discovery');
   assert.equal(candidates[0].score, 88);
   assert.equal(candidates[1].score, 20, 'weak candidates stay scored and are filtered only during final selection');
-  assert.equal(candidates[0].start, 17);
-  assert.equal(candidates[0].end, 57);
+  assert.equal(candidates[0].start, 21.5);
+  assert.equal(candidates[0].end, 51.5);
   assert.deepEqual(candidates[0].hashtags, ['Gaming', 'Minecraft']);
 });
 
@@ -165,6 +166,27 @@ test('candidate selection keeps only suitable results and respects the requested
   assert.equal(selected[0].id, 'strong');
   assert.equal(selected[0].rank, 1);
   assert.deepEqual(selectDiverseCandidates(rows, 5, 300).map(item => item.id), ['strong', 'good']);
+});
+
+test('second-pass ranking combines score dimensions into a transparent overall suitability score', () => {
+  const result = applyRankingFactors(
+    { id: 'ranked', score: 80, title: 'Guter Moment' },
+    { hook: 100, context: 90, payoff: 100, pacing: 80, standalone: 90, note: 'Klarer Einstieg und starker Abschluss.' }
+  );
+  assert.equal(result.initialScore, 80);
+  assert.equal(result.scoreFactors.hook, 100);
+  assert.equal(result.scoreNote, 'Klarer Einstieg und starker Abschluss.');
+  assert.ok(result.score > 90);
+  assert.ok(result.score <= 100);
+});
+
+test('subtitle filter accepts only a safe SRT basename and can be combined with vertical rendering', () => {
+  const filter = buildSubtitleFilter('01-captions.srt');
+  assert.match(filter, /FontSize=48/);
+  assert.match(filter, /MarginV=245/);
+  assert.throws(() => buildSubtitleFilter('../outside.srt'), /Dateiname ist ungültig/);
+  assert.throws(() => buildSubtitleFilter('folder\\captions.srt'), /Dateiname ist ungültig/);
+  assert.match(buildVerticalFilter('', filter), /subtitles=filename='01-captions.srt'/);
 });
 
 test('subtitle blocks use readable line lengths and retain every source word', () => {

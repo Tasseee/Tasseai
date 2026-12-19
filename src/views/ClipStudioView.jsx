@@ -36,7 +36,7 @@ function getPipelineStep(status) {
   const value = String(status || '').toLocaleLowerCase('de');
   if (/cover|caption|hashtags|postpaket|untertitel/.test(value)) return 3;
   if (/clip\s+\d+\/|clips? werden|render|export|bild-effekt|hochformat|schnitt/.test(value)) return 2;
-  if (/audio|whisper|transkript|highlight|visuell|bild(er)?|analyse|analysiert|ordnet/.test(value)) return 1;
+  if (/audio|whisper|transkript|highlight|visuell|bild(er)?|analyse|analysiert|ordnet|bewertet|gesamtvergleich/.test(value)) return 1;
   return 0;
 }
 
@@ -687,7 +687,7 @@ export default function ClipStudioView({ health }) {
         {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
         {candidates.length > 0 && <div className="clip-results">
           <div className="clip-results-heading"><strong>{candidates.length} beste Highlights</strong><span>Nach Eignung sortiert · beste zuerst</span></div>
-          {candidateStats && <p className="clip-candidate-summary">{candidateStats.scored} Kandidaten bewertet · {candidateStats.qualified} davon erreichten mindestens 60/100 · {candidateStats.selected} beste Clips ausgewählt.{candidateStats.selected < candidateStats.requested ? ' Es gab nicht genug ausreichend starke Momente für die gewünschte Anzahl.' : ''}</p>}
+          {candidateStats && <p className="clip-candidate-summary">{candidateStats.scored} Kandidaten bewertet · {candidateStats.reranked || 0} davon im Gesamtvergleich nachbewertet · {candidateStats.qualified} erreichten mindestens 60/100 · {candidateStats.selected} beste Clips ausgewählt.{candidateStats.selected < candidateStats.requested ? ' Es gab nicht genug ausreichend starke Momente für die gewünschte Anzahl.' : ''}</p>}
           {candidates.map((item, index) => <article className="clip-candidate" key={item.id}>
             <input aria-label={`Clip ${index + 1} auswählen`} type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleSelected(item.id)}/>
             <div className="clip-candidate-main">
@@ -697,6 +697,19 @@ export default function ClipStudioView({ health }) {
                 <div className="clip-candidate-score-track"><i style={{ width: `${Math.max(0, Math.min(100, Number(item.score) || 0))}%` }}/></div>
                 <small>Bewertet: Hook · Kontext · Payoff · Tempo · Eigenständigkeit</small>
               </div>
+              {item.scoreFactors && <details className="clip-score-breakdown">
+                <summary>Bewertung im Detail</summary>
+                <div>
+                  {[
+                    ['Hook', 'hook'],
+                    ['Kontext', 'context'],
+                    ['Pointe / Ergebnis', 'payoff'],
+                    ['Tempo', 'pacing'],
+                    ['Eigenständig', 'standalone'],
+                  ].map(([label, key]) => <span key={key}><small>{label}</small><strong>{item.scoreFactors[key]}/100</strong></span>)}
+                </div>
+                {item.scoreNote && <p>{item.scoreNote}</p>}
+              </details>
               <small>{formatDuration(Number(candidateValue(item, 'start')))} – {formatDuration(Number(candidateValue(item, 'end')))} · {formatDuration(Number(candidateValue(item, 'end')) - Number(candidateValue(item, 'start')))}</small>
               <p>{item.reason}</p>{item.source === 'visual' && <small className="clip-visual-label">{simpleMode ? 'Auch anhand des Bildes erkannt' : 'Visuell erkannt' + (item.eventType ? ' · ' + item.eventType : '')}</small>}
               <div className="clip-caption-preview">{candidateValue(item, 'caption')} {String(candidateValue(item, 'hashtags')).split(/[\s,]+/).filter(Boolean).map(tag => '#' + tag.replace(/^#+/, '')).join(' ')}</div>

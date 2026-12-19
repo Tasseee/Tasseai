@@ -22,6 +22,9 @@ test('Clip Studio and chat expose live clipping status and four visible work sta
   assert.match(chat, /Was Tasse AI gerade macht/);
   assert.match(chat, /chat-clip-workflow-steps/);
   assert.match(clipStudio, /clip-transcription-progress/);
+  assert.match(clipStudio, /clip-score-breakdown/);
+  assert.match(clipStudio, /candidateStats\.reranked/);
+  assert.match(chat, /stats\.reranked/);
   assert.match(clipStudio, /clip-candidate-score/);
   assert.match(clipStudio, /candidateStats/);
   assert.match(clipStudio, /mindestens 60\/100/);
@@ -36,5 +39,7 @@ test('Clip Studio and chat expose live clipping status and four visible work sta
 test('export reports when subtitles, cover and post metadata are generated', () => {
   const service = fs.readFileSync(require.resolve('../electron/clip-studio.cjs'), 'utf8');
   assert.match(service, /Untertitel, Cover, Caption und Hashtags für Clip/);
+  assert.match(service, /refineCandidateRanking/);
+  assert.match(service, /RANKING_SCHEMA/);
   assert.match(service, /type: 'export-progress'/);
 });

@@ -43,6 +43,27 @@ const VIDEO_CONTEXT_SCHEMA = {
   required: ['summary', 'category', 'tone', 'topics'],
   additionalProperties: false
 };
+const RANKING_SCHEMA = {
+  type: 'object',
+  properties: {
+    rankings: { type: 'array', maxItems: 8, items: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', maxLength: 64 },
+        hook: { type: 'integer', minimum: 0, maximum: 100 },
+        context: { type: 'integer', minimum: 0, maximum: 100 },
+        payoff: { type: 'integer', minimum: 0, maximum: 100 },
+        pacing: { type: 'integer', minimum: 0, maximum: 100 },
+        standalone: { type: 'integer', minimum: 0, maximum: 100 },
+        note: { type: 'string', maxLength: 180 }
+      },
+      required: ['id', 'hook', 'context', 'payoff', 'pacing', 'standalone', 'note'],
+      additionalProperties: false
+    }}
+  },
+  required: ['rankings'],
+  additionalProperties: false
+};
 const VISUAL_SCHEMA = {
   type: 'object',
   properties: {
@@ -161,7 +182,17 @@ function resolveEffectFilter(requested, category) {
   };
   return presets[key] ?? presets.other;
 }
-function buildStreamerLayoutFilter(video, inset, effects = '') {
+
+function buildSubtitleFilter(fileName) {
+  const value = String(fileName || '');
+  if (!value || path.basename(value) !== value || !/^[\p{L}\p{N}_. -]+\.srt$/iu.test(value)) {
+    throw new Error('Untertitel-Dateiname ist ungültig.');
+  }
+  const escaped = value.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");
+  return "subtitles=filename='" + escaped +
+    "':force_style='FontName=Arial,FontSize=48,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101824,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=245'";
+}
+function buildStreamerLayoutFilter(video, inset, effects = '', subtitleFilter = '') {
   const rect = cameraCropPixels(video, inset);
   if (!rect) return null;
   const { x, y, width, height } = rect;
@@ -170,14 +201,14 @@ function buildStreamerLayoutFilter(video, inset, effects = '') {
     '[0:v]delogo=x=' + x + ':y=' + y + ':w=' + width + ':h=' + height + ':show=0,scale=1080:1200:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1200:(ow-iw)/2:(oh-ih)/2:color=black[main]',
     '[0:v]crop=w=' + width + ':h=' + height + ':x=' + x + ':y=' + y + ',scale=920:560:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=920:560:(ow-iw)/2:(oh-ih)/2:color=black[cam]',
     '[bg][main]overlay=0:100[base]',
-    '[base][cam]overlay=80:1320,drawbox=x=78:y=1318:w=924:h=564:color=white@0.92:t=4' + (effects ? ',' + effects : '') + '[v]',
+    '[base][cam]overlay=80:1320,drawbox=x=78:y=1318:w=924:h=564:color=white@0.92:t=4' + (effects ? ',' + effects : '') + (subtitleFilter ? ',' + subtitleFilter : '') + '[v]',
   ];
   return filters.join(';');
 }
-function buildVerticalFilter(effects = '') {
+function buildVerticalFilter(effects = '', subtitleFilter = '') {
   return '[0:v]scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=20:10[bg];' +
     '[0:v]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];' +
-    '[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1' + (effects ? ',' + effects : '') + '[v]';
+    '[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1' + (effects ? ',' + effects : '') + (subtitleFilter ? ',' + subtitleFilter : '') + '[v]';
 }
 function timestamp(seconds) {
   const ms = Math.max(0, Math.round(Number(seconds || 0) * 1000));
@@ -288,7 +319,12 @@ function normaliseRows(rows, chunk, duration, minSeconds, maxSeconds) {
 }
 function removeOverlaps(rows) {
   const kept = [];
-  for (const row of rows.sort((a, b) => b.score - a.score)) {
+  const sorted = (Array.isArray(rows) ? rows : [])
+    .filter(row => row && Number.isFinite(Number(row.start)) && Number.isFinite(Number(row.end))
+      && Number(row.end) > Number(row.start))
+    .slice()
+    .sort((a, b) => Number(b.score) - Number(a.score));
+  for (const row of sorted) {
     const duplicate = kept.some(old => {
       const overlap = Math.max(0, Math.min(old.end, row.end) - Math.max(old.start, row.start));
       return overlap / Math.min(old.end - old.start, row.end - row.start) > 0.55;
@@ -297,15 +333,15 @@ function removeOverlaps(rows) {
   }
   return kept;
 }
-function visualSampleInterval(duration, requestedInterval = 5, maxFrames = 180) {
+function visualSampleInterval(duration, requestedInterval = 5, maxFrames = 360) {
   const safeDuration = clamp(duration, 0.1, 60 * 60 * 24, 1);
   const preferred = clamp(requestedInterval, 2, 20, 5);
-  const cap = Math.floor(clamp(maxFrames, 24, 240, 180));
+  const cap = Math.floor(clamp(maxFrames, 24, 480, 360));
   return Math.max(preferred, safeDuration / cap);
 }
 function createVisualCandidates(events, frames, duration, minSeconds, maxSeconds, profile = 'universal') {
   if (!Array.isArray(events) || !Array.isArray(frames)) return [];
-  const clipLength = clamp(Math.min(40, maxSeconds), minSeconds, maxSeconds, 30);
+  const clipLength = clamp(Math.min(30, maxSeconds), minSeconds, maxSeconds, 30);
   const output = [];
   for (const event of events) {
     const frameIndex = Number(event && event.frame_index);
@@ -382,6 +418,28 @@ function snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, duration)
     start: Math.round(chosen.start * 1000) / 1000,
     end: Math.round(chosen.end * 1000) / 1000,
     speechAligned: true,
+  };
+}
+
+function applyRankingFactors(candidate, factors) {
+  const keys = ['hook', 'context', 'payoff', 'pacing', 'standalone'];
+  const scoreFactors = Object.fromEntries(keys.map(key => [
+    key, Math.round(clamp(factors && factors[key], 0, 100, 0)),
+  ]));
+  const dimensionScore =
+    scoreFactors.hook * 0.25 +
+    scoreFactors.context * 0.20 +
+    scoreFactors.payoff * 0.25 +
+    scoreFactors.pacing * 0.15 +
+    scoreFactors.standalone * 0.15;
+  const initialScore = Math.round(clamp(candidate && candidate.score, 0, 100, 50));
+  const score = Math.round(initialScore * 0.2 + dimensionScore * 0.8);
+  return {
+    ...candidate,
+    initialScore: candidate && Number.isFinite(candidate.initialScore) ? candidate.initialScore : initialScore,
+    score,
+    scoreFactors,
+    scoreNote: String(factors && factors.note || '').replace(/[\u0000-\u001F]/g, ' ').trim().slice(0, 180),
   };
 }
 function selectDiverseCandidates(rows, limit, duration) {
@@ -833,9 +891,9 @@ class ClipStudioService {
         'Du bist ein erfahrener Kurzvideo-Editor und Story-Analyst. Analysiere nur das Transkript und die angegebenen absoluten Zeitstempel.',
         PROFILES[profile],
         'Wähle nur eigenständige, wirklich starke Momente mit erkennbarem Einstieg, verständlichem Kontext und einer Auflösung, Pointe oder klaren Erkenntnis.',
-        'Bevorzuge einen starken Hook in den ersten 1–3 Sekunden, eine nachvollziehbare Entwicklung und einen befriedigenden Endpunkt. Beginne nicht mitten in einem Satz und beende nicht vor der Reaktion oder dem Ergebnis.',
+        'Bevorzuge einen starken Hook in den ersten 1–3 Sekunden, eine nachvollziehbare Entwicklung und einen befriedigenden Endpunkt. Beginne am ersten für das Verständnis nötigen Satz und beende erst nach Pointe, Reaktion oder Ergebnis. Schneide nicht mitten im gesprochenen Satz.',
         'Meide Begrüßungen, Füllwörter, lange Pausen, Wiederholungen, unvollständige Gedanken, reine Werbung und allgemeine Aussagen ohne konkreten Mehrwert.',
-        'Wähle lieber wenige gute Clips statt die Höchstzahl künstlich zu füllen. Mehrere Clips dürfen nicht denselben Moment mit leicht verschobenen Zeiten wiederholen.',
+        'Wähle lieber wenige gute Clips statt die Höchstzahl künstlich zu füllen. Fülle die gewünschte Mindestlänge nicht mit Stille oder themenfremdem Gerede. Mehrere Clips dürfen nicht denselben Moment mit leicht verschobenen Zeiten wiederholen.',
         'Eignungs-Score: bewerte jeden Kandidaten von 0 bis 100 anhand von Hook, Verständlichkeit ohne Vorwissen, Pointe oder Ergebnis, Tempo und Eigenständigkeit. 90–100 außergewöhnlich stark; 80–89 sehr stark; 70–79 gut; 60–69 gerade noch geeignet; unter 60 nicht empfehlen.',
         'Gib bis zu 12 klare, eigenständige Kandidaten zurück. Start/Ende sind Sekunden ab Videobeginn. Gib keine Varianten desselben Moments zurück. score ist redaktionelle Eignung, keine Viralitätsvorhersage.',
         'Erfinde keine visuellen Ereignisse oder Aussagen. Erstelle einen passenden, konkreten Titel, eine kurze Beschreibung und nur thematisch relevante Hashtags.',
@@ -865,15 +923,18 @@ class ClipStudioService {
       snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, job.video.duration));
     const uniqueCandidates = removeOverlaps([...alignedCandidates]);
     const requestedCount = Math.floor(clamp(input.clipCount, 1, 30, 5));
-    const qualifiedCount = uniqueCandidates.filter(candidate =>
+    const ranking = await this.refineCandidateRanking(uniqueCandidates, segments, requestedCount, job, emit);
+    const rankedCandidates = ranking.candidates;
+    const qualifiedCount = rankedCandidates.filter(candidate =>
       clamp(candidate.score, 0, 100, 0) >= MIN_HIGHLIGHT_SCORE).length;
-    job.candidates = selectDiverseCandidates(uniqueCandidates, requestedCount, job.video.duration);
+    job.candidates = selectDiverseCandidates(rankedCandidates, requestedCount, job.video.duration);
     job.candidateStats = {
       scored: alignedCandidates.length,
       unique: uniqueCandidates.length,
       qualified: qualifiedCount,
       requested: requestedCount,
       selected: job.candidates.length,
+      reranked: ranking.reranked,
       minimumScore: MIN_HIGHLIGHT_SCORE,
     };
     if (!job.candidates.length && failed === chunks.length && chunks.length) {
@@ -885,9 +946,89 @@ class ClipStudioService {
       visualModel: job.visionModel || null, videoAnalysis: job.videoAnalysis,
       cameraInset: job.cameraInset, candidateStats: job.candidateStats, candidates: job.candidates
     }, null, 2), 'utf8');
-    const warnings = [failed ? failed + ' Transkriptabschnitte konnten nicht ausgewertet werden.' : null, visualWarning,
+    const warnings = [failed ? failed + ' Transkriptabschnitte konnten nicht ausgewertet werden.' : null, visualWarning, ranking.warning,
       job.candidates.length < requestedCount ? 'Nur ' + job.candidates.length + ' von ' + requestedCount + ' gewünschten Clips erreichten die Mindestqualität von ' + MIN_HIGHLIGHT_SCORE + '/100 oder waren ausreichend eigenständig.' : null].filter(Boolean);
     return warnings.join(' ') || null;
+  }
+  async refineCandidateRanking(candidates, segments, requestedCount, job, emit) {
+    const poolLimit = Math.min(36, Math.max(12, Math.floor(requestedCount * 3)));
+    const pool = selectDiverseCandidates(candidates, poolLimit, job.video.duration);
+    if (!pool.length) return { candidates, reranked: 0, warning: null };
+
+    const allowed = new Map(pool.map(candidate => [candidate.id, candidate]));
+    const updates = new Map();
+    const failures = [];
+    const batchSize = 8;
+
+    for (let offset = 0; offset < pool.length; offset += batchSize) {
+      if (job.controller.signal.aborted) throw new Error('Abgebrochen.');
+      const batch = pool.slice(offset, offset + batchSize);
+      const payload = batch.map(candidate => {
+        const context = segments
+          .filter(segment => segment.end >= Math.max(0, candidate.start - 3)
+            && segment.start <= Math.min(job.video.duration, candidate.end + 3))
+          .slice(0, 24)
+          .map(segment => '[' + timestamp(segment.start).slice(0, 8) + '] ' + segment.text)
+          .join('\n')
+          .slice(0, 900);
+        return {
+          id: candidate.id,
+          start: Number(candidate.start.toFixed(1)),
+          end: Number(candidate.end.toFixed(1)),
+          source: candidate.source || 'transcript',
+          title: candidate.title,
+          reason: candidate.reason,
+          firstPassScore: candidate.score,
+          transcriptContext: context || 'Kein klarer Sprachkontext im Transkript vorhanden.',
+        };
+      });
+      emit({
+        type: 'progress',
+        stage: 'ranking',
+        message: 'Beste Momente werden im Gesamtvergleich nachbewertet ' +
+          Math.min(offset + batch.length, pool.length) + '/' + pool.length + ' …',
+      });
+      try {
+        const raw = await this.ollama.completeJson(job.model, [
+          { role: 'system', content: [
+            'Du bist die zweite redaktionelle Prüfstufe für Kurzvideo-Highlights.',
+            'Vergleiche die Kandidaten dieser Liste miteinander. Nutze nur Titel, Begründung und den mit Zeitstempeln versehenen Transkript-Ausschnitt.',
+            'Bewerte jeden Kandidaten in fünf getrennten Dimensionen von 0 bis 100:',
+            'hook = wie schnell der Moment Interesse weckt; context = wie verständlich er ohne das ganze Video ist;',
+            'payoff = Stärke und Klarheit von Pointe, Ergebnis oder Erkenntnis; pacing = wie wenig Leerlauf und Wiederholung vorkommt;',
+            'standalone = wie gut der Ausschnitt als eigenständiger Clip funktioniert.',
+            'Ein hoher First-Pass-Score ist kein Grund, Dimensionen künstlich hoch zu bewerten.',
+            'Bei visuellen Kandidaten darf die angegebene visuelle Begründung berücksichtigt werden. Erfinde keine nicht sichtbaren Details.',
+            'Bewerte nur wirklich eigenständige Momente. Ein guter Clip braucht verständlichen Kontext und einen erkennbaren Abschluss.',
+            'note ist eine kurze, konkrete Begründung auf Deutsch. Gib genau die IDs der gelieferten Kandidaten zurück.',
+            'Antworte ausschließlich gemäß JSON-Schema.',
+          ].join(' ') },
+          { role: 'user', content: 'Vergleiche diese Kandidaten für das Video "' + job.video.name + '":\n' + JSON.stringify(payload) },
+        ], 4096, job.controller.signal, RANKING_SCHEMA, { keepAlive: '4m', maxTokens: 1100 });
+
+        const parsed = JSON.parse(String(raw).replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''));
+        for (const row of Array.isArray(parsed.rankings) ? parsed.rankings : []) {
+          const candidate = allowed.get(String(row.id || ''));
+          if (!candidate || updates.has(candidate.id)) continue;
+          const values = ['hook', 'context', 'payoff', 'pacing', 'standalone'];
+          if (!values.every(key => Number.isFinite(Number(row[key])))) continue;
+          updates.set(candidate.id, applyRankingFactors(candidate, row));
+        }
+      } catch (error) {
+        if (job.controller.signal.aborted) throw error;
+        failures.push(error.message || 'Unbekannter Ranking-Fehler');
+        emit({ type: 'warning', message: 'Gesamtvergleich ' + (Math.floor(offset / batchSize) + 1) +
+          ' konnte nicht abgeschlossen werden. Die bisherige Bewertung bleibt erhalten.' });
+      }
+    }
+
+    const rankedCandidates = candidates.map(candidate => updates.get(candidate.id) || candidate);
+    const warning = failures.length
+      ? (updates.size
+        ? 'Ein Teil der Kandidaten konnte nicht nachbewertet werden; dafür bleibt die erste Bewertung erhalten.'
+        : 'Der zweite Bewertungsdurchgang war nicht verfügbar; die erste Bewertung wird verwendet.')
+      : null;
+    return { candidates: rankedCandidates, reranked: updates.size, warning };
   }
   async describeVideoContext(segments, profile, job) {
     const stride = Math.max(1, Math.ceil(segments.length / 70));
@@ -939,14 +1080,14 @@ class ClipStudioService {
     const frameDirectory = path.join(job.directory, 'visual-frames');
     await fs.mkdir(frameDirectory, { recursive: true });
     const requestedInterval = clamp(input.frameInterval, 2, 20, 5);
-    const interval = visualSampleInterval(job.video.duration, requestedInterval, 180);
-    const maxFrames = Math.floor(clamp(180, 24, 240, 180));
+    const maxFrames = 360;
+    const interval = visualSampleInterval(job.video.duration, requestedInterval, maxFrames);
     const pattern = path.join(frameDirectory, 'frame-%04d.jpg');
     emit({ type: 'progress', stage: 'vision', message: 'Visuelle Analyse: bis zu ' + maxFrames + ' Schlüsselbilder, ungefähr alle ' + interval.toFixed(1) + ' Sekunden …' });
     try {
       await run(tools.tools.ffmpeg.path, [
         '-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
-        '-vf', 'fps=1/' + interval.toFixed(3) + ',scale=576:-2:force_divisible_by=2',
+        '-vf', 'fps=1/' + interval.toFixed(3) + ',scale=640:-2:force_divisible_by=2',
         '-frames:v', String(maxFrames), '-q:v', '5', pattern,
       ], { signal: job.controller.signal, timeout: 90 * 60 * 1000 });
       const names = (await fs.readdir(frameDirectory))
@@ -1032,66 +1173,73 @@ class ClipStudioService {
     for (let i = 0; i < selected.length; i++) {
       const item = selected[i], name = String(i + 1).padStart(2, '0') + '-' + cleanName(item.title);
       const videoPath = path.join(folder, name + '.mp4');
-      const workingPath = path.join(folder, name + '-working.mp4');
       const coverPath = path.join(folder, name + '-cover.jpg');
-      const srtPath = path.join(folder, name + '.srt');
+      const srtPath = path.join(folder, String(i + 1).padStart(2, '0') + '-captions.srt');
       const burnSubtitles = input.burnSubtitles !== false;
-      emit({ type: 'export-progress', message: 'Clip ' + (i + 1) + '/' + selected.length + ' wird mit Bild-Effekten vorbereitet …' });
-      const baseArgs = ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
-        '-ss', item.start.toFixed(3), '-t', (item.end - item.start).toFixed(3)];
-      const encoderArgs = ['-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
-        '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', workingPath];
-      let cameraOverlayApplied = false;
-      let cameraOverlayWarning = null;
-      const smartCameraFilter = input.format !== 'original' && cameraInset
-        ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter)
-        : null;
-      const regularVerticalFilter = buildVerticalFilter(effectFilter);
-      let renderArgs = [...baseArgs];
-      if (input.format !== 'original') renderArgs.push('-filter_complex', smartCameraFilter || regularVerticalFilter, '-map', '[v]');
-      else {
-        if (effectFilter) renderArgs.push('-vf', effectFilter);
-        renderArgs.push('-map', '0:v:0');
-      }
-      renderArgs.push(...encoderArgs);
-      try {
-        await run(tools.tools.ffmpeg.path, renderArgs, { timeout: 3600000 });
-        cameraOverlayApplied = Boolean(smartCameraFilter);
-      } catch (error) {
-        if (!smartCameraFilter) throw error;
-        cameraOverlayWarning = 'Die erkannte Streamer-Kamera konnte nicht separat eingesetzt werden. Der Clip wird ohne Kamera-Neupositionierung exportiert.';
-        emit({ type: 'warning', message: cameraOverlayWarning });
-        await fs.rm(workingPath, { force: true }).catch(() => undefined);
-        renderArgs = [...baseArgs, '-filter_complex', regularVerticalFilter, '-map', '[v]', ...encoderArgs];
-        await run(tools.tools.ffmpeg.path, renderArgs, { timeout: 3600000 });
-      }
       const subtitles = clipSrt(job.segments, item.start, item.end);
       if (subtitles) await fs.writeFile(srtPath, subtitles, 'utf8');
-      let burnedInSubtitles = false;
+      const requestedSubtitleFilter = burnSubtitles && subtitles ? buildSubtitleFilter(path.basename(srtPath)) : '';
+      emit({ type: 'export-progress', message: 'Clip ' + (i + 1) + '/' + selected.length + ' wird in einem Durchgang geschnitten und gestaltet …' });
+
+      // Seek before input to avoid decoding the full source from the start for every later clip.
+      // During transcoding FFmpeg keeps accurate seek enabled and decodes the short boundary region.
+      const baseArgs = ['-hide_banner', '-loglevel', 'error', '-y',
+        '-ss', item.start.toFixed(3), '-i', job.video.path, '-t', (item.end - item.start).toFixed(3)];
+      const encoderArgs = ['-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+        '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', videoPath];
+      const smartCameraAvailable = input.format !== 'original' && cameraInset
+        ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, '')
+        : null;
+      let useCameraLayout = Boolean(smartCameraAvailable);
+      let useBurnedSubtitles = Boolean(requestedSubtitleFilter);
+      let cameraOverlayWarning = null;
       let subtitleWarning = null;
-      if (burnSubtitles && subtitles) {
-        const subtitleFilter = "subtitles=filename='" + path.basename(srtPath) +
-          "':force_style='FontName=Arial,FontSize=44,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=4,Shadow=1,Alignment=2,MarginV=180'";
-        try {
-          await run(tools.tools.ffmpeg.path, [
-            '-hide_banner', '-loglevel', 'error', '-y', '-i', path.basename(workingPath),
-            '-vf', subtitleFilter, '-map', '0:v:0', '-map', '0:a?',
-            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
-            '-c:a', 'copy', '-movflags', '+faststart', path.basename(videoPath),
-          ], { cwd: folder, timeout: 3600000 });
-          burnedInSubtitles = true;
-        } catch (error) {
-          if (/No such filter|Unknown filter|subtitles.*not found/i.test(error.message)) {
-            subtitleWarning = 'Diese FFmpeg-Version enthält keinen libass-Untertitelfilter. Der Clip wurde ohne eingebrannte Untertitel exportiert; die SRT-Datei liegt separat bei.';
-            await fs.rename(workingPath, videoPath);
-          } else {
-            throw new Error('Untertitel konnten nicht ins Video eingebrannt werden: ' + error.message);
-          }
+      const missingSubtitleFilter = error => /No such filter|Unknown filter|subtitles.*not found|libass|ass filter/i.test(String(error && error.message || error));
+      let rendered = false;
+      let cameraOverlayApplied = false;
+      let burnedInSubtitles = false;
+
+      for (let attempt = 0; attempt < 3 && !rendered; attempt += 1) {
+        const subtitleFilter = useBurnedSubtitles ? requestedSubtitleFilter : '';
+        const smartCameraFilter = useCameraLayout
+          ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, subtitleFilter)
+          : null;
+        const regularVerticalFilter = buildVerticalFilter(effectFilter, subtitleFilter);
+        const renderArgs = [...baseArgs];
+        if (input.format !== 'original') {
+          renderArgs.push('-filter_complex', smartCameraFilter || regularVerticalFilter, '-map', '[v]');
+        } else {
+          const filters = [effectFilter, subtitleFilter].filter(Boolean).join(',');
+          if (filters) renderArgs.push('-vf', filters);
+          renderArgs.push('-map', '0:v:0');
         }
-        await fs.rm(workingPath, { force: true }).catch(() => undefined);
-      } else {
-        await fs.rename(workingPath, videoPath);
+        renderArgs.push(...encoderArgs);
+
+        try {
+          await run(tools.tools.ffmpeg.path, renderArgs, { cwd: folder, timeout: 3600000 });
+          rendered = true;
+          cameraOverlayApplied = Boolean(smartCameraFilter);
+          burnedInSubtitles = useBurnedSubtitles;
+        } catch (error) {
+          if (useBurnedSubtitles && missingSubtitleFilter(error)) {
+            useBurnedSubtitles = false;
+            subtitleWarning = 'Diese FFmpeg-Version hat keinen libass-Untertitelfilter. Die SRT-Datei liegt separat bei; das Video wurde ohne eingebrannte Untertitel exportiert.';
+            emit({ type: 'warning', message: subtitleWarning });
+            await fs.rm(videoPath, { force: true }).catch(() => undefined);
+            continue;
+          }
+          if (useCameraLayout) {
+            useCameraLayout = false;
+            cameraOverlayWarning = 'Die erkannte Streamer-Kamera konnte technisch nicht separat eingesetzt werden. Der normale Hochformat-Ausschnitt wird verwendet.';
+            emit({ type: 'warning', message: cameraOverlayWarning });
+            await fs.rm(videoPath, { force: true }).catch(() => undefined);
+            continue;
+          }
+          throw new Error('Clip konnte nicht gerendert werden: ' + (error.message || 'Unbekannter FFmpeg-Fehler'));
+        }
       }
+      if (!rendered) throw new Error('Der Clip konnte nach den sicheren Export-Fallbacks nicht gerendert werden.');
+
       const exportedVideo = await this.inspectVideo(videoPath);
       const expectedDuration = item.end - item.start;
       if (input.format !== 'original' && (exportedVideo.width !== 1080 || exportedVideo.height !== 1920)) {
@@ -1137,4 +1285,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, VIDEO_EXT };
+module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, VIDEO_EXT };

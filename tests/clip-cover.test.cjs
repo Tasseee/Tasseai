@@ -25,7 +25,11 @@ test('visual highlight candidates retain the selected frame timestamp for the co
 test('export selects the AI-detected frame for a cover and keeps a safe fallback', () => {
   const source = fs.readFileSync(require.resolve('../electron/clip-studio.cjs'), 'utf8');
   assert.match(source, /item\.coverTime - item\.start/);
+  assert.match(source, /'-ss', item\.start\.toFixed\(3\), '-i', job\.video\.path/);
+  assert.match(source, /buildSubtitleFilter\(path\.basename\(srtPath\)\)/);
+  assert.doesNotMatch(source, /workingPath|working\.mp4/);
   assert.match(source, /fallbackCoverAt/);
+  assert.match(source, /in einem Durchgang geschnitten und gestaltet/);
   assert.match(source, /coverSource: typeof item\.coverTime/);
 });
 
