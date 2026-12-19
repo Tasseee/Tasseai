@@ -48,20 +48,25 @@ test('link import requires rights confirmation and rejects unsafe or unrelated h
   assert.throws(() => validateSupportedVideoUrl('https://user:pass@youtube.com/watch?v=AbC123_defG', true), /HTTPS/);
 });
 
-test('official download guidance only targets the platform creator dashboards', () => {
+test('source links route YouTube to Yout and Twitch to the matching Clipsey page', () => {
   const service = new ClipStudioService('/tmp/tasse-video-link-test', null);
   const youtube = service.prepareSourceLink({ url: 'https://youtu.be/AbC123_defG', rightsConfirmed: true });
   assert.equal(youtube.provider, 'youtube');
   assert.equal(youtube.kind, 'youtube-video');
-  assert.equal(youtube.officialPage, 'https://studio.youtube.com/');
+  assert.equal(youtube.officialPage, 'https://yout.com/https://www.youtube.com/watch?v=AbC123_defG');
+  assert.equal(youtube.sourceUrl, 'https://www.youtube.com/watch?v=AbC123_defG');
+  assert.match(youtube.message, /Yout\.com/);
 
   const vod = service.prepareSourceLink({ url: 'https://www.twitch.tv/videos/1234567890', rightsConfirmed: true });
   assert.equal(vod.kind, 'twitch-vod');
-  assert.equal(vod.officialPage, 'https://dashboard.twitch.tv/content/video-producer');
+  assert.equal(vod.officialPage, 'https://clipsey.com/twitch-vod-downloader');
+  assert.equal(vod.sourceUrl, 'https://www.twitch.tv/videos/1234567890');
+  assert.match(vod.message, /Zwischenablage/);
 
   const clip = service.prepareSourceLink({ url: 'https://clips.twitch.tv/SomeClipSlug_123', rightsConfirmed: true });
   assert.equal(clip.kind, 'twitch-clip');
-  assert.equal(clip.officialPage, 'https://dashboard.twitch.tv/content/clips');
+  assert.equal(clip.officialPage, 'https://clipsey.com/');
+  assert.equal(clip.sourceUrl, 'https://clips.twitch.tv/SomeClipSlug_123');
 
   const vimeo = service.prepareSourceLink({ url: 'https://vimeo.com/123456789', rightsConfirmed: true });
   assert.equal(vimeo.provider, 'vimeo');
