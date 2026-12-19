@@ -14,6 +14,9 @@ echo  Falls noetig, werden sie aktualisiert.
 echo  Qwen3 wird direkt als GGUF geladen, geprueft und lokal in Ollama importiert.
 echo  Kein Ollama-Registry-Pull und keine Cloud-KI-API.
 echo  Electron wird vor dem Fensterstart separat vorbereitet.
+echo  FFmpeg, FFprobe, whisper.cpp und Whisper-Modell werden automatisch eingerichtet.
+echo  Clip-Werkzeuge werden nur einmal geladen, per SHA-256 geprueft und lokal gespeichert.
+echo  Beim ersten Clip-Setup koennen ca. 650-700 MB heruntergeladen werden.
 echo  Standardstart nutzt kompatibles Software-Rendering gegen schwarze Fenster.
 echo.
 echo  Bitte dieses Fenster offen lassen.
