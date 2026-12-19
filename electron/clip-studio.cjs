@@ -98,9 +98,15 @@ function normaliseCameraObservation(row, frameIndex) {
   return { x, y, width, height, confidence: Math.min(1, confidence), frameIndex };
 }
 function aggregateCameraInset(observations, sampleCount = 0) {
+  const seenFrames = new Set();
   const valid = (Array.isArray(observations) ? observations : [])
     .map(row => normaliseCameraObservation(row, row?.frameIndex))
     .filter(Boolean)
+    .filter(row => {
+      if (seenFrames.has(row.frameIndex)) return false;
+      seenFrames.add(row.frameIndex);
+      return true;
+    })
     .sort((a, b) => b.confidence - a.confidence);
   if (!valid.length) return null;
   const groups = [];
@@ -135,8 +141,8 @@ function cameraCropPixels(video, inset) {
   const even = value => Math.max(2, Math.floor(value / 2) * 2);
   const x = Math.max(0, Math.min(sourceWidth - 2, even(inset.x * sourceWidth)));
   const y = Math.max(0, Math.min(sourceHeight - 2, even(inset.y * sourceHeight)));
-  const width = Math.min(sourceWidth - x, even(inset.width * sourceWidth));
-  const height = Math.min(sourceHeight - y, even(inset.height * sourceHeight));
+  const width = even(Math.min(sourceWidth - x, even(inset.width * sourceWidth)));
+  const height = even(Math.min(sourceHeight - y, even(inset.height * sourceHeight)));
   if (width < 2 || height < 2 || width * height > sourceWidth * sourceHeight * 0.32) return null;
   return { x, y, width, height };
 }
@@ -667,7 +673,7 @@ class ClipStudioService {
           'Beschreibe kurz den sichtbaren Videoinhalt in summary. Erkenne nur sichtbare Ereignisse: klare Wendungen, Spiel-Erfolge oder -Fehler, überraschende Situationen, sichtbare Aktionen oder Entdeckungen.',
           'Erfinde keine Bewegungen zwischen Bildern, keine Spielereignisse und keine Reaktionen, die nicht sichtbar sind.',
           'Erkenne in camera_insets ausschließlich eine echte, separate Webcam-/Facecam-Einblendung mit einer Person aus dem Streamer-Setup. Nicht die Spielfigur, kein normales Video-Panel, kein Avatar und kein Vollbild-Gesicht.',
-          'Für jede erkannte Facecam gib den umschließenden Bereich als normalisierte Werte x, y, width, height von 0 bis 1 bezogen auf das ganze Bild an. frame_index ist die lokale Bildnummer dieser Anfrage (1-basiert).confidence muss mindestens 0.65 sein. Nur melden, wenn die kleine separate Kamera-Kachel tatsächlich sichtbar ist; sonst camera_insets leer lassen.',
+          'Für jede erkannte Facecam gib den umschließenden Bereich als normalisierte Werte x, y, width, height von 0 bis 1 bezogen auf das ganze Bild an. frame_index ist die lokale Bildnummer dieser Anfrage (1-basiert). confidence muss mindestens 0.65 sein. Nur melden, wenn die kleine separate Kamera-Kachel tatsächlich sichtbar ist; sonst camera_insets leer lassen.',
           'Gib höchstens 5 Ereignisse mit hoher Highlight-Relevanz zurück. Score ist redaktionelles Potenzial, keine Viralitätsvorhersage.',
           'Antwort ausschließlich im vorgegebenen JSON-Schema.',
         ].join('\n');
@@ -678,7 +684,7 @@ class ClipStudioService {
             { role: 'system', content: system },
             { role: 'user', content: user, images },
           ], 4096, job.controller.signal, VISUAL_SCHEMA, { keepAlive: '4m', maxTokens: 1200 });
-          const parsed = JSON.parse(String(raw).replace(/^\x60{3}(?:json)?\\s*/i, '').replace(/\\s*\x60{3}$/, ''));
+          const parsed = JSON.parse(String(raw).replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''));
           if (parsed.summary) job.visualSummaries.push(String(parsed.summary).replace(/[\r\n]+/g, ' ').trim().slice(0, 260));
           for (const row of Array.isArray(parsed.camera_insets) ? parsed.camera_insets : []) {
             const frame = batch[Number(row.frame_index) - 1];
