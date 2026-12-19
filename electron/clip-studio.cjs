@@ -253,6 +253,22 @@ function parseWhisperProgress(line) {
     || /(?:^|\s)(\d{1,3})\s*%(?:\s|$)/.exec(value);
   return match ? Math.max(0, Math.min(100, Number(match[1]))) : null;
 }
+function subtitleCuesForRange(segments, start, end, maxCues = 600) {
+  const lower = Number(start), upper = Number(end);
+  if (!Array.isArray(segments) || !Number.isFinite(lower) || !Number.isFinite(upper) || upper <= lower) return [];
+  const limit = Math.max(1, Math.min(1200, Math.floor(Number(maxCues) || 600)));
+  return segments
+    .filter(segment => Number.isFinite(Number(segment?.start)) && Number.isFinite(Number(segment?.end))
+      && Number(segment.end) > lower && Number(segment.start) < upper)
+    .slice(0, limit)
+    .map(segment => ({
+      start: Math.max(lower, Number(segment.start)),
+      end: Math.min(upper, Number(segment.end)),
+      text: String(segment.text || '').replace(/[\\u0000-\\u001f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 500),
+    }))
+    .filter(segment => segment.text && segment.end > segment.start);
+}
+
 function parseSrt(text) {
   if (typeof text !== 'string') throw new TypeError('SRT muss Text sein.');
   const blocks = text.replace(/^\uFEFF/, '').replace(/\r/g, '').split(/\n{2,}/);
@@ -991,7 +1007,12 @@ class ClipStudioService {
     this.jobs.set(id, job); this.active.set(id, controller);
     const send = x => { try { emit(Object.assign({ jobId: id }, x)); } catch {} };
     void this.analyse(job, input, tools, send).then(warning => {
-      job.status = 'complete'; send({ type: 'complete', video, candidates: job.candidates, candidateStats: job.candidateStats, videoAnalysis: job.videoAnalysis, cameraInset: job.cameraInset, subtitleSource: job.subtitleSource || null, warning });
+      job.status = 'complete';
+      const previewCandidates = job.candidates.map(candidate => ({
+        ...candidate,
+        subtitleCues: subtitleCuesForRange(job.segments, candidate.start, candidate.end),
+      }));
+      send({ type: 'complete', video, candidates: previewCandidates, candidateStats: job.candidateStats, videoAnalysis: job.videoAnalysis, cameraInset: job.cameraInset, subtitleSource: job.subtitleSource || null, warning });
     }).catch(error => {
       job.status = 'error'; send({ type: controller.signal.aborted ? 'cancelled' : 'error', message: error.message });
     }).finally(() => this.active.delete(id));
@@ -1539,4 +1560,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, VIDEO_EXT };
+module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, subtitleCuesForRange, VIDEO_EXT };
