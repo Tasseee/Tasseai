@@ -30,3 +30,12 @@
 - Spracheingabe kann den in Chromium/Windows verfügbaren Speech-Dienst nutzen; vollständig offline Whisper/Piper ist nicht enthalten.
 - PC-Agent hat nur eine begrenzte Allowlist und ist keine freie Maus-/Tastatur-Automatisierung.
 - Multi-Agent ist in dieser Alpha sequenziell und nutzt ein lokales Modell, nicht mehrere parallel geladene Modelle.
+
+
+## Tasse AI 0.4.0 Alpha Preview – Clip Studio
+
+Zusätzlich wurden neun Node-Testfälle für die Clip-Hilfsfunktionen ergänzt: SRT-Parsing, fehlerhafte Untertitel, Zeitformatierung, Chunk-Aufteilung, Zeit-/Dauergrenzen, ungültige Zeitstempel, überlappende Clip-Kandidaten, SRT-Zeitverschiebung und sichere Dateinamen.
+
+Diese neuen Tests sind mit dem Commit noch nicht durch eine CI-Ausführung bestätigt. Ein GitHub-Actions-Workflow wurde ergänzt, der Tests, Vite-Renderer-Build und Node-Syntaxchecks bei Pushes auf main und feat/* sowie bei Pull Requests nach main ausführt.
+
+Die vorherigen 39 Tests beziehen sich auf den ursprünglichen Stand 0.3.0 Alpha. Sie dürfen nicht als Ergebnis eines Laufs der 0.4.0-Branch-Version verstanden werden.

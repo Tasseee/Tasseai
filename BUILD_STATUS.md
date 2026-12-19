@@ -22,3 +22,10 @@
 - Zusätzliche Unit-Tests für SRT-Parsing, Chunking, Zeitgrenzen, Deduplizierung und Untertitel-Zeitverschiebung hinzugefügt.
 - Der Testlauf dieser neuen Branch-Version ist noch auszuführen. Die vorherigen 39 Tests beziehen sich auf 0.3.0 Alpha.
 - FFmpeg-/whisper.cpp-Integrationslauf, echter Windows-Export, Audio-/Transkriptqualität und Electron-UI müssen auf Windows 11 geprüft werden.
+
+
+## CI-Konfiguration
+- GitHub Actions Workflow: .github/workflows/ci.yml
+- Prüft Node-Tests, Vite-Renderer-Build und Syntax der Electron-/Script-/Testdateien.
+- Der Workflow wurde für Pushes auf main und feat/* sowie Pull Requests nach main eingerichtet.
+- Ergebnis dieser Branch-Version erst nach Ausführung des Workflows bestätigen.
