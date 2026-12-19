@@ -1,13 +1,13 @@
 # Tasse AI 0.5.1 Alpha 1 – Testbericht
 
 ## GitHub Actions – aktueller Branch
-Validierter Code-Stand `c560b599e18ed0b5020bf2c3e4e62fbc8fe36d25`:
-- **114 Tests bestanden, 0 fehlgeschlagen.**
+Validierter Code-Stand `a10d3f3726e4c1c5eceb7da4be35e2a9e735886d`:
+- **121 Tests bestanden, 0 fehlgeschlagen.**
 - npm-Abhängigkeitsinstallation erfolgreich.
 - Vite-Renderer-Produktionsbuild erfolgreich.
 - Node-Syntaxchecks für Electron-, Script- und Testdateien erfolgreich.
 
-Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50498296988
+Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50499800020
 
 ## Zusätzliche Tests in 0.5.1
 - Setup-Assistent prüft Ollama, lokale Modelle, Clip-Werkzeuge und Hardware; kann erneut geöffnet werden.
@@ -76,10 +76,21 @@ Ein synthetischer Testclip wurde in der Linux-Entwicklungsumgebung mit dem Strea
 - Der Arbeitsschritt-Rahmen beträgt bis zu 48 Aktionen; Pläne müssen 3–8 überprüfbare Punkte enthalten.
 - Ein separater lokaler Abschlussprüfer vergleicht Nutzeraufgabe, Plan, gelesene/geänderte Dateien, Änderungsvorschläge und unabhängige Datei-Reviews.
 - Unvollständige Aufgaben oder erreichter Aktionsrahmen erzeugen `needs_attention`, nicht `complete`.
-- Multi-Agent propagiert offene Anforderungen des Implementers an die Oberfläche.
-- Regressionstests decken Dateibelege, ausstehende Anforderungen, nicht bestandene Reviews und die Multi-Agent-Weitergabe ab.
+- Multi-Agent propagiert offene Anforderungen des Implementers an die Oberfläche und blockiert den erfolgreichen Abschluss bei wesentlichen Reviewer-Befunden.
+- Code-Reviews erhalten zusätzlich unveränderte Kontextzeilen um geänderte Bereiche; der Coding-Agent soll Tests für neues Verhalten vorschlagen.
+- Regressionstests decken Dateibelege, ausstehende Anforderungen, nicht bestandene Reviews, Reviewer-Freigabe, Testvorschläge und Kontext-Diffs ab.
+
+## Videoanalyse und Schnittqualität
+- Transkriptstichproben kombinieren Zeitabdeckung über die gesamte Videolänge mit inhaltlich aussagekräftigen Aussagen und Wendepunkten.
+- Highlight-Auswahl erhält stärkere Kriterien für Hook, Kontext und Auflösung und soll Füllpassagen/Wiederholungen vermeiden.
+- Schnittgrenzen werden an nahe Whisper-Sprach-/Satzgrenzen angepasst, sofern die minimale und maximale Clipdauer nicht verletzt werden.
+- Kandidaten werden über die Videolaufzeit diversifiziert und Überschneidungen werden entfernt.
+- Vision-Analyse arbeitet mit vier Bildern pro Modellaufruf in 576-Pixel-Breite, um VRAM-Spitzen zu senken.
+- Untertitel werden in kurze Zwei-Zeilen-Blöcke umgebrochen und bei ausreichender Sprechdauer mit eigener Zeitaufteilung exportiert.
+- Export verwendet Lautstärke-Normalisierung, CRF 20, größere Untertitel und kontrolliert die tatsächliche Clipdauer sowie das 1080×1920-Hochformat.
+- Unit-Tests decken Transkriptstichproben, Sprachgrenzen, zeitliche Vielfalt und Untertitel vollständig ab.
 
 ## Aktueller Testumfang
-- 114 Tests bestanden, 0 fehlgeschlagen.
+- 121 Tests bestanden, 0 fehlgeschlagen.
 - Vite-Renderer-Build und Node-Syntaxchecks erfolgreich.
 - Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50498296988
