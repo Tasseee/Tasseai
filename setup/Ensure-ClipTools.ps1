@@ -53,7 +53,10 @@ function Invoke-NativeVersionCheck([string]$Executable, [string[]]$Arguments, [s
     if (!$process.Start()) { throw 'Der Prozessstart wurde vom Betriebssystem nicht bestätigt.' }
     $stdoutTask = $process.StandardOutput.ReadToEndAsync()
     $stderrTask = $process.StandardError.ReadToEndAsync()
-    $process.WaitForExit()
+    if (!$process.WaitForExit(30000)) {
+      try { $process.Kill() } catch { }
+      throw 'Zeitüberschreitung: Der Versions-/Hilfetest hat nach 30 Sekunden nicht beendet.'
+    }
     $stdoutText = $stdoutTask.GetAwaiter().GetResult()
     $stderrText = $stderrTask.GetAwaiter().GetResult()
     $exitCode = $process.ExitCode
