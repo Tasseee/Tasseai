@@ -229,7 +229,7 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 
 ### Code-Hilfe
 - Statt sofort Dateibaum und Editor zu zeigen, fragt die einfache Ansicht zuerst: „Was soll Tasse AI für dich machen?“
-- Beispielaufgaben: Website erstellen, Fehler beheben, Spiel verbessern oder Projekt erklären.
+- Beispielaufgaben: Website erstellen, Fehler beheben, Spiel verbessern oder eine neue Funktion einbauen.
 - Wähle einen Projektordner, beschreibe dein Ziel und starte mit „Für mich erledigen“.
 - Tasse AI zeigt seine Arbeit in verständlichen Schritten. Dateiänderungen bleiben Vorschläge und werden erst nach deiner Bestätigung übernommen.
 - Testbefehle erklären, dass sie Projektcode starten können, und benötigen weiterhin eine ausdrückliche Bestätigung.
