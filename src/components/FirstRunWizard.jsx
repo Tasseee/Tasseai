@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Coffee, FolderOpen, HardDrive, RefreshCw, Settings, ShieldCheck, X } from 'lucide-react';
+import { CheckCircle2, Coffee, HardDrive, RefreshCw, ShieldCheck, X } from 'lucide-react';
 
 export default function FirstRunWizard({ health, onOpenSettings, onOpenClips, onDismiss }) {
   const [clipStatus, setClipStatus] = useState(null);
