@@ -332,19 +332,19 @@ function snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, duration)
   const originalStart = Number(candidate.start), originalEnd = Number(candidate.end);
   if (!Number.isFinite(originalStart) || !Number.isFinite(originalEnd) || originalEnd <= originalStart) return candidate;
 
-  const startOptions = [{ time: originalStart, adjustment: 0 }];
+  const startOptions = [{ time: originalStart, adjustment: 1.8, snapped: false }];
   for (const segment of segments) {
     if (!Number.isFinite(segment.start)) continue;
     const delta = segment.start - originalStart;
-    if (delta >= -2.6 && delta <= 0.55) startOptions.push({ time: segment.start, adjustment: Math.abs(delta) });
+    if (delta >= -2.6 && delta <= 0.55) startOptions.push({ time: segment.start, adjustment: Math.abs(delta), snapped: true });
   }
-  const endOptions = [{ time: originalEnd, adjustment: 0, sentenceEnd: false }];
+  const endOptions = [{ time: originalEnd, adjustment: 1.8, sentenceEnd: false, snapped: false }];
   for (const segment of segments) {
     if (!Number.isFinite(segment.end)) continue;
     const delta = segment.end - originalEnd;
     if (delta >= -0.55 && delta <= 3.4) {
       const sentenceEnd = /[.!?…][)"'»”’\]]*$/.test(String(segment.text || '').trim());
-      endOptions.push({ time: segment.end, adjustment: Math.abs(delta), sentenceEnd });
+      endOptions.push({ time: segment.end, adjustment: Math.abs(delta), sentenceEnd, snapped: true });
     }
   }
 
@@ -354,7 +354,7 @@ function snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, duration)
       const length = end.time - start.time;
       if (start.time < 0 || end.time > duration || length < minSeconds || length > maxSeconds) continue;
       const adjustment = start.adjustment + end.adjustment - (end.sentenceEnd ? 0.45 : 0);
-      if (!best || adjustment < best.adjustment) best = { start: start.time, end: end.time, adjustment };
+      if (!best || adjustment < best.adjustment) best = { start: start.time, end: end.time, adjustment, snapped: start.snapped || end.snapped };
     }
   }
   if (!best || (Math.abs(best.start - originalStart) + Math.abs(best.end - originalEnd)) > 4.5) return candidate;
@@ -362,7 +362,7 @@ function snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, duration)
     ...candidate,
     start: Math.round(best.start * 1000) / 1000,
     end: Math.round(best.end * 1000) / 1000,
-    speechAligned: best.adjustment !== 0,
+    speechAligned: best.snapped,
   };
 }
 
