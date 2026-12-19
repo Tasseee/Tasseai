@@ -644,3 +644,86 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .tg-ring,.tg-orb,.tg-dot,.composer.working,.tg-track i { animation:none; }
   .tg-track i { width:60%; transform:none; }
 }
+
+/* Beginner-friendly guided views */
+.clip-page-topbar { align-items:center; }
+.clip-header-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+.clip-ready-line { display:flex; align-items:center; gap:9px; margin-top:11px; padding:9px 11px; border-radius:8px; background:#1b222d; color:#b9c4d6; font-size:9px; }
+.clip-ready-line>span:nth-child(2) { flex:1; }
+.clip-ready-line.ready { border:1px solid rgba(88,190,143,.2); background:rgba(48,123,91,.09); color:#a5ddc1; }
+.clip-ready-line.needs-setup { border:1px solid rgba(218,170,104,.2); background:rgba(147,106,52,.1); color:#e7c99c; }
+.clip-ready-dot { width:8px; height:8px; flex:none; border-radius:50%; background:#d49d60; }
+.clip-ready-line.ready .clip-ready-dot { background:#65c99d; box-shadow:0 0 0 3px #65c99d19; }
+.clip-tool-setup { margin-top:10px; padding:11px; border:1px solid #30384a; border-radius:8px; background:rgba(17,22,33,.65); }
+.clip-tool-setup>p { margin:0 0 9px; color:#9aa6ba; font-size:9px; line-height:1.55; }
+.clip-simple-explainer { display:flex; flex-direction:column; gap:5px; padding:13px; border:1px solid rgba(141,126,236,.18); border-radius:9px; background:rgba(108,92,190,.08); }
+.clip-simple-explainer strong { color:#ded9ff; font-size:10px; }
+.clip-simple-explainer span { color:#929db2; font-size:9px; }
+.clip-main-action { min-width:220px; min-height:40px; justify-content:center; }
+.clip-help-details { margin-top:5px; padding:10px 12px; border:1px solid #2b3240; border-radius:8px; background:#141822; color:#99a5b8; font-size:9px; }
+.clip-help-details summary { display:flex; align-items:center; gap:7px; cursor:pointer; color:#bdc6d7; }
+.clip-help-details p { margin:9px 0 0; line-height:1.6; }
+.beginner-coding { width:min(940px,calc(100% - 48px)); margin:24px auto 42px; padding:22px; border:1px solid #2b3242; border-radius:16px; background:linear-gradient(145deg,rgba(35,34,58,.65),rgba(19,24,34,.96)); box-shadow:0 18px 50px rgba(0,0,0,.14); }
+.beginner-coding-intro { max-width:650px; }
+.beginner-step { color:#a99cff; font-size:9px; font-weight:800; letter-spacing:1.2px; }
+.beginner-coding-intro h2 { margin:9px 0 7px; color:#f0efff; font:600 24px 'Space Grotesk',sans-serif; letter-spacing:-.4px; }
+.beginner-coding-intro p { margin:0; color:#9aa6ba; font-size:12px; line-height:1.65; }
+.beginner-project-status { display:flex; align-items:center; gap:12px; margin:19px 0; padding:13px; border:1px dashed #6b5ba7; border-radius:11px; background:rgba(115,94,196,.08); }
+.beginner-project-status.has-project { border-style:solid; border-color:rgba(91,185,142,.28); background:rgba(49,120,89,.08); }
+.beginner-project-icon { width:38px; height:38px; display:grid; place-items:center; flex:none; border-radius:10px; background:rgba(145,126,244,.14); color:#b7aaff; }
+.beginner-project-status>div:nth-child(2) { flex:1; min-width:0; }
+.beginner-project-status strong,.beginner-project-status small { display:block; overflow-wrap:anywhere; }
+.beginner-project-status strong { color:#e8eaf3; font-size:11px; }
+.beginner-project-status small { margin-top:4px; color:#98a3b6; font-size:9px; line-height:1.5; }
+.beginner-task-label { margin:20px 0 9px; color:#c2cada; font-size:10px; font-weight:700; }
+.beginner-task-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; }
+.beginner-task-grid button { display:flex; flex-direction:column; align-items:flex-start; gap:6px; min-height:92px; padding:12px; border:1px solid #30394b; border-radius:10px; background:#171d29; text-align:left; transition:border-color .15s,background .15s; }
+.beginner-task-grid button:hover,.beginner-task-grid button.selected { border-color:#8c7bf1; background:rgba(116,98,204,.14); }
+.beginner-task-grid button:disabled { opacity:.55; }
+.beginner-task-number { color:#9e90ff; font-size:8px; font-weight:800; letter-spacing:1px; }
+.beginner-task-grid strong { color:#e0e4ef; font-size:10px; line-height:1.35; }
+.beginner-task-grid small { margin-top:auto; color:#7f8ba0; font-size:8px; }
+.beginner-prompt-label { display:block; margin:19px 0 7px; color:#d5d9e5; font-size:10px; font-weight:700; }
+.beginner-prompt { width:100%; min-height:92px; padding:12px; border:1px solid #353d50; border-radius:10px; background:#111722; color:#e7eaf3; font:inherit; font-size:11px; line-height:1.6; resize:vertical; }
+.beginner-prompt::placeholder { color:#778399; }
+.beginner-hint { margin:7px 0 0; color:#c9ae80; font-size:9px; }
+.beginner-start-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:13px; }
+.beginner-start-row>span { display:flex; align-items:center; gap:7px; max-width:55%; color:#91a0b5; font-size:9px; line-height:1.45; }
+.beginner-start-row>span svg { flex:none; color:#77c49e; }
+.beginner-run-button { min-width:185px; min-height:40px; justify-content:center; }
+.beginner-live { margin-top:15px; padding:12px; border:1px solid rgba(140,126,236,.22); border-radius:9px; background:rgba(102,88,174,.1); }
+.beginner-progress-list { margin-top:16px; padding-top:13px; border-top:1px solid rgba(128,144,170,.15); }
+.beginner-progress-list h3,.beginner-undo h3 { margin:0 0 9px; color:#d8ddeb; font-size:11px; }
+.beginner-progress-item { display:flex; align-items:flex-start; gap:8px; padding:6px 0; color:#a8b2c4; font-size:9px; line-height:1.5; }
+.beginner-progress-dot { width:7px; height:7px; flex:none; margin-top:3px; border-radius:50%; background:#9586f6; }
+.beginner-progress-item.complete .beginner-progress-dot { background:#68c89d; }
+.beginner-proposals { margin-top:18px; padding-top:15px; border-top:1px solid rgba(128,144,170,.15); }
+.beginner-result-heading h3 { margin:5px 0; color:#e8eaf3; font-size:16px; }
+.beginner-result-heading p { max-width:620px; margin:0 0 11px; color:#94a0b4; font-size:9px; line-height:1.5; }
+.beginner-proposal { margin-top:9px; padding:12px; border:1px solid #323b4e; border-radius:10px; background:#171d29; }
+.beginner-proposal-info { display:flex; align-items:center; gap:9px; color:#b2a7ff; }
+.beginner-proposal-info>div { display:flex; flex-direction:column; gap:3px; }
+.beginner-proposal-info strong { color:#e2e5ef; font-size:10px; }
+.beginner-proposal-info small { color:#8996aa; font-size:8px; }
+.beginner-proposal details { margin-top:9px; }
+.beginner-proposal details summary { color:#aab4c7; cursor:pointer; font-size:9px; }
+.beginner-proposal .diff-list { max-height:190px; overflow:auto; margin-top:7px; }
+.beginner-proposal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:11px; }
+.beginner-undo { margin-top:14px; padding-top:12px; border-top:1px solid rgba(128,144,170,.15); }
+.beginner-undo>div { display:flex; justify-content:space-between; gap:9px; padding:6px 0; color:#a9b3c5; font-size:9px; }
+.beginner-undo button { display:flex; align-items:center; gap:5px; border:0; background:transparent; color:#bdadff; font-size:9px; }
+.beginner-test-note { display:flex; align-items:flex-start; gap:8px; margin-top:12px; padding:10px; border:1px solid rgba(208,164,101,.2); border-radius:8px; color:#c7ae88; background:rgba(145,105,50,.08); font-size:9px; line-height:1.5; }
+.beginner-test-note svg { flex:none; }
+.welcome-clip-hint,.welcome-coding-hint { display:flex; align-items:flex-start; gap:9px; max-width:520px; margin:9px auto 0; padding:10px 12px; border:1px solid rgba(142,128,231,.18); border-radius:9px; background:rgba(108,92,190,.07); color:#aeb8ca; text-align:left; font-size:9px; line-height:1.5; }
+.welcome-clip-hint svg,.welcome-coding-hint svg { flex:none; color:#b2a5ff; margin-top:1px; }
+.welcome-clip-hint strong,.welcome-coding-hint strong { color:#e0dfff; }
+@media(max-width:900px) { .beginner-task-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:650px) {
+  .beginner-coding { width:calc(100% - 24px); padding:14px; }
+  .beginner-coding-intro h2 { font-size:19px; }
+  .beginner-project-status,.beginner-start-row { align-items:stretch; flex-direction:column; }
+  .beginner-project-status button,.beginner-run-button { width:100%; }
+  .beginner-start-row>span { max-width:none; }
+  .beginner-task-grid { grid-template-columns:1fr 1fr; }
+  .clip-header-actions { justify-content:flex-start; }
+}
