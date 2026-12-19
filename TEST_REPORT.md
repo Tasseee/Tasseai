@@ -1,13 +1,13 @@
 # Tasse AI 0.5.1 Alpha 1 – Testbericht
 
 ## GitHub Actions – aktueller Branch
-Validierter Code-Stand `7c009c8e27f23a25a8de86fb295d67cda0df9f7d`:
+Validierter Code-Stand `a1826dbacf5ecd3c4c2d11256fc81ece75356d3d`:
 - **124 Tests bestanden, 0 fehlgeschlagen.**
 - npm-Abhängigkeitsinstallation erfolgreich.
 - Vite-Renderer-Produktionsbuild erfolgreich.
 - Node-Syntaxchecks für Electron-, Script- und Testdateien erfolgreich.
 
-Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50502442108
+Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50502620585
 
 ## Zusätzliche Tests in 0.5.1
 - Setup-Assistent prüft Ollama, lokale Modelle, Clip-Werkzeuge und Hardware; kann erneut geöffnet werden.
