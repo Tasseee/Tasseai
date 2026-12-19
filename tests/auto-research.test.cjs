@@ -13,6 +13,7 @@ test('automatic web lookup covers definitions and short topic names but skips sm
   assert.equal(shouldAutoResearch('Was ist Hugmsmp?'), true);
   assert.equal(shouldAutoResearch('Minecraft Server'), true);
   assert.equal(shouldAutoResearch('Und was bedeutet SMP?'), true);
+  assert.equal(shouldAutoResearch('Wie erstelle ich einen Minecraft Server'), true);
   assert.equal(shouldAutoResearch('Hallo'), false);
   assert.equal(shouldAutoResearch('Erstelle mir eine Website'), false);
   assert.equal(shouldAutoResearch('Programmiere eine Website'), false);
