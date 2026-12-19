@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Generating from '../components/Generating.jsx';
 import { AlertCircle, CheckCircle2, Clapperboard, Film, FolderOpen, Play, RefreshCw, Scissors, Settings2, Square, Upload, Video, Eye, Captions, Download } from 'lucide-react';
 
 const PROFILE_OPTIONS = [
@@ -248,7 +249,7 @@ export default function ClipStudioView({ health }) {
             ? <button className="stop-agent" onClick={cancelAnalysis}><Square size={12}/> Analyse stoppen</button>
             : <button className="primary-button" disabled={!video || !tools?.ready || !modelReady || (visualEnabled && !visionModelReady) || busy} onClick={startAnalysis}><Play size={13}/> Highlights erkennen</button>}
         </div>
-        {progress && <div className="clip-progress"><span className="spinner"/>{progress}</div>}
+        {progress && <div className="clip-progress clip-generating"><Generating label={progress} /></div>}
         {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
         {candidates.length > 0 && <div className="clip-results">
           <div className="clip-results-heading"><strong>{candidates.length} Highlights erkannt</strong><span>Nach redaktionellem Potenzial sortiert</span></div>
