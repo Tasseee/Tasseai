@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Generating from '../components/Generating.jsx';
 import { AlertCircle, CheckCircle2, Clapperboard, Film, FolderOpen, Play, RefreshCw, Scissors, Settings2, Square, Upload, Video, Eye, Captions, Download } from 'lucide-react';
 
@@ -14,6 +14,7 @@ const TOOL_OPTIONS = [
   { id: 'ffprobe', label: 'FFprobe', help: 'Video prüfen und Zeitlänge lesen' },
   { id: 'whisperCli', label: 'whisper-cli.exe', help: 'Lokale Spracherkennung von whisper.cpp' },
   { id: 'whisperModel', label: 'Whisper-Modell', help: 'Mehrsprachige lokale Transkription' },
+  { id: 'ytDlp', label: 'yt-dlp', help: 'YouTube- und Twitch-Videolinks herunterladen' },
 ];
 
 function formatDuration(seconds) {
@@ -56,6 +57,13 @@ export default function ClipStudioView({ health }) {
   const [visionPullId, setVisionPullId] = useState('');
   const [visionPullStatus, setVisionPullStatus] = useState('');
   const [knownModels, setKnownModels] = useState(() => (health?.models || []).map(item => item.name));
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [downloadId, setDownloadId] = useState('');
+  const [downloadInfo, setDownloadInfo] = useState(null);
+  const autoLinkPipelineRef = useRef(false);
+  const autoExportRef = useRef(false);
+  const downloadIdRef = useRef('');
   const visionModels = useMemo(() => knownModels.filter(name => /vision|qwen.*vl|\bvl\b|moondream|llava|gemma4/i.test(name)), [knownModels]);
   const visionModelReady = knownModels.includes(visionModel);
   const model = useMemo(() => {
@@ -97,23 +105,7 @@ export default function ClipStudioView({ health }) {
       if (event.type === 'error') setError((event.message || 'Vision-Modell konnte nicht installiert werden.') + ' Du kannst ein passendes Vision-GGUF auch über Einstellungen → Modellmanager importieren.');
     }
   }), [visionPullId]);
-  useEffect(() => window.tasse.onClipEvent(event => {
-    if (jobId && event.jobId && event.jobId !== jobId) return;
-    if (event.type === 'progress' || event.type === 'export-progress') setProgress(event.message || 'Verarbeitung läuft …');
-    if (event.type === 'warning') setWarning(event.message || 'Ein Teil der Analyse war nicht verfügbar.');
-    if (event.type === 'complete') {
-      setVideoAnalysis({ ...(event.videoAnalysis || {}), cameraInset: event.cameraInset || null });
-      setCandidates(Array.isArray(event.candidates) ? event.candidates : []);
-      setSelected((event.candidates || []).map(item => item.id));
-      setProgress('Analyse abgeschlossen.');
-      setBusy(false);
-      setAnalysisRunning(false);
-      if (event.warning) setWarning(event.warning);
-    }
-    if (event.type === 'error') { setError(event.message || 'Clip-Analyse fehlgeschlagen.'); setBusy(false); setAnalysisRunning(false); setProgress(''); }
-    if (event.type === 'cancelled') { setBusy(false); setAnalysisRunning(false); setProgress('Analyse abgebrochen.'); }
-    if (event.type === 'export-complete') setOutputDirectory(event.outputDirectory || '');
-  }), [jobId]);
+
 
 
   const installVisionModel = async () => {
@@ -129,6 +121,31 @@ export default function ClipStudioView({ health }) {
     }
   };
 
+  const startAnalysisForVideo = async (nextVideo, automatic = false) => {
+    if (!nextVideo?.path || !tools?.ready) throw new Error('Das Video oder die Clip-Werkzeuge sind noch nicht bereit.');
+    if (!modelReady) throw new Error('Ollama oder das lokale Textmodell ist noch nicht bereit.');
+    setVideo(nextVideo);
+    setError(''); setWarning(''); setCandidates([]); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setExports([]);
+    setJobId('');
+    setAnalysisRunning(true);
+    setProgress(automatic ? 'Video geladen. Die lokale Highlight-Analyse startet …' : 'Analyse wird gestartet …');
+    if (automatic) autoExportRef.current = true;
+    const result = await window.tasse.startClipAnalysis({
+      videoPath: nextVideo.path,
+      model,
+      profile,
+      clipCount: automatic ? 5 : Number(clipCount),
+      minDuration: automatic ? 20 : Number(minDuration),
+      maxDuration: automatic ? 60 : Number(maxDuration),
+      contextLength: 4096,
+      visual: visualEnabled && (!automatic || visionModelReady),
+      visionModel,
+      frameInterval: Number(frameInterval),
+    });
+    setJobId(result.jobId);
+    return result;
+  };
+
   const chooseVideo = async () => {
     setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setJobId('');
     try {
@@ -139,23 +156,55 @@ export default function ClipStudioView({ health }) {
 
   const startAnalysis = async () => {
     if (!video || !tools?.ready || busy) return;
-    setError(''); setWarning(''); setCandidates([]); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setExports([]);
-    setBusy(true); setAnalysisRunning(true); setProgress('Analyse wird gestartet …');
+    setBusy(true);
+    autoLinkPipelineRef.current = false;
+    autoExportRef.current = false;
+    try { await startAnalysisForVideo(video, false); }
+    catch (e) { setError(e.message || 'Analyse konnte nicht gestartet werden.'); setBusy(false); setAnalysisRunning(false); setProgress(''); }
+  };
+
+  const startLinkPipeline = async () => {
+    if (busy || !sourceUrl.trim()) return;
+    if (!rightsConfirmed) {
+      setError('Bestätige bitte, dass du das Video selbst erstellt hast oder die erforderlichen Nutzungsrechte besitzt.');
+      return;
+    }
+    if (!tools?.ready) {
+      setError('Die Clip-Werkzeuge einschließlich yt-dlp sind noch nicht vollständig eingerichtet. Starte Start-TasseAI.cmd erneut und prüfe danach den Werkzeugstatus.');
+      return;
+    }
+    if (!modelReady) {
+      setError('Ollama oder das lokale Textmodell ist noch nicht bereit.');
+      return;
+    }
+    setError(''); setWarning(''); setDownloadInfo(null); setCandidates([]); setExports([]); setOutputDirectory('');
+    setVideo(null); setJobId(''); setDownloadId(''); downloadIdRef.current = '';
+    autoLinkPipelineRef.current = true;
+    autoExportRef.current = false;
+    setBusy(true); setAnalysisRunning(false);
+    setProgress('Videolink und verfügbare Qualität werden geprüft …');
     try {
-      const result = await window.tasse.startClipAnalysis({
-        videoPath: video.path,
-        model,
-        profile,
-        clipCount: Number(clipCount),
-        minDuration: Number(minDuration),
-        maxDuration: Number(maxDuration),
-        contextLength: 4096,
-        visual: visualEnabled,
-        visionModel,
-        frameInterval: Number(frameInterval),
-      });
-      setJobId(result.jobId);
-    } catch (e) { setError(e.message || 'Analyse konnte nicht gestartet werden.'); setBusy(false); setAnalysisRunning(false); setProgress(''); }
+      const result = await window.tasse.downloadClipUrl({ url: sourceUrl.trim(), rightsConfirmed: true });
+      if (autoLinkPipelineRef.current && result?.downloadId) {
+        downloadIdRef.current = result.downloadId;
+        setDownloadId(result.downloadId);
+      }
+    } catch (e) {
+      autoLinkPipelineRef.current = false;
+      autoExportRef.current = false;
+      downloadIdRef.current = '';
+      setDownloadId('');
+      setBusy(false);
+      setProgress('');
+      setError(e.message || 'Video-Download konnte nicht gestartet werden.');
+    }
+  };
+
+  const cancelDownload = async () => {
+    const id = downloadIdRef.current;
+    if (!id) return;
+    try { await window.tasse.cancelClipDownload(id); }
+    catch (e) { setError(e.message || 'Download konnte nicht abgebrochen werden.'); }
   };
 
   const cancelAnalysis = async () => {
@@ -163,6 +212,102 @@ export default function ClipStudioView({ health }) {
     try { await window.tasse.cancelClipAnalysis(jobId); }
     catch (e) { setError(e.message || 'Analyse konnte nicht abgebrochen werden.'); }
   };
+
+  useEffect(() => window.tasse.onClipEvent(event => {
+    const type = String(event.type || '');
+    if (type.startsWith('download-')) {
+      if (!autoLinkPipelineRef.current) return;
+      if (downloadIdRef.current && event.jobId && event.jobId !== downloadIdRef.current) return;
+      if (!downloadIdRef.current && event.jobId) {
+        downloadIdRef.current = event.jobId;
+        setDownloadId(event.jobId);
+      }
+      if (type === 'download-progress') setProgress(event.message || 'Video wird heruntergeladen …');
+      if (type === 'download-info') {
+        setDownloadInfo(event);
+        setProgress(event.message || 'Video gefunden. Download wird vorbereitet …');
+      }
+      if (type === 'download-complete') {
+        downloadIdRef.current = '';
+        setDownloadId('');
+        setDownloadInfo(event);
+        setVideo(event.video || null);
+        setProgress('Download abgeschlossen. Jetzt werden automatisch TikTok-Clips erstellt …');
+        void startAnalysisForVideo(event.video, true).catch(error => {
+          autoLinkPipelineRef.current = false;
+          autoExportRef.current = false;
+          setError(error.message || 'Automatische Analyse konnte nicht gestartet werden.');
+          setBusy(false); setAnalysisRunning(false); setProgress('');
+        });
+      }
+      if (type === 'download-error' || type === 'download-cancelled') {
+        autoLinkPipelineRef.current = false;
+        autoExportRef.current = false;
+        downloadIdRef.current = '';
+        setDownloadId('');
+        setBusy(false); setAnalysisRunning(false);
+        setProgress('');
+        if (type === 'download-error') setError(event.message || 'Video-Download fehlgeschlagen.');
+        else setProgress(event.message || 'Download abgebrochen.');
+      }
+      return;
+    }
+
+    if (jobId && event.jobId && event.jobId !== jobId) return;
+    if (type === 'progress' || type === 'export-progress') setProgress(event.message || 'Verarbeitung läuft …');
+    if (type === 'warning') setWarning(event.message || 'Ein Teil der Analyse war nicht verfügbar.');
+    if (type === 'complete') {
+      const nextCandidates = Array.isArray(event.candidates) ? event.candidates : [];
+      setVideoAnalysis({ ...(event.videoAnalysis || {}), cameraInset: event.cameraInset || null });
+      setCandidates(nextCandidates);
+      setSelected(nextCandidates.map(item => item.id));
+      setAnalysisRunning(false);
+      if (event.warning) setWarning(event.warning);
+      if (autoLinkPipelineRef.current && autoExportRef.current) {
+        if (!nextCandidates.length) {
+          autoLinkPipelineRef.current = false; autoExportRef.current = false;
+          setBusy(false); setError('Es wurden keine passenden Highlights gefunden. Das Video ist heruntergeladen, aber es konnten keine Clips erstellt werden.');
+          setProgress('');
+          return;
+        }
+        setProgress(nextCandidates.length + ' Highlights gefunden. TikTok-Clips werden jetzt exportiert …');
+        void window.tasse.autoExportClips({
+          jobId: event.jobId,
+          clipIds: nextCandidates.map(item => item.id),
+          format: 'vertical',
+          burnSubtitles: true,
+          edits: {},
+          includeStreamerCam: true,
+          effectPreset: 'auto',
+        }).then(result => {
+          setExports(result?.clips || []);
+          setOutputDirectory(result?.outputDirectory || '');
+          const exportWarnings = [...new Set((result?.clips || []).flatMap(item => [item.subtitleWarning, item.cameraOverlayWarning]).filter(Boolean))];
+          if (exportWarnings.length) setWarning(exportWarnings.join(' '));
+          setProgress((result?.clips || []).length + ' TikTok-Clips wurden erstellt. Du findest sie im Ausgabeordner.');
+          autoLinkPipelineRef.current = false; autoExportRef.current = false;
+          setBusy(false); setAnalysisRunning(false);
+        }).catch(error => {
+          autoLinkPipelineRef.current = false; autoExportRef.current = false;
+          setBusy(false); setAnalysisRunning(false);
+          setError(error.message || 'Der automatische Clip-Export ist fehlgeschlagen.');
+        });
+      } else {
+        setProgress('Analyse abgeschlossen.');
+        setBusy(false);
+      }
+    }
+    if (type === 'error') {
+      autoLinkPipelineRef.current = false; autoExportRef.current = false;
+      setError(event.message || 'Clip-Analyse fehlgeschlagen.');
+      setBusy(false); setAnalysisRunning(false); setProgress('');
+    }
+    if (type === 'cancelled') {
+      autoLinkPipelineRef.current = false; autoExportRef.current = false;
+      setBusy(false); setAnalysisRunning(false); setProgress('Analyse abgebrochen.');
+    }
+    if (type === 'export-complete') setOutputDirectory(event.outputDirectory || '');
+  }), [jobId, startAnalysisForVideo]);
 
   const toggleSelected = id => setSelected(current => current.includes(id)
     ? current.filter(value => value !== id) : [...current, id]);
