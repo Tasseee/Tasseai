@@ -405,7 +405,7 @@ ${selected.relativePath}`)) return;
         </div>
         <div className={`beginner-project-status ${workspace ? 'has-project' : ''}`}>
           <div className="beginner-project-icon"><FolderOpen size={19}/></div>
-          <div><strong>{workspace ? workspace.displayName : 'Zuerst dein Projekt auswählen'}</strong><small>{workspace ? 'Projekt ist geöffnet. Tasse AI kann die Dateien lesen und Änderungen vorschlagen.' : 'Wähle den Ordner deiner Website, deines Spiels oder deiner App.'}</small></div>
+          <div><strong>{workspace ? workspace.displayName : 'Zuerst dein Projekt auswählen'}</strong><small>{workspace ? 'Projekt ist geöffnet. Tasse AI kann die Dateien lesen und Änderungen vorschlagen.' : 'Wähle den Ordner deiner Website, deines Spiels oder deiner App. Du hast noch keinen? Im Auswahlfenster kannst du einen neuen Ordner anlegen, zum Beispiel „MeineWebsite“.'}</small></div>
           <button className={workspace ? 'secondary-button' : 'primary-button'} onClick={openFolder} disabled={busy || Boolean(activeRun)}><FolderPlus size={14}/>{workspace ? 'Wechseln' : 'Ordner auswählen'}</button>
         </div>
         <div className="beginner-task-label">Oder wähle eine Beispiel-Aufgabe:</div>
