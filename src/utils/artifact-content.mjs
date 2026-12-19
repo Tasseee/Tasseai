@@ -10,7 +10,7 @@ const FILE_EXTENSION_BY_LANGUAGE = Object.freeze({
 export function createCodeFilePayload(language, code) {
   const key = String(language || '').toLowerCase();
   const extension = FILE_EXTENSION_BY_LANGUAGE[key] || 'txt';
-  const content = String(code || '').replace(/\\s+$/, '');
+  const content = String(code || '').replace(/\s+$/, '');
   if (!content.trim()) throw new Error('Der Codeblock ist leer.');
   return { fileName: 'tasse-ai-code.' + extension, extension, content };
 }
