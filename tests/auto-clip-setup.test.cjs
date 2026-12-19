@@ -41,26 +41,26 @@ test('clip dependencies are integrity-checked and installed in a stable local us
   assert.match(service, /models', 'whisper', 'ggml-small\.bin'/);
 });
 
-test('one-click setup installs yt-dlp before the app starts and verifies its checksum', () => {
+test('source links open official creator pages and selecting the saved file starts the local clip flow', () => {
   const installer = read('setup/Ensure-ClipTools.ps1');
   const service = read('electron/clip-studio.cjs');
   const view = read('src/views/ClipStudioView.jsx');
   const main = read('electron/main.cjs');
   const preload = read('electron/preload.cjs');
-  assert.match(installer, /api\.github\.com\/repos\/yt-dlp\/yt-dlp\/releases\/latest/);
-  assert.match(installer, /SHA2-256SUMS/);
-  assert.match(installer, /Get-ExpectedChecksum \$ytChecksPath 'yt-dlp\.exe'/);
-  assert.match(installer, /Download-Checked \$ytExeUrl \$YtDlpExe \$ytExpected/);
-  assert.match(installer, /ytDlp = \$YtDlpExe/);
-  assert.match(service, /tools', 'yt-dlp', 'yt-dlp\.exe'/);
-  assert.match(service, /--js-runtimes', 'node'/);
-  assert.match(service, /defaultOutputDirectory\(\)/);
-  assert.match(view, /downloadClipUrl/);
-  assert.match(view, /rightsConfirmed/);
-  assert.match(main, /tasse:clip:download-url/);
-  assert.match(main, /tasse:clip:auto-export/);
-  assert.match(preload, /downloadClipUrl/);
-  assert.match(preload, /autoExportClips/);
+  assert.match(service, /prepareSourceLink/);
+  assert.match(service, /studio\\.youtube\\.com/);
+  assert.match(service, /dashboard\\.twitch\\.tv\\/content\\/video-producer/);
+  assert.match(service, /dashboard\\.twitch\\.tv\\/content\\/clips/);
+  assert.match(main, /tasse:clip:open-source-page/);
+  assert.match(main, /shell\\.openExternal\\(prepared\\.officialPage\\)/);
+  assert.match(preload, /openClipSourcePage/);
+  assert.match(view, /openClipSourcePage/);
+  assert.match(view, /startAnalysisForVideo\\(result, true\\)/);
+  assert.match(view, /autoExportClips/);
+  assert.match(installer, /FFmpeg-Builds\\/FFmpeg-Builds/);
+  assert.doesNotMatch(installer, /yt-dlp/i);
+  assert.doesNotMatch(service, /ytDlp|startDownloadFromUrl|downloadVideoFromUrl/i);
+  assert.doesNotMatch(view, /downloadClipUrl|cancelClipDownload/i);
 });
 
 test('FFmpeg startup validation drains full process output and records the real exit code', () => {
