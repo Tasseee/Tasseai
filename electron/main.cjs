@@ -105,7 +105,7 @@ function registerIpc() {
   conversations = new ConversationStore(app.getPath('userData'));
   memories = new MemoryStore(app.getPath('userData'));
   gitService = new GitService(workspaces);
-  pcActions = new PcActionService(workspaces, shell);
+  pcActions = new PcActionService(workspaces, shell, app.getPath('userData'));
   previewService = new PreviewService(workspaces);
   hardwareService = new HardwareService();
   modelManager = new ModelManagerService();
@@ -120,6 +120,73 @@ function registerIpc() {
     inspectVideo: filePath => clipStudio.inspectVideo(filePath),
     onEvent: event => send('tasse:clip:download-event', event),
   });
+  const launchNoRiskWithPicker = async () => {
+    let executablePath = await pcActions.configuredAppPath('norisk');
+    let validPath = false;
+    if (executablePath) {
+      try {
+        const metadata = await fs.lstat(executablePath);
+        validPath = metadata.isFile() && !metadata.isSymbolicLink();
+      } catch { validPath = false; }
+    }
+    if (!validPath) {
+      const selection = await dialog.showOpenDialog(mainWindow, {
+        title: 'NoRisk Client – Programmdatei auswählen',
+        properties: ['openFile'],
+        filters: [{ name: 'NoRisk Client (EXE)', extensions: ['exe'] }],
+      });
+      if (selection.canceled || !selection.filePaths[0]) throw new Error('NoRisk-Auswahl wurde abgebrochen.');
+      await pcActions.setConfiguredAppPath('norisk', selection.filePaths[0]);
+    }
+    return pcActions.launch('norisk');
+  };
+
+  const executeDesktopTool = async (name, args = {}) => {
+    const isMinecraftSetup = name === 'minecraft_prepare_join';
+    if (!isMinecraftSetup && name !== 'desktop_launch_app') throw new Error('Desktop-Aktion ist nicht freigegeben.');
+    const appId = isMinecraftSetup ? 'norisk' : args.app_id;
+    const labels = {
+      notepad: 'Editor',
+      calculator: 'Rechner',
+      explorer: 'Datei-Explorer',
+      norisk: 'NoRisk Client',
+    };
+    if (!Object.hasOwn(labels, appId)) throw new Error('Diese Anwendung ist nicht freigegeben.');
+    const message = isMinecraftSetup
+      ? 'Tasse AI möchte den NoRisk Client starten und HugoSMP.net in die Zwischenablage kopieren.'
+      : `Tasse AI möchte ${labels[appId]} starten.`;
+    const detail = isMinecraftSetup
+      ? 'Das startet noch nicht Minecraft selbst und tritt nicht automatisch dem Server bei. Du entscheidest im NoRisk Launcher, welches Profil gestartet wird.'
+      : 'Es wird nur die freigegebene Anwendung gestartet. Es werden keine Shell-Befehle ausgeführt.';
+    const approval = await dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      title: 'Desktop-Aktion bestätigen',
+      message,
+      detail,
+      buttons: ['Ausführen', 'Abbrechen'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (approval.response !== 0) throw new Error('Die Desktop-Aktion wurde abgebrochen.');
+
+    if (appId === 'norisk') {
+      const launched = await launchNoRiskWithPicker();
+      if (isMinecraftSetup) {
+        clipboard.writeText('HugoSMP.net');
+        return {
+          ...launched,
+          serverAddress: 'HugoSMP.net',
+          copiedToClipboard: true,
+          joined: false,
+          message: 'NoRisk Client geöffnet. HugoSMP.net wurde in die Zwischenablage kopiert. Starte dein Minecraft-Profil im Launcher und verbinde dich anschließend über Multiplayer → Direct Connect (oder Server hinzufügen).',
+        };
+      }
+      return launched;
+    }
+    return pcActions.launch(appId);
+  };
+
   // Events are pushed only to the single trusted main window.
   const channels = [
     'tasse:ollama:health', 'tasse:ollama:models', 'tasse:chat:start', 'tasse:chat:cancel',
@@ -162,9 +229,9 @@ function registerIpc() {
       ? ollama.deepResearch(messages, opts, onProgress, onDelta, controller.signal)
       : autoResearch
         ? ollama.quickResearch(messages, opts, onProgress, onDelta, controller.signal)
-        : ollama.chatWithTools(messages, opts, onDelta, onProgress, controller.signal);
+        : ollama.chatWithTools(messages, opts, onDelta, onProgress, controller.signal, executeDesktopTool);
     void operation
-      .then(result => send('tasse:chat:event', { type: 'complete', id, result: mode === 'research' || autoResearch || (Array.isArray(result?.sources) && result.sources.length > 0) ? result : undefined }))
+      .then(result => send('tasse:chat:event', { type: 'complete', id, result: mode === 'research' || autoResearch || (Array.isArray(result?.sources) && result.sources.length > 0) || (Array.isArray(result?.actions) && result.actions.length > 0) ? result : undefined }))
       .catch(error => send('tasse:chat:event', { type: controller.signal.aborted ? 'cancelled' : 'error', id, message: error.message || 'Chat fehlgeschlagen.' }))
       .finally(() => activeChats.delete(id));
     return { id, mode };
