@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
+import Generating from '../components/Generating.jsx';
 import {
   Braces, Check, ChevronDown, ChevronRight, FileCode2, Folder, FolderOpen,
   FolderPlus, Play, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Sparkles, X,
@@ -22,6 +23,24 @@ function languageFor(file) {
 function flatten(nodes) {
   return nodes.flatMap(node => node.kind === 'directory' ? flatten(node.children || []) : [node]);
 }
+function agentActivityLabel(event) {
+  if (!event) return 'Coding-Agent arbeitet …';
+  if (event.type === 'step') return event.label || 'Nächsten Arbeitsschritt vorbereiten';
+  if (event.type === 'search') return `Durchsuche das Projekt nach „${event.query}“`;
+  if (event.type === 'file_read') return `Lese ${event.relativePath}`;
+  if (event.type === 'self_review') {
+    if (event.status === 'revise') return `Review hat Punkte gefunden – ${event.relativePath} wird überarbeitet`;
+    if (event.status === 'pass') return `Review prüft ${event.relativePath}: keine größeren Befunde`;
+    return `Prüfe Änderung an ${event.relativePath}`;
+  }
+  if (event.type === 'proposal') return `Änderungsvorschlag für ${event.proposal?.relativePath || 'Datei'} vorbereitet`;
+  if (event.type === 'terminal_proposal') return `Testbefehl ${event.proposal?.command || ''} wartet auf Freigabe`;
+  if (event.type === 'multiagent_progress') return `${event.role || 'Agent'}: ${event.message || 'arbeitet'}`;
+  if (event.type === 'multiagent_review') return 'Reviewer prüft die Änderungsvorschläge';
+  if (event.type === 'plan') return 'Arbeitsplan erstellt – Umsetzung wird vorbereitet';
+  return 'Coding-Agent arbeitet …';
+}
+
 
 function chooseAgentModel(selection, installed) {
   if (selection !== 'auto') return selection;
@@ -400,6 +419,7 @@ ${selected.relativePath}`)) return;
               <label className="multi-agent-toggle"><input type="checkbox" checked={multiAgentMode} onChange={event => setMultiAgentMode(event.target.checked)} disabled={Boolean(activeRun)}/> <Users size={13}/> Multi-Agent (Planner → Implementer → Reviewer)</label>
               <textarea value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Was soll Tasse AI in deinem Projekt erledigen? Zum Beispiel: Analysiere den Fehler, finde alle betroffenen Stellen, repariere ihn und schlage passende Tests vor …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
               <div className="agent-compose-footer"><span><ShieldCheck size={12}/> Änderungen werden erst nach deiner Freigabe übernommen.</span><button className="run-agent" disabled={!workspace || !agentTask.trim() || Boolean(activeRun) || busy || !health?.ok || !agentModelAvailable} onClick={runAgent}><Sparkles size={14}/>{activeRun ? 'Agent arbeitet …' : !agentModelAvailable ? 'Coding-Modell fehlt' : 'Aufgabe starten'}</button></div>
+              {activeRun && <div className="agent-live-activity"><Generating label={agentActivityLabel(events.at(-1))} /></div>}
               <div className="agent-events">{events.length === 0 ? <div className="subpanel-empty">Der Agent plant, sucht im Projekt, liest Dateien und erstellt überprüfbare Änderungsvorschläge.</div> : events.map((event, index) => (
                 <div className={`agent-event ${event.type}`} key={`${event.runId}-${index}`}>
                   <span className="event-mark"/>
