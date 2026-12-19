@@ -15,12 +15,19 @@ Das Setup verwendet keinen `ollama pull` für das Startmodell. Dadurch wird der 
 
 ## Die vier Chat-Modi
 
-- **Schnell:** normale Unterhaltung ohne erzwungenes Reasoning; für Begrüßungen, Erklärungen und kurze Fragen.
+- **Schnell:** normale Unterhaltung ohne erzwungenes Reasoning. Bei Faktenfragen und kurzen Themenbegriffen prüft Tasse AI automatisch passende öffentliche Webquellen; Begrüßungen und kreative Schreibaufträge bleiben lokal.
 - **Nachdenken:** schaltet natives Modell-Reasoning ein, sofern das ausgewählte Modell es unterstützt (aktuell insbesondere Qwen3 und DeepSeek-R1). Die UI zeigt Fortschritt und die abschließende Antwort, keine verborgenen internen Gedankengänge.
 - **Deep Research:** führt mehrere öffentliche Websuchen aus, öffnet eine begrenzte Anzahl öffentlicher HTTPS-Quellen, extrahiert begrenzte Textauszüge und lässt das lokale Modell eine quellenbasierte Analyse erstellen. Die verwendeten Quellen werden anschließend angezeigt.
 - **Coding:** verwendet einen Coding-orientierten Systemprompt für HTML, CSS, JavaScript/TypeScript, React, Node.js, Python, Lua/Luau, Java, C#, C/C++, Go, Rust, PHP, Ruby, SQL, JSON, YAML, XML und PowerShell. Für dateiübergreifende Projektarbeit ist das Coding Studio vorgesehen.
 
 Deep Research ist keine LLM-Cloud-API, benötigt jedoch normales Internet und sendet Suchbegriffe an DuckDuckGo sowie Seitenabrufe an die ausgewählten öffentlichen Websites. Private, lokale und reservierte Netzwerkziele werden blockiert. Inhalte der gefundenen Seiten werden als nicht vertrauenswürdige Quelldaten behandelt.
+
+### Automatische Begriffs- und Kontextrecherche
+- Bei Faktenfragen wie „Was ist X?“ und kurzen Themenangaben wie „Minecraft Server“ sucht Tasse AI automatisch im Internet, auch außerhalb des Deep-Research-Modus.
+- Vor der Suche wertet ein lokaler Modellschritt den bisherigen Gesprächsverlauf aus. Er erstellt Suchanfragen, behält die Originalschreibweise bei und kann eine mögliche Tippfehler-Variante als zusätzliche Suche prüfen.
+- Die Antwort gleicht Treffer mit dem Gesprächskontext ab. Wenn ein Name mehrere Bedeutungen haben kann oder keine zuverlässigen Treffer auftauchen, soll Tasse AI nachfragen statt eine Bedeutung zu erfinden.
+- Suchbegriffe (nicht der vollständige Chatverlauf) werden an DuckDuckGo gesendet. Die lokale Ollama-KI erstellt die Suchanfragen und formuliert die Antwort; es wird keine externe LLM-API verwendet. Ausgewählte öffentliche Webseiten werden abgerufen und als nicht vertrauenswürdige Quelldaten behandelt.
+- Begrüßungen und erkennbare kreative Erstellungsaufträge lösen keine automatische Websuche aus.
 
 ## Bestehende Funktionen aus 0.3.0 Alpha
 
