@@ -677,13 +677,16 @@ class ClipStudioService {
     let message;
     if (source.provider === 'youtube') {
       officialPage = 'https://studio.youtube.com/';
-      message = 'YouTube Studio wurde geöffnet. Melde dich dort an und lade nur ein Video herunter, für das YouTube dir die offizielle Downloadfunktion anbietet. Wähle die gespeicherte Datei danach hier aus; Analyse und TikTok-Export laufen automatisch.';
+      message = 'YouTube Studio wurde geöffnet. Melde dich dort an und lade nur ein eigenes hochgeladenes Video herunter, für das YouTube dir die offizielle Downloadfunktion anbietet. Tasse AI erkennt die fertige Datei anschließend automatisch im Windows-Downloads-Ordner.';
+    } else if (source.provider === 'vimeo') {
+      officialPage = source.url;
+      message = 'Vimeo wurde geöffnet. Melde dich an und nutze den Download-Button nur, wenn der Eigentümer den Download freigegeben hat. Tasse AI erkennt die fertige Datei anschließend automatisch im Windows-Downloads-Ordner.';
     } else if (source.kind === 'twitch-clip') {
       officialPage = 'https://dashboard.twitch.tv/content/clips';
-      message = 'Der Twitch Clip Manager wurde geöffnet. Nutze dort die offizielle Downloadfunktion, sofern sie für diesen Clip verfügbar ist. Wähle die gespeicherte Datei danach hier aus; Analyse und TikTok-Export laufen automatisch.';
+      message = 'Der Twitch Clip Manager wurde geöffnet. Nutze dort die offizielle Downloadfunktion, sofern sie für diesen Clip verfügbar ist. Tasse AI erkennt die fertige Datei anschließend automatisch im Windows-Downloads-Ordner.';
     } else {
       officialPage = 'https://dashboard.twitch.tv/content/video-producer';
-      message = 'Der Twitch Video Producer wurde geöffnet. Nutze dort die offizielle Downloadfunktion für dein eigenes bzw. autorisiertes VOD. Wähle die gespeicherte Datei danach hier aus; Analyse und TikTok-Export laufen automatisch.';
+      message = 'Der Twitch Video Producer wurde geöffnet. Nutze dort die offizielle Downloadfunktion für dein eigenes bzw. autorisiertes VOD. Tasse AI erkennt die fertige Datei anschließend automatisch im Windows-Downloads-Ordner.';
     }
     return {
       provider: source.provider,
