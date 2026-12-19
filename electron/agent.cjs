@@ -162,6 +162,10 @@ REGELN ZU TOOLS
 
 Verwende keine weiteren Toolnamen, Argumente oder Schlüssel. Wenn Informationen fehlen oder ein sicherer nächster Schritt nicht möglich ist, beende mit einer verständlichen Rückfrage in summary.`;
 
+const PROJECT_CONTEXT_IGNORED_DIRS = new Set([
+  '.git', '.hg', '.svn', 'node_modules', 'vendor', 'dist', 'build', 'out',
+  'target', 'coverage', 'release', '.venv', 'venv', '__pycache__',
+]);
 const PROJECT_CONTEXT_PRIORITY = new Map([
   ['package.json', 0],
   ['pyproject.toml', 1],
@@ -192,6 +196,7 @@ function selectProjectContextFiles(filePaths, maxFiles = 6) {
   const candidates = [...new Set(filePaths.filter(item => typeof item === 'string' && item.trim()))]
     .map(relativePath => {
       const normalized = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
+      if (normalized.split('/').some(part => PROJECT_CONTEXT_IGNORED_DIRS.has(part.toLowerCase()))) return null;
       const basename = normalized.split('/').pop().toLowerCase();
       let priority = PROJECT_CONTEXT_PRIORITY.get(basename);
       if (priority === undefined && /\.csproj$/i.test(basename)) priority = 1;
