@@ -89,7 +89,8 @@ test('chat exposes Schnell, Nachdenken, Deep Research and Coding modes with expl
   const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
   for (const mode of ["id: 'fast'", "id: 'think'", "id: 'research'", "id: 'coding'"]) assert.ok(chatView.includes(mode), `missing mode ${mode}`);
   assert.match(services, /think: opts\.thinking === true && modelSupportsThinking\(model\)/);
-  assert.match(chatView, /thinking: mode === 'think' \|\| mode === 'research'/);
+  assert.match(chatView, /thinking: mode !== 'fast'/);
+  assert.match(main, /thinking: mode !== 'fast' \\|\\| input\\.thinking === true/);
   assert.match(main, /mode === 'research'\s*\?/);
   assert.match(chatView, /tasse\.context/);
 });
