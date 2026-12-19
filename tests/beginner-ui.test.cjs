@@ -1,0 +1,44 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.join(__dirname, '..');
+
+test('Clip Studio opens in a guided beginner view with five vertical clips preselected', () => {
+  const view = fs.readFileSync(path.join(root, 'src', 'views', 'ClipStudioView.jsx'), 'utf8');
+  assert.match(view, /const \[simpleMode, setSimpleMode\] = useState\(true\)/);
+  assert.match(view, /const \[clipCount, setClipCount\] = useState\('5'\)/);
+  assert.match(view, /const \[format, setFormat\] = useState\('vertical'\)/);
+  assert.match(view, /Schritt 1 · Video auswählen/);
+  assert.match(view, /Schritt 2 · Highlights finden/);
+  assert.match(view, /Highlights für mich finden/);
+  assert.match(view, /!simpleMode && <div className="clip-options">/);
+  assert.match(view, /!simpleMode && <div className="clip-enhanced-options">/);
+  assert.match(view, /Jetzt einrichten/);
+});
+
+test('Coding Studio opens in simple mode with task starters and hides the file explorer by default', () => {
+  const view = fs.readFileSync(path.join(root, 'src', 'views', 'CodingView.jsx'), 'utf8');
+  assert.match(view, /const \[simpleMode, setSimpleMode\] = useState\(true\)/);
+  assert.match(view, /Eine Website erstellen/);
+  assert.match(view, /Einen Fehler beheben/);
+  assert.match(view, /Mein Spiel verbessern/);
+  assert.match(view, /Code erklären lassen/);
+  assert.match(view, /!simpleMode && <div className="coding-grid">/);
+  assert.match(view, /!simpleMode && <div className="workspace-feature-bar">|workspace && !simpleMode && <div className="workspace-feature-bar">/);
+  assert.match(view, /Für mich erledigen/);
+  assert.match(view, /Änderung übernehmen/);
+  assert.match(view, /Expertenansicht/);
+});
+
+test('Chat welcome teaches beginners how to import a video and find coding help', () => {
+  const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'src', 'App.jsx'), 'utf8');
+  assert.match(chat, /Du hast ein Video/);
+  assert.match(chat, /Mach TikTok-Clips daraus/);
+  assert.match(chat, /Du möchtest etwas programmieren/);
+  assert.match(app, /label: 'Code-Hilfe'/);
+  assert.match(app, /label: 'Video-Clips'/);
+});
