@@ -538,7 +538,7 @@ class AgentService {
 }
 
 function taskNeedsImplementation(task) {
-  return /\b(?:baue?n?|erstelle?n?|erzeuge?n?|entwickle?n?|programmiere?n?|implementiere?n?|füge\s+.+\s+hinzu|einbauen|hinzufügen|ändere?n?|repariere?n?|behebe?n?|überarbeite?n?|verbessere?n?|mache?n?|schreibe?n?)\b/i.test(String(task || ''));
+  return /\b(?:baue?n?|erstelle?n?|erzeuge?n?|entwickle?n?|programmiere?n?|implementiere?n?|füge\s+.+\s+hinzu|einbauen|hinzufügen|ändere?n?|repariere?n?|behebe?n?|überarbeite?n?|verbessere?n?|mache?n?|schreibe?n?|add(?:s|ed|ing)?|create(?:s|d|ing)?|build(?:s|ing)?|implement(?:s|ed|ing)?|generate(?:s|d|ing)?|change(?:s|d|ing)?|fix(?:es|ed|ing)?|write|writes|writing|make|makes|making)\b/i.test(String(task || ''));
 }
 
 function validateCompletionReview(value, planSteps, readPaths, proposalPaths, requiresImplementation = false, proposalReviewStatuses = []) {
