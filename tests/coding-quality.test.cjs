@@ -134,7 +134,7 @@ test('project context selection is bounded, deterministic and ignores ordinary s
     'next.config.js',
     'tsconfig.json',
     'package.json',
-  ], 3), ['package.json', 'tsconfig.json', 'vite.config.ts']);
+  ], 3), ['package.json', 'tsconfig.json', 'next.config.js']);
   assert.deepEqual(selectProjectContextFiles(null), []);
   assert.deepEqual(selectProjectContextFiles(['src/index.js']), []);
 });
