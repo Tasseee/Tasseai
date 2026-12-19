@@ -7,6 +7,7 @@ import {
 import Markdown from '../components/Markdown.jsx';
 import { createAssistantFilePayload, createCodeFilePayload } from '../utils/artifact-content.mjs';
 import { buildChatIntentGuidance, shouldAutoResearch } from '../utils/chat-intent.mjs';
+import { extractSupportedClipLink, shouldStartClipWorkflow } from '../utils/video-link.mjs';
 import Generating from '../components/Generating.jsx';
 
 const CHAT_MODEL = 'qwen3:4b';
@@ -98,6 +99,51 @@ export default function ChatView({ health, onOpenSettings }) {
     if (event.type === 'complete' || event.type === 'cancelled') { if (event.type === 'complete' && Array.isArray(event.result?.sources)) setResearchSources(event.result.sources); doneEarly.current.add(event.id); activeId.current = null; pending.current = false; setBusy(false); setResearchStatus(''); }
     if (event.type === 'error') { doneEarly.current.add(event.id); activeId.current = null; pending.current = false; setBusy(false); setResearchStatus(''); setError(event.message); }
   }), []);
+  useEffect(() => window.tasse.onClipDownloadEvent(event => {
+    const flow = clipWorkflowRef.current;
+    if (!flow?.awaitingDownload) return;
+    const finish = message => {
+      setMessages(old => old.map(item => item.id === flow.assistantId ? { ...item, content: message } : item));
+      clipWorkflowRef.current = null;
+      setBusy(false);
+      setResearchStatus('');
+    };
+    if (event.type === 'waiting') {
+      setResearchStatus('Warte auf den MP4-Download im Windows-Downloads-Ordner …');
+      return;
+    }
+    if (event.type === 'candidate-rejected') {
+      setResearchStatus('Die neue Datei war kein lesbares Video. Tasse AI wartet weiter auf die MP4 …');
+      return;
+    }
+    if (event.type === 'timeout') {
+      finish('Der Download wurde nicht im Windows-Downloads-Ordner erkannt. Speichere die MP4 dort oder öffne das Clip Studio und wähle sie manuell aus.');
+      return;
+    }
+    if (event.type === 'error') {
+      finish('Der Download-Ordner konnte nicht überwacht werden: ' + (event.message || 'Unbekannter Fehler') + '. Öffne das Clip Studio und wähle die MP4 manuell aus.');
+      return;
+    }
+    if (event.type === 'complete' && event.video?.path) {
+      flow.awaitingDownload = false;
+      setResearchStatus('MP4 erkannt. Die lokale Highlight-Analyse startet …');
+      const availableVision = (health?.models || []).find(item => /vision|qwen.*vl|\\bvl\\b|moondream|llava|gemma4/i.test(item.name));
+      void window.tasse.startClipAnalysis({
+        videoPath: event.video.path,
+        model,
+        profile: flow.profile || 'universal',
+        clipCount: 5,
+        minDuration: 15,
+        maxDuration: 60,
+        contextLength: 4096,
+        visual: Boolean(availableVision),
+        visionModel: availableVision?.name || 'qwen2.5vl:3b',
+        frameInterval: 5,
+      }).then(started => {
+        if (clipWorkflowRef.current === flow) flow.jobId = started.jobId;
+      }).catch(error => finish('Die lokale Videoanalyse konnte nicht gestartet werden: ' + (error.message || 'Unbekannter Fehler')));
+    }
+  }), [model, health?.models]);
   useEffect(() => window.tasse.onClipEvent(event => {
     const flow = clipWorkflowRef.current;
     if (!flow) return;
@@ -131,11 +177,14 @@ export default function ChatView({ health, onOpenSettings }) {
           const candidates = Array.isArray(event.candidates) ? event.candidates : [];
           if (!candidates.length) throw new Error('Es wurden keine passenden Highlights gefunden. Probiere ein anderes Video oder öffne das Clip Studio für weitere Einstellungen.');
           setResearchStatus(candidates.length + ' Highlights gefunden. TikTok-Clips werden gerendert …');
-          const result = await window.tasse.exportClips({
+          const result = await window.tasse.autoExportClips({
             jobId: event.jobId,
             clipIds: candidates.map(item => item.id),
             format: 'vertical',
             burnSubtitles: true,
+            edits: {},
+            includeStreamerCam: true,
+            effectPreset: 'auto',
           });
           if (!result) {
             finish('Die Analyse war fertig, aber der Export wurde abgebrochen. Es wurde nichts auf TikTok veröffentlicht.');
@@ -144,7 +193,7 @@ export default function ChatView({ health, onOpenSettings }) {
           const clipList = (result.clips || []).map((clip, index) =>
             `${index + 1}. **${clip.title}** · ${Math.round(clip.start)}–${Math.round(clip.end)} s · Highlight-Score ${clip.score}/100${clip.burnedInSubtitles ? ' · Untertitel eingebrannt' : ' · SRT separat'}`
           ).join('\n');
-          const warningText = [...flow.warnings, ...(result.clips || []).map(item => item.subtitleWarning).filter(Boolean)].filter(Boolean);
+          const warningText = [...flow.warnings, ...(result.clips || []).flatMap(item => [item.subtitleWarning, item.cameraOverlayWarning]).filter(Boolean)].filter(Boolean);
           const content = `**Deine TikTok-Clips sind vorbereitet.**\n\n${(result.clips || []).length} vertikale Clips wurden erstellt:\n\n${clipList}\n\nExportordner: \`${result.outputDirectory}\`\n\nÖffne den Ordner und kontrolliere Bildausschnitt, Untertitel und Beschreibung. Über den Button **TikTok öffnen** kannst du die offizielle Upload-Seite öffnen. Die Veröffentlichung bestätigst du selbst in TikTok. Lade nur Videos hoch, die dir gehören oder für die du eine Erlaubnis hast.${warningText.length ? '\n\n**Hinweise:**\n' + warningText.map(item => '- ' + item).join('\n') : ''}`;
           finish(content, { tiktokExportReady: true, videoOutput: result.outputDirectory, videoCount: (result.clips || []).length });
           await window.tasse.openClipOutput(result.outputDirectory).catch(() => undefined);
@@ -232,8 +281,56 @@ export default function ChatView({ health, onOpenSettings }) {
     catch (e) { setError(e.message || 'Exportordner konnte nicht geöffnet werden.'); }
   }, []);
 
+  const startLinkedClipWorkflow = useCallback(async (prompt, sourceUrl) => {
+    if (!connected || !modelAvailable) {
+      setError('Das lokale Chat-Modell ist nicht verfügbar. Öffne zuerst die Einstellungen und prüfe Ollama.');
+      return;
+    }
+    const confirmed = window.confirm('Tasse AI öffnet Yout.com für YouTube oder Clipsey für Twitch. Bestätige, dass du die schriftliche Erlaubnis des Creators hast, dieses Video herunterzuladen und daraus Clips zu erstellen.');
+    if (!confirmed) return;
+
+    setError('');
+    setResearchStatus('Prüfe lokale Clip-Werkzeuge …');
+    setBusy(true);
+    let assistantId = '';
+    try {
+      const toolStatus = await window.tasse.clipStatus();
+      if (!toolStatus?.ready) throw new Error('FFmpeg, FFprobe, whisper-cli und ein GGML-Whisper-Modell müssen zuerst im Clip Studio eingerichtet sein.');
+
+      const user = { id: crypto.randomUUID(), role: 'user', content: prompt, createdAt: Date.now() };
+      assistantId = crypto.randomUUID();
+      const assistant = { id: assistantId, role: 'assistant', content: 'Video-Link erkannt. Tasse AI öffnet den passenden Download-Dienst und wartet auf die MP4-Datei …', createdAt: Date.now() };
+      setMessages(old => [...old, user, assistant].slice(-100));
+      setInput('');
+      const profile = /minecraft|gaming|gameplay|spiel/i.test(prompt) ? 'gaming' : 'universal';
+      const flow = { assistantId, jobId: null, warnings: [], exporting: false, awaitingDownload: true, profile };
+      clipWorkflowRef.current = flow;
+      setResearchStatus('Öffne den passenden Download-Dienst …');
+      const result = await window.tasse.openClipSourcePage({ url: sourceUrl, rightsConfirmed: true });
+      if (clipWorkflowRef.current === flow) {
+        setResearchStatus((result?.message || 'Download-Dienst geöffnet.') + (result?.downloadDirectory ? ' Zielordner: ' + result.downloadDirectory : ''));
+      }
+    } catch (error) {
+      if (assistantId) {
+        setMessages(old => old.map(item => item.id === assistantId
+          ? { ...item, content: 'Der Video-Workflow konnte nicht gestartet werden: ' + (error.message || 'Unbekannter Fehler') }
+          : item));
+      } else {
+        setError(error.message || 'Video-Workflow konnte nicht gestartet werden.');
+      }
+      clipWorkflowRef.current = null;
+      setBusy(false);
+      setResearchStatus('');
+    }
+  }, [connected, modelAvailable]);
+
   const send = useCallback(async (text = input) => {
     const prompt = text.trim(); if (!prompt || busy) return;
+    const sourceUrl = extractSupportedClipLink(prompt);
+    if (shouldStartClipWorkflow(prompt, sourceUrl)) {
+      await startLinkedClipWorkflow(prompt, sourceUrl);
+      return;
+    }
     if (attachedVideo && /(tiktok|clips?|shorts?|reels?|highlights?)/i.test(prompt)) {
       await createTikTokClips(prompt, attachedVideo);
       return;
@@ -256,7 +353,7 @@ export default function ChatView({ health, onOpenSettings }) {
       if (doneEarly.current.has(result.id)) { doneEarly.current.delete(result.id); pending.current = false; activeId.current = null; }
       else { activeId.current = result.id; pending.current = false; }
     } catch (e) { pending.current = false; activeId.current = null; setBusy(false); setError(e.message || 'Die lokale KI konnte nicht antworten.'); }
-  }, [input, busy, messages, model, mode, connected, modelAvailable, memory, attachedVideo, createTikTokClips]);
+  }, [input, busy, messages, model, mode, connected, modelAvailable, memory, attachedVideo, createTikTokClips, startLinkedClipWorkflow]);
 
   const stop = async () => {
     if (clipWorkflowRef.current?.jobId) {
@@ -317,14 +414,14 @@ export default function ChatView({ health, onOpenSettings }) {
     {historyOpen && <aside className="chat-popover history-popover"><div className="popover-heading"><strong>Gesprächsverlauf</strong><button onClick={() => setHistoryOpen(false)}><X size={14}/></button></div>{history.length ? history.map(item => <button className={`history-item ${item.id === conversationId ? 'selected' : ''}`} key={item.id} onClick={() => loadConversation(item.id)}><span><strong>{item.title}</strong><small>{new Date(item.updatedAt).toLocaleString()} · {item.messageCount} Nachrichten</small></span><i onClick={event => deleteConversation(item.id, event)} role="button" title="Gespräch löschen"><Trash2 size={13}/></i></button>) : <p className="popover-empty">Noch keine gespeicherten Gespräche.</p>}</aside>}
     {memoryOpen && <aside className="chat-popover memory-popover"><div className="popover-heading"><strong>Dein Gedächtnis</strong><button onClick={() => setMemoryOpen(false)}><X size={14}/></button></div><p className="memory-help">Speichere Hinweise, die Tasse AI bei zukünftigen Gesprächen berücksichtigen soll. Nichts wird ohne deine Aktion gespeichert.</p><textarea value={memoryDraft} onChange={event => setMemoryDraft(event.target.value)} placeholder="Zum Beispiel: Ich programmiere hauptsächlich in Luau …" rows={3}/><button className="primary-button memory-add" onClick={addMemory} disabled={!memoryDraft.trim()}><Check size={13}/> Notiz speichern</button><div className="memory-list">{memory.map(item => <article key={item.id}><p>{item.text}</p><button onClick={() => removeMemory(item.id)} title="Notiz löschen"><Trash2 size={13}/></button></article>)}</div></aside>}
     <div className="chat-scroll">
-      {messages.length === 0 ? <div className="welcome"><div className="welcome-orb"><Sparkles size={27}/></div><div className="eyebrow">DEIN LOKALER KI-ASSISTENT</div><h2>{mode === 'research' ? <>Was sollen wir<br/><span>recherchieren?</span></> : mode === 'coding' ? <>Was wollen wir<br/><span>entwickeln?</span></> : mode === 'think' ? <>Lass uns etwas<br/><span>durchdenken.</span></> : <>Was machen wir<br/><span>heute zusammen?</span></>}</h2><p>{mode === 'research' ? 'Stelle eine Frage. Tasse AI sucht passende Webseiten und erklärt dir die Ergebnisse.' : mode === 'coding' ? 'Sag einfach, was du bauen möchtest. Für Änderungen an mehreren Projektdateien öffne die Code-Hilfe.' : mode === 'think' ? 'Für schwierige Fragen nimmt sich Tasse AI etwas mehr Zeit und prüft verschiedene Möglichkeiten.' : 'Du kannst Fragen stellen, Ideen sammeln, Texte und Dateien erstellen oder dir beim Programmieren helfen lassen.'}</p><div className="suggestions">{(mode === 'research' ? ['Erkläre mir ein aktuelles Thema einfach','Finde gute Lernquellen für Programmieren','Vergleiche zwei Programme für mich'] : mode === 'coding' ? ['Hilf mir, eine Website zu erstellen','Erkläre mir diesen Code ganz einfach','Finde heraus, warum mein Programm nicht startet'] : ['Schreib mir eine schöne Website','Erkläre mir ein schwieriges Thema einfach','Gib mir Ideen für ein Spiel oder Projekt']).map(s => <button key={s} onClick={() => send(s)}>{s}</button>)}</div><div className="welcome-clip-hint"><Video size={15}/><span><strong>Du hast ein Video?</strong> Klicke unten auf „Video importieren“ und schreibe danach „Mach TikTok-Clips daraus“.</span></div><div className="welcome-coding-hint"><Code2 size={15}/><span><strong>Du möchtest etwas programmieren?</strong> Öffne links die Code-Hilfe. Dort führt dich Tasse AI Schritt für Schritt.</span></div></div> : messages.map(m => <article className={`message ${m.role}`} key={m.id}><div className="message-avatar">{m.role === 'assistant' ? <div className="mini-logo">T</div> : 'Du'}</div><div className="message-body"><div className="message-name">{m.role === 'assistant' ? 'Tasse AI' : 'Du'}</div>{m.role === 'assistant' ? (m.content ? <Markdown onSaveCode={saveCodeFile}>{m.content}</Markdown> : busy ? <Generating label={researchStatus || 'Antwort wird erstellt'} /> : null) : <p className="user-message-text">{m.content}</p>}{m.role === 'assistant' && m.content && <div className="message-tools"><button className="subtle-button copy-answer" onClick={() => navigator.clipboard.writeText(m.content)}><Copy size={13}/> Kopieren</button><button className="subtle-button" onClick={() => saveAssistantFile(m.content)}><Download size={13}/> Als Datei speichern</button><button className="subtle-button" onClick={() => speak(m.content)}><Volume2 size={13}/> Vorlesen</button>{m.tiktokExportReady && <><button className="subtle-button" onClick={() => openVideoOutput(m.videoOutput)}><Download size={13}/> Exportordner</button><button className="subtle-button" onClick={openTikTokUpload}><ExternalLink size={13}/> TikTok öffnen</button></>}</div>}</div></article>)}
+      {messages.length === 0 ? <div className="welcome"><div className="welcome-orb"><Sparkles size={27}/></div><div className="eyebrow">DEIN LOKALER KI-ASSISTENT</div><h2>{mode === 'research' ? <>Was sollen wir<br/><span>recherchieren?</span></> : mode === 'coding' ? <>Was wollen wir<br/><span>entwickeln?</span></> : mode === 'think' ? <>Lass uns etwas<br/><span>durchdenken.</span></> : <>Was machen wir<br/><span>heute zusammen?</span></>}</h2><p>{mode === 'research' ? 'Stelle eine Frage. Tasse AI sucht passende Webseiten und erklärt dir die Ergebnisse.' : mode === 'coding' ? 'Sag einfach, was du bauen möchtest. Für Änderungen an mehreren Projektdateien öffne die Code-Hilfe.' : mode === 'think' ? 'Für schwierige Fragen nimmt sich Tasse AI etwas mehr Zeit und prüft verschiedene Möglichkeiten.' : 'Du kannst Fragen stellen, Ideen sammeln, Texte und Dateien erstellen oder dir beim Programmieren helfen lassen.'}</p><div className="suggestions">{(mode === 'research' ? ['Erkläre mir ein aktuelles Thema einfach','Finde gute Lernquellen für Programmieren','Vergleiche zwei Programme für mich'] : mode === 'coding' ? ['Hilf mir, eine Website zu erstellen','Erkläre mir diesen Code ganz einfach','Finde heraus, warum mein Programm nicht startet'] : ['Schreib mir eine schöne Website','Erkläre mir ein schwieriges Thema einfach','Gib mir Ideen für ein Spiel oder Projekt']).map(s => <button key={s} onClick={() => send(s)}>{s}</button>)}</div><div className="welcome-clip-hint"><Video size={15}/><span><strong>Du hast ein Video?</strong> Füge einen YouTube- oder Twitch-Link direkt hier ein. Tasse AI öffnet Yout.com oder Clipsey und startet Schnitt sowie TikTok-Export, sobald die MP4 gespeichert ist. Lokale Dateien kannst du weiterhin über „Video importieren“ hinzufügen.</span></div><div className="welcome-coding-hint"><Code2 size={15}/><span><strong>Du möchtest etwas programmieren?</strong> Öffne links die Code-Hilfe. Dort führt dich Tasse AI Schritt für Schritt.</span></div></div> : messages.map(m => <article className={`message ${m.role}`} key={m.id}><div className="message-avatar">{m.role === 'assistant' ? <div className="mini-logo">T</div> : 'Du'}</div><div className="message-body"><div className="message-name">{m.role === 'assistant' ? 'Tasse AI' : 'Du'}</div>{m.role === 'assistant' ? (m.content ? <Markdown onSaveCode={saveCodeFile}>{m.content}</Markdown> : busy ? <Generating label={researchStatus || 'Antwort wird erstellt'} /> : null) : <p className="user-message-text">{m.content}</p>}{m.role === 'assistant' && m.content && <div className="message-tools"><button className="subtle-button copy-answer" onClick={() => navigator.clipboard.writeText(m.content)}><Copy size={13}/> Kopieren</button><button className="subtle-button" onClick={() => saveAssistantFile(m.content)}><Download size={13}/> Als Datei speichern</button><button className="subtle-button" onClick={() => speak(m.content)}><Volume2 size={13}/> Vorlesen</button>{m.tiktokExportReady && <><button className="subtle-button" onClick={() => openVideoOutput(m.videoOutput)}><Download size={13}/> Exportordner</button><button className="subtle-button" onClick={openTikTokUpload}><ExternalLink size={13}/> TikTok öffnen</button></>}</div>}</div></article>)}
       {researchSources.length > 0 && <section className="research-sources"><div className="research-sources-title"><BookOpen size={14}/> Verwendete Quellen ({researchSources.length})</div>{researchSources.map((source, index) => <a key={`${source.url}-${index}`} href={source.url} target="_blank" rel="noreferrer"><span>[{index + 1}] {source.title || source.url}</span><small>{source.pageStatus || source.url}</small></a>)}</section>}
       <div ref={bottom}/>
     </div>
     {fileNotice && <div className="inline-notice"><Download size={13}/>{fileNotice}</div>}
     {error && <div className="inline-error">{error}</div>}
     {(!connected || (connected && !modelAvailable)) && <div className="offline-banner"><Cpu size={16}/> {!connected ? 'Ollama ist noch nicht verbunden.' : `Das ausgewählte Modell ${model} ist nicht lokal installiert.`} Starte Start-TasseAI.cmd erneut, um Ollama zu starten oder das lokale Modell zu installieren. <button onClick={onOpenSettings}>Einstellungen öffnen</button></div>}
-    <form className={`composer${busy ? ' working' : ''}`} onSubmit={event => { event.preventDefault(); send(); }}>{busy && <div className="tg-track"><i /></div>}{attachedVideo && <div className="chat-video-attachment"><Video size={15}/><span><strong>{attachedVideo.name}</strong><small>{Math.round(attachedVideo.duration)} Sekunden · bereit für die lokale Clip-Analyse</small></span><button type="button" onClick={() => setAttachedVideo(null)} title="Video entfernen"><X size={14}/></button></div>}<textarea ref={textarea} value={input} onChange={event => setInput(event.target.value)} placeholder={mode === 'research' ? 'Stelle eine Forschungsfrage …' : mode === 'coding' ? 'Beschreibe dein Coding-Problem …' : attachedVideo ? 'Schreibe: Mach TikTok-Clips daraus …' : 'Schreibe Tasse AI eine Nachricht …'} rows={2} disabled={!connected || !modelAvailable || busy} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/><div className="composer-bottom"><span><kbd>Enter</kbd> senden · <kbd>Shift + Enter</kbd> neue Zeile · {model}</span><div className="composer-actions"><button type="button" className="subtle-button" onClick={importChatVideo} disabled={busy} title="Video lokal importieren"><Video size={14}/> Video importieren</button>{(window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" className={`subtle-button voice-button ${listening ? 'active' : ''}`} onClick={() => listening ? recognitionRef.current?.stop() : startVoiceInput()} title="Spracherkennung (Windows-/Chromium-Sprachdienst möglich)"><Mic size={14}/>{listening ? 'Aufnahme stoppen' : 'Sprechen'}</button>}{busy ? <button type="button" className="send-button stop-button" onClick={stop}><Square size={14} fill="currentColor"/> Stoppen</button> : <button className="send-button" disabled={!input.trim() || !connected || !modelAvailable}><ArrowUp size={17}/></button>}</div></div></form>
+    <form className={`composer${busy ? ' working' : ''}`} onSubmit={event => { event.preventDefault(); send(); }}>{busy && <div className="tg-track"><i /></div>}{attachedVideo && <div className="chat-video-attachment"><Video size={15}/><span><strong>{attachedVideo.name}</strong><small>{Math.round(attachedVideo.duration)} Sekunden · bereit für die lokale Clip-Analyse</small></span><button type="button" onClick={() => setAttachedVideo(null)} title="Video entfernen"><X size={14}/></button></div>}<textarea ref={textarea} value={input} onChange={event => setInput(event.target.value)} placeholder={mode === 'research' ? 'Stelle eine Forschungsfrage …' : mode === 'coding' ? 'Beschreibe dein Coding-Problem …' : attachedVideo ? 'Schreibe: Mach TikTok-Clips daraus …' : 'Frage stellen oder YouTube-/Twitch-Link einfügen …'} rows={2} disabled={!connected || !modelAvailable || busy} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/><div className="composer-bottom"><span><kbd>Enter</kbd> senden · <kbd>Shift + Enter</kbd> neue Zeile · {model}</span><div className="composer-actions"><button type="button" className="subtle-button" onClick={importChatVideo} disabled={busy} title="Video lokal importieren"><Video size={14}/> Video importieren</button>{(window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" className={`subtle-button voice-button ${listening ? 'active' : ''}`} onClick={() => listening ? recognitionRef.current?.stop() : startVoiceInput()} title="Spracherkennung (Windows-/Chromium-Sprachdienst möglich)"><Mic size={14}/>{listening ? 'Aufnahme stoppen' : 'Sprechen'}</button>}{busy ? <button type="button" className="send-button stop-button" onClick={stop}><Square size={14} fill="currentColor"/> Stoppen</button> : <button className="send-button" disabled={!input.trim() || !connected || !modelAvailable}><ArrowUp size={17}/></button>}</div></div></form>
     <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Keine externen LLM-APIs · Faktenfragen senden Suchbegriffe an DuckDuckGo; die Antwort-KI bleibt lokal. Sprachaufnahme kann Windows-/Chromium-Dienste nutzen</div>
   </section>;
 }
