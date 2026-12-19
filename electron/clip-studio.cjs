@@ -753,16 +753,25 @@ class ClipStudioService {
       const c = chunks[i];
       const transcript = c.segments.map(x => '[' + timestamp(x.start) + '–' + timestamp(x.end) + '] ' + x.text).join('\n');
       emit({ type: 'progress', message: 'Highlights ' + (i + 1) + '/' + chunks.length + ' werden ausgewertet …' });
-      const system = 'Du bist ein sorgfältiger Video-Editor. Analysiere nur dieses Transkript mit absoluten Zeitstempeln. ' +
-        PROFILES[profile] + ' Finde wirklich interessante, verständliche Ausschnitte. Nicht mitten im Satz schneiden. Nimm nötigen Kontext vor dem Höhepunkt und eine kurze Auflösung mit. ' +
-        'Gib höchstens 5 Kandidaten zurück. Start/Ende sind Sekunden ab Videobeginn. score ist redaktionelles Highlight-Potenzial, keine Viralitätsvorhersage. ' +
-        'Erfinde keine visuellen Ereignisse. Erstelle eine kurze passende Beschreibung und relevante Hashtags.';
+      const system = [
+        'Du bist ein erfahrener Kurzvideo-Editor und Story-Analyst. Analysiere nur das Transkript und die angegebenen absoluten Zeitstempel.',
+        PROFILES[profile],
+        'Wähle nur eigenständige, wirklich starke Momente mit erkennbarem Einstieg, verständlichem Kontext und einer Auflösung, Pointe oder klaren Erkenntnis.',
+        'Bevorzuge einen starken Hook in den ersten 1–3 Sekunden, eine nachvollziehbare Entwicklung und einen befriedigenden Endpunkt. Beginne nicht mitten in einem Satz und beende nicht vor der Reaktion oder dem Ergebnis.',
+        'Meide Begrüßungen, Füllwörter, lange Pausen, Wiederholungen, unvollständige Gedanken, reine Werbung und allgemeine Aussagen ohne konkreten Mehrwert.',
+        'Wähle lieber wenige gute Clips statt die Höchstzahl künstlich zu füllen. Mehrere Clips dürfen nicht denselben Moment mit leicht verschobenen Zeiten wiederholen.',
+        'Score-Skala: 90–100 außergewöhnlich klarer Hook plus starker Payoff; 75–89 sehr guter eigenständiger Moment; 60–74 brauchbar, aber weniger stark; unter 60 nicht empfehlen.',
+        'Gib höchstens 5 Kandidaten zurück. Start/Ende sind Sekunden ab Videobeginn. score ist redaktionelles Highlight-Potenzial, keine Viralitätsvorhersage.',
+        'Erfinde keine visuellen Ereignisse oder Aussagen. Erstelle einen passenden, konkreten Titel, eine kurze Beschreibung und nur thematisch relevante Hashtags.',
+        'Antworte ausschließlich gemäß JSON-Schema.',
+      ].join(' ');
       try {
         const raw = await this.ollama.completeJson(model, [
           { role: 'system', content: system },
           { role: 'user', content: 'Clipdauer ' + clamp(input.minDuration, 15, 90, 20) + '–' + clamp(input.maxDuration, 15, 90, 60) +
-            ' Sekunden. Video: ' + job.video.name + '. Abschnitt ' + c.start.toFixed(1) + '–' + c.end.toFixed(1) +
-            ' Sekunden.\nTRANSKRIPT:\n' + transcript }
+            ' Sekunden. Video: ' + job.video.name + '. Gesamtthema: ' + (job.videoAnalysis?.summary || 'nicht sicher bestimmt') +
+            '. Kategorie: ' + (job.videoAnalysis?.category || profile) + '. Abschnitt ' + c.start.toFixed(1) + '–' + c.end.toFixed(1) +
+            ' Sekunden. Wähle nur die stärksten eigenständigen Momente dieses Abschnitts.\nTRANSKRIPT:\n' + transcript }
         ], clamp(input.contextLength, 4096, 16384, 4096), job.controller.signal, SCHEMA);
         const parsed = JSON.parse(String(raw).replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''));
         found.push(...normaliseRows(parsed.highlights, c, job.video.duration,
@@ -773,7 +782,11 @@ class ClipStudioService {
         emit({ type: 'warning', message: 'Abschnitt ' + (i + 1) + ' übersprungen: ' + e.message });
       }
     }
-    job.candidates = removeOverlaps([...found, ...visualCandidates]).slice(0, clamp(input.clipCount, 1, 30, 8));
+    const minSeconds = clamp(input.minDuration, 15, 90, 20);
+    const maxSeconds = clamp(input.maxDuration, 15, 90, 60);
+    const alignedCandidates = [...found, ...visualCandidates].map(candidate =>
+      snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, job.video.duration));
+    job.candidates = selectDiverseCandidates(alignedCandidates, clamp(input.clipCount, 1, 30, 5), job.video.duration);
     if (!job.candidates.length) throw new Error('Keine gültigen Highlights erkannt. Wähle ein anderes Modell oder Profil.');
     await fs.writeFile(path.join(job.directory, 'analysis.json'), JSON.stringify({
       video: { name: job.video.name, duration: job.video.duration }, profile, segments,
