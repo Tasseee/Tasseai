@@ -32,4 +32,4 @@ Drei neue automatisierte UI-Tests prüfen:
 - Geführte Code-Hilfe als Standard, vier Beispielaufgaben und ausgeblendeten Datei-Explorer in der einfachen Ansicht.
 - Chat-Hinweise für Videoimport und Code-Hilfe sowie die verständlichen Navigationsnamen.
 
-Der neue CI-Lauf für diese UI-Änderungen wird ausgewertet; die zuletzt vollständig grüne vorherige Version hatte 60/60 Tests bestanden.
+Pull-Request-CI für Commit `bee821d5b5a949d8614b8450a8ebd3374280f52a` ist erfolgreich: **63 Tests bestanden, 0 fehlgeschlagen**. Vite-Produktionsbuild und Node-Syntaxchecks waren ebenfalls erfolgreich. Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50481116583
