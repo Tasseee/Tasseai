@@ -210,7 +210,7 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 **TikTok veröffentlicht nicht automatisch.** Tasse AI speichert keine TikTok-Zugangsdaten, verwendet keine inoffiziellen Upload-Automationen und drückt nicht selbst auf „Veröffentlichen“. Lade nur Videos hoch, die dir gehören oder für die du eine Erlaubnis hast.
 
 ### Grenzen und Voraussetzungen
-- FFmpeg, FFprobe, whisper.cpp und ein GGML-Whisper-Modell müssen im Clip Studio eingerichtet sein.
+- FFmpeg, FFprobe, whisper.cpp und das mehrsprachige GGML-Whisper-Modell werden beim Start über `Start-TasseAI.cmd` automatisch installiert und per SHA-256 geprüft. Gültige Installationen werden bei späteren Starts wiederverwendet.
 - Visuelle Analyse ist eine zeitlich begrenzte Bildstichprobe (höchstens 180 Bilder), keine lückenlose Echtzeit- oder Frame-by-frame-Erkennung.
 - Ohne `qwen2.5vl:3b` läuft die Chat-Videoanalyse nur über Transkript/Zeitstempel.
 - Automatisierte Tests prüfen Logik und UI-Build; echter Windows-11-Start, echte Videoverarbeitung und GPU-Auslastung müssen auf dem Ziel-PC geprüft werden.
@@ -223,13 +223,14 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 ### Video-Clips
 - Der Standardablauf hat nur zwei Hauptschritte: Video auswählen und Highlights finden.
 - Fünf Clips im Hochformat sind voreingestellt; Untertitel werden standardmäßig mit exportiert.
-- Technische Werkzeuge und Detailoptionen sind zunächst ausgeblendet. Wenn FFmpeg/Whisper noch nicht eingerichtet sind, zeigt die App einen klaren Hinweis und öffnet die einmalige Einrichtung auf Knopfdruck.
+- FFmpeg, FFprobe, whisper.cpp und Whisper-Modell werden bereits vor dem Öffnen der App automatisch eingerichtet. Im Clip Studio muss keine Programm- oder Modelldatei ausgewählt werden.
 - Nach dem Finden der Highlights sind die Vorschläge bereits ausgewählt. Du kannst auswählen/abwählen und die Clips speichern.
 - „Mehr Einstellungen“ öffnet Profil, Clipanzahl, Länge, Bildanalyse und weitere Details.
 
 ### Code-Hilfe
 - Statt sofort Dateibaum und Editor zu zeigen, fragt die einfache Ansicht zuerst: „Was soll Tasse AI für dich machen?“
 - Beispielaufgaben: Website erstellen, Fehler beheben, Spiel verbessern oder eine neue Funktion einbauen.
+- Für die Fehlersuche kannst du Stacktraces und Konsolenausgaben direkt in ein eigenes Debug-Feld einfügen.
 - Wähle einen Projektordner, beschreibe dein Ziel und starte mit „Für mich erledigen“.
 - Tasse AI zeigt seine Arbeit in verständlichen Schritten. Dateiänderungen bleiben Vorschläge und werden erst nach deiner Bestätigung übernommen.
 - Testbefehle erklären, dass sie Projektcode starten können, und benötigen weiterhin eine ausdrückliche Bestätigung.
@@ -296,3 +297,17 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 - Auf schmaleren App-Fenstern wird die Seitenleiste kompakt und zeigt die wichtigsten Symbole weiterhin direkt an.
 - Animationen werden reduziert, wenn Windows bzw. das Betriebssystem „Bewegung reduzieren“ aktiviert hat.
 - Die optionale Video-Bildanalyse erkennt unterstützte lokale Vision-Modelle auch dann, wenn Ollama sie erst nach dem Öffnen des Clip-Bereichs meldet. Eine manuell geänderte Auswahl bleibt erhalten.
+
+
+### Automatische Clip-Einrichtung
+- Beim Start über `Start-TasseAI.cmd` prüft Tasse AI FFmpeg, FFprobe, whisper.cpp und das Whisper-Modell.
+- Fehlende Dateien werden einmalig aus den offiziellen FFmpeg-/whisper.cpp-Releases und dem mehrsprachigen Whisper-Modell-Repository geladen.
+- Downloads werden mit SHA-256-Prüfsummen kontrolliert. Installierte Dateien liegen im Benutzerordner `%LOCALAPPDATA%\TasseAI`; beim nächsten Start werden gültige Dateien wiederverwendet.
+- Das Erstsetup lädt ungefähr 650–700 MB herunter. Internetzugang ist dafür nur beim ersten Einrichten bzw. bei beschädigten/fehlenden Dateien nötig.
+- Der Start kann ohne diese Komponenten nicht bis zur fertigen App fortfahren, falls der Download fehlschlägt. Die Setup-Logdatei nennt dann den Grund.
+
+### Code-Ausgabe speichern und Debugging
+- Jeder mehrzeilige Codeblock im Chat hat eine eigene Aktion **Als Datei speichern**. Sie speichert nur den Codeblock mit einer passenden Dateiendung, nicht den übrigen Antworttext.
+- Die bisherige Aktion **Als Datei speichern** unter der kompletten Chatantwort bleibt für ganze Antworten bestehen.
+- In der Code-Hilfe gibt es ein separates Feld für Fehlermeldungen, Stacktraces und Konsolenausgaben. Der Coding-Agent soll erst die Ursache nachvollziehen und danach eine kleine Korrektur samt passendem Test vorschlagen.
+- Test- und Build-Befehle benötigen weiterhin deine ausdrückliche Bestätigung; Vorschläge sind keine bereits ausgeführten Tests.
