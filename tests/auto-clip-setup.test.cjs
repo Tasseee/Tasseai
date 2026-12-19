@@ -21,7 +21,6 @@ test('one-click Windows setup automatically runs the clip tools installer before
   assert.match(installer, /FFmpeg-Builds\/FFmpeg-Builds/);
   assert.match(installer, /ggml-org\/whisper\.cpp/);
   assert.match(installer, /huggingface\.co\/ggerganov\/whisper\.cpp/);
-  assert.match(installer, /api\.github\.com\/repos\/yt-dlp\/yt-dlp\/releases\/latest/);
 });
 
 test('clip dependencies are integrity-checked and installed in a stable local user folder', () => {
@@ -78,10 +77,11 @@ test('FFmpeg startup validation drains full process output and records the real 
   assert.doesNotMatch(installer, /& \$FfmpegExe -version 2>&1 \| Select-Object -First 1/);
 });
 
-test('Clip Studio no longer asks the user to select four executable/model files', () => {
+test('Clip Studio does not ask users to choose executable/model files but accepts the official downloaded video', () => {
   const view = read('src/views/ClipStudioView.jsx');
-  assert.doesNotMatch(view, /Datei auswählen/);
+  assert.doesNotMatch(view, /FFmpeg.*Datei auswählen|Whisper.*Datei auswählen/);
   assert.doesNotMatch(view, /configureTool/);
+  assert.match(view, /Heruntergeladene Datei auswählen/);
   assert.match(view, /Status prüfen/);
   assert.match(view, /beim Start über Start-TasseAI\.cmd automatisch ein/);
 });
