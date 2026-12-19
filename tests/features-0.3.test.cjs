@@ -94,7 +94,7 @@ test('multi-agent completion is emitted only after the reviewer finishes', async
   };
   const fakeOllama = {
     async completeJson(_model, messages) {
-      if (messages[0].role === 'system' && messages[0].content.includes('Planner')) return JSON.stringify({ steps: ['Datei untersuchen', 'Änderung vorschlagen'] });
+      if (messages[0].role === 'system' && messages[0].content.includes('Planner')) return JSON.stringify({ steps: ['Datei untersuchen', 'Änderung vorschlagen', 'Änderung überprüfen'] });
       return JSON.stringify({ summary: 'Vorschlag sieht plausibel aus.', risks: [], followUps: ['npm test ausführen'] });
     },
   };
@@ -116,4 +116,45 @@ test('multi-agent completion is emitted only after the reviewer finishes', async
   assert.ok(reviewerDone >= 0);
   assert.ok(completed > reviewerDone);
   assert.equal(events[completed].runId, result.id);
+});
+
+
+test('multi-agent never reports completion when the coding agent still has open requirements', async () => {
+  const fakeAgent = {
+    start(_request, emit) {
+      const id = randomUUID();
+      queueMicrotask(() => emit({
+        type: 'needs_attention',
+        runId: id,
+        summary: 'Die unabhängige Abschlussprüfung hat offene Anforderungen gefunden.',
+        missingRequirements: ['Backend-Integration ist noch nicht belegt.'],
+      }));
+      return id;
+    },
+    cancel() {},
+  };
+  const fakeOllama = {
+    async completeJson(_model, messages) {
+      assert.match(messages[0].content, /Planner/);
+      return JSON.stringify({ steps: ['Projektstruktur untersuchen', 'Funktion implementieren', 'Integration überprüfen'] });
+    },
+  };
+  const service = new MultiAgentService(fakeAgent, fakeOllama, { list: () => [] });
+  const events = [];
+  const result = service.start({ workspaceId: randomUUID(), task: 'Baue Funktion mit Backend', model: 'qwen3:4b', contextLength: 4096, maxSteps: 48 }, event => events.push(event));
+  await new Promise((resolve, reject) => {
+    const started = Date.now();
+    const poll = () => {
+      if (events.some(event => event.type === 'needs_attention')) return resolve();
+      if (events.some(event => event.type === 'complete')) return reject(new Error('Multi-Agent meldete fälschlich Abschluss.'));
+      if (events.some(event => event.type === 'error')) return reject(new Error(events.find(event => event.type === 'error').message));
+      if (Date.now() - started > 2000) return reject(new Error('Multi-Agent-Test lief in ein Zeitlimit.'));
+      setTimeout(poll, 5);
+    };
+    poll();
+  });
+  const open = events.find(event => event.type === 'needs_attention');
+  assert.equal(open.runId, result.id);
+  assert.match(open.summary, /offene Anforderungen/);
+  assert.equal(events.some(event => event.type === 'complete'), false);
 });
