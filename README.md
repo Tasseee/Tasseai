@@ -288,3 +288,11 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 - Die Kamera wird im Hochformat als separates Feld neu angeordnet. Das ist keine perfekte Freistellung: Der ursprüngliche Bereich wird per FFmpeg-Delogo geglättet und kann dabei sichtbar weichgezeichnet sein.
 - Die Bild-Effekte sind leichte Farb-/Schärfe-Anpassungen, kein automatisches Filmschnitt-System mit Szenenwechseln, Motion-Tracking oder frei animierten Übergängen.
 - FFmpeg-Filter und Videoqualität müssen mit dem installierten Windows-Build auf dem Ziel-PC getestet werden.
+
+
+### Schnellnavigation und Bedienung
+- Mit **Strg+Umschalt+P** öffnest du die neue Schnellnavigation. Suche nach Chat, Code-Hilfe, Video-Clips oder Einstellungen.
+- Pfeiltasten wechseln den markierten Bereich, Enter öffnet ihn und Escape schließt die Palette.
+- Auf schmaleren App-Fenstern wird die Seitenleiste kompakt und zeigt die wichtigsten Symbole weiterhin direkt an.
+- Animationen werden reduziert, wenn Windows bzw. das Betriebssystem „Bewegung reduzieren“ aktiviert hat.
+- Die optionale Video-Bildanalyse erkennt unterstützte lokale Vision-Modelle auch dann, wenn Ollama sie erst nach dem Öffnen des Clip-Bereichs meldet. Eine manuell geänderte Auswahl bleibt erhalten.
