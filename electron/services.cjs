@@ -299,7 +299,7 @@ class OllamaService {
       buffer += decoder.decode(); if (buffer.trim()) { const item = JSON.parse(buffer.trim()); if (item.error) throw new Error(item.error); const piece=item.message?.content||''; if(piece) onDelta(piece); }
     } finally { reader.releaseLock(); }
   }
-  async chatWithTools(messages, opts, onDelta, onProgress, signal) {
+  async chatWithTools(messages, opts, onDelta = () => {}, onProgress = () => {}, signal) {
     const model = safeModel(opts.model);
     const { searchDuckDuckGo, fetchPublicResearchPage } = require('./features.cjs');
     const working = (Array.isArray(messages) ? messages : []).map(message => ({ ...message }));

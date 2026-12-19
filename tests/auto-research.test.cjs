@@ -109,7 +109,8 @@ test('normal ChatView requests automatic lookups and main process uses quickRese
   assert.match(chat, /autoResearch \}\);/);
   assert.match(chat, /setResearchSources\(\[\]\)/);
   assert.match(main, /ollama\.quickResearch\(messages, opts/);
-  assert.match(main, /mode === 'research' \|\| autoResearch \? result/);
+  assert.match(main, /Array\.isArray\(result\?\.sources\)/);
+  assert.match(main, /ollama\.chatWithTools\(messages, opts, onDelta, onProgress, controller\.signal\)/);
   assert.match(services, /Behalte die Originalschreibweise/);
   assert.match(services, /private oder persönliche Daten/);
   assert.match(services, /Wenn die Treffer keine belastbare Zuordnung erlauben/);
