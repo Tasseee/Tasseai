@@ -719,6 +719,10 @@ class ClipStudioService {
     const st = await fs.lstat(output);
     if (!st.isDirectory() || st.isSymbolicLink()) throw new Error('Exportordner ungültig.');
     const tools = await this.status();
+    const allowedEffects = ['auto', 'none', 'gaming', 'podcast', 'tutorial', 'reaction', 'vlog'];
+    const effectPreset = allowedEffects.includes(input.effectPreset) ? input.effectPreset : 'auto';
+    const effectFilter = resolveEffectFilter(effectPreset, job.videoAnalysis?.category || 'other');
+    const cameraInset = input.includeStreamerCam === false ? null : job.cameraInset;
     const folder = path.join(output, 'TasseAI-Clips-' + new Date().toISOString().replace(/[:.]/g, '-'));
     await fs.mkdir(folder);
     const result = [];
@@ -729,16 +733,35 @@ class ClipStudioService {
       const coverPath = path.join(folder, name + '-cover.jpg');
       const srtPath = path.join(folder, name + '.srt');
       const burnSubtitles = input.burnSubtitles !== false;
-      emit({ type: 'export-progress', message: 'Clip ' + (i + 1) + '/' + selected.length + ' wird gerendert …' });
-      const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
+      emit({ type: 'export-progress', message: 'Clip ' + (i + 1) + '/' + selected.length + ' wird mit Bild-Effekten vorbereitet …' });
+      const baseArgs = ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
         '-ss', item.start.toFixed(3), '-t', (item.end - item.start).toFixed(3)];
-      if (input.format !== 'original') args.push('-filter_complex',
-        '[0:v]scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=20:10[bg];[0:v]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[v]',
-        '-map', '[v]');
-      else args.push('-map', '0:v:0');
-      args.push('-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', workingPath);
-      await run(tools.tools.ffmpeg.path, args, { timeout: 3600000 });
+      const encoderArgs = ['-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', workingPath];
+      let cameraOverlayApplied = false;
+      let cameraOverlayWarning = null;
+      const smartCameraFilter = input.format !== 'original' && cameraInset
+        ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter)
+        : null;
+      const regularVerticalFilter = buildVerticalFilter(effectFilter);
+      let renderArgs = [...baseArgs];
+      if (input.format !== 'original') renderArgs.push('-filter_complex', smartCameraFilter || regularVerticalFilter, '-map', '[v]');
+      else {
+        if (effectFilter) renderArgs.push('-vf', effectFilter);
+        renderArgs.push('-map', '0:v:0');
+      }
+      renderArgs.push(...encoderArgs);
+      try {
+        await run(tools.tools.ffmpeg.path, renderArgs, { timeout: 3600000 });
+        cameraOverlayApplied = Boolean(smartCameraFilter);
+      } catch (error) {
+        if (!smartCameraFilter) throw error;
+        cameraOverlayWarning = 'Die erkannte Streamer-Kamera konnte nicht separat eingesetzt werden. Der Clip wird ohne Kamera-Neupositionierung exportiert.';
+        emit({ type: 'warning', message: cameraOverlayWarning });
+        await fs.rm(workingPath, { force: true }).catch(() => undefined);
+        renderArgs = [...baseArgs, '-filter_complex', regularVerticalFilter, '-map', '[v]', ...encoderArgs];
+        await run(tools.tools.ffmpeg.path, renderArgs, { timeout: 3600000 });
+      }
       const subtitles = clipSrt(job.segments, item.start, item.end);
       if (subtitles) await fs.writeFile(srtPath, subtitles, 'utf8');
       let burnedInSubtitles = false;
@@ -773,7 +796,10 @@ class ClipStudioService {
       const txtPath = path.join(folder, name + '-beschreibung.txt');
       await fs.writeFile(txtPath, description, 'utf8');
       result.push({ id: item.id, title: item.title, caption: item.caption, hashtags: item.hashtags, score: item.score,
-        start: item.start, end: item.end, source: item.source || 'transcript', eventType: item.eventType || null, burnedInSubtitles, subtitleWarning,
+        start: item.start, end: item.end, source: item.source || 'transcript', eventType: item.eventType || null,
+        effectPreset, effectCategory: job.videoAnalysis?.category || 'other',
+        cameraOverlayApplied, cameraOverlayWarning, cameraLocation: cameraOverlayApplied ? cameraInset?.location || null : null,
+        burnedInSubtitles, subtitleWarning,
         fileName: path.basename(videoPath), coverFileName: path.basename(coverPath), srtFileName: subtitles ? path.basename(srtPath) : null,
         descriptionFileName: path.basename(txtPath), videoUrl: pathToFileURL(videoPath).href,
         coverUrl: pathToFileURL(coverPath).href, srtUrl: subtitles ? pathToFileURL(srtPath).href : null,
@@ -781,11 +807,14 @@ class ClipStudioService {
     }
     await fs.writeFile(path.join(folder, 'TIKTOK-POSTPAKET.txt'), buildTikTokPostGuide(result), 'utf8');
     await fs.writeFile(path.join(folder, 'export.json'), JSON.stringify({
-      source: job.video.name, format: input.format === 'original' ? 'original' : 'vertical-1080x1920-blurred-background',
-      exportedAt: new Date().toISOString(), clips: result, burnSubtitlesRequested: input.burnSubtitles !== false, directTikTokUpload: false
+      source: job.video.name, format: input.format === 'original' ? 'original' : 'vertical-1080x1920',
+      exportedAt: new Date().toISOString(), clips: result, videoAnalysis: job.videoAnalysis,
+      cameraInsetDetected: Boolean(job.cameraInset), cameraOverlayRequested: input.includeStreamerCam !== false,
+      effectPreset, resolvedEffectCategory: job.videoAnalysis?.category || 'other',
+      burnSubtitlesRequested: input.burnSubtitles !== false, directTikTokUpload: false
     }, null, 2), 'utf8');
     emit({ type: 'export-complete', outputDirectory: folder, count: result.length });
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, buildTikTokPostGuide, applyCandidateEdit };
+module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter };
