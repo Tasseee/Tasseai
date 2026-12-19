@@ -311,13 +311,15 @@ function cleanName(value) {
   return String(value || 'clip').normalize('NFKC').replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ')
     .replace(/[. ]+$/g, '').trim().replace(/\s+/g, '-').slice(0, 55) || 'clip';
 }
-function buildTikTokPostGuide(clips) {
+function buildTikTokPostGuide(clips, context = null) {
   if (!Array.isArray(clips)) throw new Error('Clip-Liste ist ungültig.');
   const safe = value => String(value || '').replace(/[\u0000-\u001F]/g, ' ').trim().slice(0, 500);
   const lines = [
     'TASSE AI – TIKTOK-POSTPAKET',
     '',
     'Die folgenden Clips wurden lokal vorbereitet. Tasse AI hat nichts veröffentlicht.',
+    context?.summary ? 'Video-Thema: ' + safe(context.summary) : '',
+    context?.category ? 'Erkanntes Profil: ' + safe(context.category) : '',
     'Bitte kontrolliere vor jedem Upload Videorechte, Ton-/Musikrechte, Datenschutz und Kampagnenregeln.',
     'Öffne TikTok und wähle die jeweilige MP4-Datei manuell aus.',
     '',
@@ -814,7 +816,7 @@ class ClipStudioService {
         coverUrl: pathToFileURL(coverPath).href, srtUrl: subtitles ? pathToFileURL(srtPath).href : null,
         descriptionUrl: pathToFileURL(txtPath).href });
     }
-    await fs.writeFile(path.join(folder, 'TIKTOK-POSTPAKET.txt'), buildTikTokPostGuide(result), 'utf8');
+    await fs.writeFile(path.join(folder, 'TIKTOK-POSTPAKET.txt'), buildTikTokPostGuide(result, job.videoAnalysis), 'utf8');
     await fs.writeFile(path.join(folder, 'export.json'), JSON.stringify({
       source: job.video.name, format: input.format === 'original' ? 'original' : 'vertical-1080x1920',
       exportedAt: new Date().toISOString(), clips: result, videoAnalysis: job.videoAnalysis,
