@@ -585,7 +585,8 @@ class ClipStudioService {
     const outputTemplate = path.join(directory, 'source.%(ext)s');
     const downloadArgs = [
       '--no-playlist', '--no-warnings', '--no-colors', '--newline', '--progress',
-      '--format', 'bv*[height<=1080]+ba/b[height<=1080]/best[height<=1080]/best',
+      '--ffmpeg-location', path.dirname(tools.tools.ffmpeg.path),
+      '--format', 'bv*[height<=1080]+ba/b[height<=1080]/best[height<=1080]',
       '--merge-output-format', 'mp4', '--remux-video', 'mp4',
       '--max-filesize', '40G', '--output', outputTemplate,
     ];
