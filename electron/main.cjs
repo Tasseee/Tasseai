@@ -120,7 +120,8 @@ function registerIpc() {
     'tasse:model:pull', 'tasse:model:cancel-pull', 'tasse:model:delete', 'tasse:model:import-gguf',
     'tasse:preview:start', 'tasse:preview:update', 'tasse:preview:stop', 'tasse:system:hardware',
     'tasse:clip:status', 'tasse:clip:set-tool', 'tasse:clip:pick-video', 'tasse:clip:pick-output',
-    'tasse:clip:analyze', 'tasse:clip:cancel', 'tasse:clip:export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
+    'tasse:clip:download-url', 'tasse:clip:cancel-download', 'tasse:clip:analyze', 'tasse:clip:cancel',
+    'tasse:clip:export', 'tasse:clip:auto-export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
     'tasse:file:save',
   ];
   for (const channel of channels) ipcMain.removeHandler(channel);
@@ -229,6 +230,11 @@ function registerIpc() {
   handle('tasse:preview:stop', async workspaceId => previewService.stop(requireText(workspaceId, 'Workspace-ID', 100)));
   handle('tasse:file:save', async input => saveAssistantArtifact(input, dialog, mainWindow, app.getPath('downloads')));
   handle('tasse:clip:status', async () => clipStudio.status());
+  handle('tasse:clip:download-url', async input => {
+    if (!input || typeof input !== 'object') throw new Error('Video-Link-Anfrage ist ungültig.');
+    return clipStudio.startDownloadFromUrl(input, event => send('tasse:clip:event', event));
+  });
+  handle('tasse:clip:cancel-download', async id => clipStudio.cancelDownload(requireText(id, 'Download-ID', 100)));
   handle('tasse:clip:set-tool', async key => {
     const allowed = ['ffmpeg', 'ffprobe', 'whisperCli', 'whisperModel'];
     if (!allowed.includes(key)) throw new Error('Unbekanntes Clip-Werkzeug.');
@@ -267,6 +273,10 @@ function registerIpc() {
     });
     if (folder.canceled || !folder.filePaths[0]) return null;
     return clipStudio.exportClips({ ...input, outputDirectory: folder.filePaths[0] }, event => send('tasse:clip:event', event));
+  });
+  handle('tasse:clip:auto-export', async input => {
+    if (!input || typeof input !== 'object') throw new Error('Automatischer Clip-Export ist ungültig.');
+    return clipStudio.exportClips({ ...input, outputDirectory: clipStudio.defaultOutputDirectory() }, event => send('tasse:clip:event', event));
   });
   handle('tasse:clip:open-output', async directory => {
     requireText(directory, 'Exportordner', 2048);
