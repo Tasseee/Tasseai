@@ -63,6 +63,21 @@ test('release metadata and Electron retry documentation stay aligned', () => {
 });
 
 
+test('chat, coding and clip views share animated live status for actual work events', () => {
+  const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
+  const coding = fs.readFileSync(path.join(root, 'src', 'views', 'CodingView.jsx'), 'utf8');
+  const clips = fs.readFileSync(path.join(root, 'src', 'views', 'ClipStudioView.jsx'), 'utf8');
+  const generating = fs.readFileSync(path.join(root, 'src', 'components', 'Generating.jsx'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'src', 'styles.css'), 'utf8');
+  assert.match(chat, /<Generating label=\{researchStatus \|\| 'Antwort wird erstellt'\}/);
+  assert.match(chat, /tg-track/);
+  assert.match(coding, /agentActivityLabel\(events\.at\(-1\)\)/);
+  assert.match(clips, /<Generating label=\{progress\}/);
+  assert.match(generating, /aria-live="polite"/);
+  assert.match(styles, /@keyframes tg-spin/);
+  assert.match(styles, /prefers-reduced-motion: reduce/);
+});
+
 test('chat remains mounted in the background so chat video jobs can finish after navigation', () => {
   assert.match(app, /display: page === 'chat' \? 'contents' : 'none'/);
   assert.match(app, /<ChatView health=\{health\}/);
