@@ -46,6 +46,7 @@ test('FFmpeg startup validation drains full process output and records the real 
   assert.match(installer, /RedirectStandardError = \$true/);
   assert.match(installer, /StandardOutput\.ReadToEndAsync\(\)/);
   assert.match(installer, /StandardError\.ReadToEndAsync\(\)/);
+  assert.match(installer, /WaitForExit\(30000\)/);
   assert.match(installer, /\$exitCode = \$process\.ExitCode/);
   assert.ok(installer.includes("$outputText -split '\\r?\\n'"));
   assert.match(installer, /Exit-Code \{1\}.*Ausgabe: \{2\}/);
