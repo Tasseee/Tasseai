@@ -1,13 +1,13 @@
 # Tasse AI 0.5.1 Alpha 1 – Testbericht
 
 ## GitHub Actions – aktueller Branch
-Code-Commit `d91698b1bfbf385e950749af89bd6e51cebd91fe`:
-- **82 Tests bestanden, 0 fehlgeschlagen.**
+Code-Commit `7905349c2d23e000eb70e14b80b6d03d75b01d5d`:
+- **90 Tests bestanden, 0 fehlgeschlagen.**
 - npm-Abhängigkeitsinstallation erfolgreich.
 - Vite-Renderer-Produktionsbuild erfolgreich.
 - Node-Syntaxchecks für Electron-, Script- und Testdateien erfolgreich.
 
-Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50483922317
+Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50487307390
 
 ## Zusätzliche Tests in 0.5.1
 - Setup-Assistent prüft Ollama, lokale Modelle, Clip-Werkzeuge und Hardware; kann erneut geöffnet werden.
@@ -40,3 +40,17 @@ Ein synthetischer Testclip wurde in der Linux-Entwicklungsumgebung mit dem Strea
 - Tastatur-Schnellnavigation: Öffnen mit Strg+Umschalt+P, Suchfilter, Pfeiltasten, Enter und Schließen.
 - Kompakte responsive Navigation und Reduced-Motion-Regel.
 - Automatische Erkennung lokal verfügbarer Vision-Modelle einschließlich Qwen-VL; manuelle Nutzerwahl bleibt erhalten.
+
+## Neue automatische Clip-Einrichtung
+- Der Ein-Klick-Start ruft `setup/Ensure-ClipTools.ps1` vor dem App-Fenster auf.
+- Tests prüfen offizielle Bezugsquellen, SHA-256-Prüfungen, stabile Benutzerpfade und dass Clip Studio keine manuellen Datei-Auswahldialoge mehr anfordert.
+- Die Windows-PowerShell-Installation und ein echter FFmpeg-/Whisper-Lauf wurden nicht auf einem Windows-Zielrechner ausgeführt.
+
+## Code speichern und Debugging
+- Tests prüfen den Code-only-Dateiexport mit passender Endung und unabhängigem Export des vollständigen Chattexts.
+- Tests prüfen das Debug-Feld für Stacktraces/Konsolenausgaben und die Root-Cause-Anweisungen des Coding-Agenten.
+
+## Aktueller Testumfang
+- 90 Tests bestanden, 0 fehlgeschlagen.
+- Vite-Renderer-Build und Node-Syntaxchecks erfolgreich.
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50487307390
