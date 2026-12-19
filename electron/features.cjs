@@ -473,9 +473,9 @@ class MultiAgentService {
     try {
       const preExistingProposalIds = new Set(this.proposals.list(input.workspaceId).map(proposal => proposal.id));
       send({ type: 'multiagent_progress', role: 'Planner', status: 'started', message: 'Aufgabe wird in überprüfbare Arbeitsschritte zerlegt.' });
-      const schema = { type: 'object', properties: { steps: { type: 'array', minItems: 2, maxItems: 6, items: { type: 'string', minLength: 3, maxLength: 260 } } }, required: ['steps'], additionalProperties: false };
+      const schema = { type: 'object', properties: { steps: { type: 'array', minItems: 3, maxItems: 8, items: { type: 'string', minLength: 3, maxLength: 260 } } }, required: ['steps'], additionalProperties: false };
       const planRaw = await this.ollama.completeJson(input.model, [
-        { role: 'system', content: 'Du bist der Planner eines lokalen Software-Agententeams. Zerlege die Aufgabe in 2 bis 6 konkrete, kleine Implementierungsschritte. Gib nur das geforderte JSON zurück. Erfinde keine Projektstruktur.' },
+        { role: 'system', content: 'Du bist der Planner eines lokalen Software-Agententeams. Zerlege die Aufgabe in 3 bis 8 konkrete, überprüfbare Implementierungsschritte. Bei mehrteiligen Funktionen plane Oberfläche, verbundene Logik, Fehlerbehandlung und Tests. Gib nur das geforderte JSON zurück. Erfinde keine Projektstruktur.' },
         { role: 'user', content: `Aufgabe: ${input.task}\nProjekt: ${input.workspaceName || 'ausgewählter Workspace'}\nErstelle eine sinnvolle Reihenfolge.` },
       ], input.contextLength || 4096, state.controller.signal, schema);
       const plan = JSON.parse(planRaw);
@@ -485,7 +485,7 @@ class MultiAgentService {
       await new Promise((resolve, reject) => {
         state.childId = this.agent.start({
           workspaceId: input.workspaceId,
-          task: `Setze diese Aufgabe in kleinen, sicheren Schritten um. Arbeite nach diesem Teamplan:\n${plan.steps.map((step, index) => `${index + 1}. ${step}`).join('\n')}\n\nHauptaufgabe: ${input.task}\nErstelle nur überprüfbare Dateivorschläge. Wende nichts selbst an.`,
+          task: `Setze die vollständige Aufgabe in sicheren, verbundenen Schritten um. Arbeite jeden Punkt des Teamplans ab und prüfe vor dem Abschluss die gesamte Nutzeranforderung. Beende die Aufgabe nicht nach einer einzelnen kleinen Änderung oder einer Schaltfläche.\n${plan.steps.map((step, index) => `${index + 1}. ${step}`).join('\n')}\n\nHauptaufgabe: ${input.task}\nErstelle nur überprüfbare Dateivorschläge. Wende nichts selbst an.`,
           model: input.model,
           contextLength: input.contextLength || 4096,
           maxSteps: input.maxSteps || 24,
@@ -493,6 +493,11 @@ class MultiAgentService {
           if (event.type === 'complete') {
             send({ type: 'multiagent_progress', role: 'Implementer', status: 'completed', message: event.summary || 'Änderungsvorschläge wurden vorbereitet.' });
             resolve();
+            return;
+          }
+          if (event.type === 'needs_attention') {
+            send({ ...event, agentRole: 'Implementer' });
+            reject(new Error('IMPLEMENTER_NEEDS_ATTENTION'));
             return;
           }
           if (event.type === 'error') { reject(new Error(event.message || 'Implementer fehlgeschlagen.')); return; }
@@ -519,6 +524,7 @@ class MultiAgentService {
       send({ type: 'complete', runId: id, summary: `Multi-Agent abgeschlossen: Planner, Implementer und Reviewer haben gearbeitet. ${candidates.length} Änderungsvorschläge warten auf deine Freigabe. Prüfe die Risiken und teste vor dem Commit.` });
     } catch (error) {
       if (state.controller.signal.aborted || error.message === 'Abgebrochen.') send({ type: 'cancelled', runId: id });
+      else if (error.message === 'IMPLEMENTER_NEEDS_ATTENTION') return;
       else send({ type: 'error', runId: id, message: error.message || 'Multi-Agent fehlgeschlagen.' });
     }
   }
