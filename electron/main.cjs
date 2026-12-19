@@ -6,6 +6,7 @@ const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS } = requ
 const { AgentService } = require('./agent.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
 const { ClipStudioService } = require('./clip-studio.cjs');
+const { ClipDownloadWatcher } = require('./download-watcher.cjs');
 const { saveAssistantArtifact } = require('./artifacts.cjs');
 
 let mainWindow;
@@ -23,6 +24,7 @@ let previewService;
 let hardwareService;
 let modelManager;
 let clipStudio;
+let clipDownloadWatcher;
 const activeChats = new Map();
 const activeModelPulls = new Map();
 const workspaceHistoryFile = () => path.join(app.getPath('userData'), 'workspace-history.json');
@@ -106,6 +108,11 @@ function registerIpc() {
   hardwareService = new HardwareService();
   modelManager = new ModelManagerService();
   clipStudio = new ClipStudioService(app.getPath('userData'), ollama);
+  clipDownloadWatcher = new ClipDownloadWatcher({
+    directory: app.getPath('downloads'),
+    inspectVideo: filePath => clipStudio.inspectVideo(filePath),
+    onEvent: event => send('tasse:clip:download-event', event),
+  });
   // Events are pushed only to the single trusted main window.
   const channels = [
     'tasse:ollama:health', 'tasse:ollama:models', 'tasse:chat:start', 'tasse:chat:cancel',
@@ -119,7 +126,7 @@ function registerIpc() {
     'tasse:multiagent:start', 'tasse:multiagent:cancel',
     'tasse:model:pull', 'tasse:model:cancel-pull', 'tasse:model:delete', 'tasse:model:import-gguf',
     'tasse:preview:start', 'tasse:preview:update', 'tasse:preview:stop', 'tasse:system:hardware',
-    'tasse:clip:status', 'tasse:clip:set-tool', 'tasse:clip:pick-video', 'tasse:clip:pick-output',
+    'tasse:clip:status', 'tasse:clip:set-tool', 'tasse:clip:pick-video', 'tasse:clip:pick-output', 'tasse:clip:download-event', 'tasse:clip:stop-download-watch',
     'tasse:clip:open-source-page', 'tasse:clip:analyze', 'tasse:clip:cancel',
     'tasse:clip:export', 'tasse:clip:auto-export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
     'tasse:file:save',
@@ -233,11 +240,18 @@ function registerIpc() {
   handle('tasse:clip:open-source-page', async input => {
     if (!input || typeof input !== 'object') throw new Error('Video-Link-Anfrage ist ungültig.');
     const prepared = clipStudio.prepareSourceLink(input);
-    await shell.openExternal(prepared.officialPage);
+    clipDownloadWatcher.start(prepared.provider);
+    try {
+      await shell.openExternal(prepared.officialPage);
+    } catch (error) {
+      clipDownloadWatcher.stop();
+      throw error;
+    }
     return {
       provider: prepared.provider,
       kind: prepared.kind,
       message: prepared.message,
+      downloadDirectory: clipDownloadWatcher.directory,
     };
   });
   handle('tasse:clip:set-tool', async key => {
@@ -253,6 +267,7 @@ function registerIpc() {
     return clipStudio.setToolPath(key, result.filePaths[0]);
   });
   handle('tasse:clip:pick-video', async () => {
+    clipDownloadWatcher.stop();
     const result = await dialog.showOpenDialog(mainWindow, {
       title: 'Video für Clip Studio auswählen',
       properties: ['openFile'],
@@ -268,7 +283,8 @@ function registerIpc() {
     });
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
   });
-  handle('tasse:clip:analyze', async input => clipStudio.startAnalysis(input, event => send('tasse:clip:event', event)));
+  handle('tasse:clip:analyze', async input => { clipDownloadWatcher.stop(); return clipStudio.startAnalysis(input, event => send('tasse:clip:event', event)); });
+  handle('tasse:clip:stop-download-watch', async () => { clipDownloadWatcher.stop(); return { stopped: true }; });
   handle('tasse:clip:cancel', async id => clipStudio.cancel(requireText(id, 'Clip-Auftrags-ID', 100)));
   handle('tasse:clip:export', async input => {
     if (!input || typeof input !== 'object') throw new Error('Clip-Export-Anfrage ungültig.');
@@ -303,6 +319,7 @@ function registerIpc() {
   return () => {
     for (const id of activeChats.keys()) activeChats.get(id)?.abort();
     for (const controller of activeModelPulls.values()) controller.abort();
+    clipDownloadWatcher?.stop();
     for (const id of clipStudio.active.keys()) { try { void clipStudio.cancel(id); } catch {} }
     for (const id of agent.runs.keys()) { try { agent.cancel(id); } catch {} }
     for (const id of multiAgent.runs.keys()) { try { multiAgent.cancel(id); } catch {} }
