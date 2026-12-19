@@ -339,6 +339,14 @@ class AgentService {
             : review;
           emit({ type: 'self_review', runId, status: finalReview.status, relativePath: proposal.relativePath, summary: finalReview.summary, issues: finalReview.issues || [], attempt: attempts });
           emit({ type: 'proposal', runId, proposal, review: finalReview });
+          proposalEvidence.push({
+            relativePath: proposal.relativePath,
+            isNewFile: proposal.isNewFile,
+            reviewStatus: finalReview.status,
+            diff: proposal.diff.filter(line => line.kind !== 'equal').slice(0, 140)
+              .map(line => (line.kind === 'insert' ? '+ ' : '- ') + String(line.line || '').slice(0, 260))
+              .join('\\n').slice(0, 9000),
+          });
           messages.push({ role: 'user', content: `TOOL-ERGEBNIS: Änderungsvorschlag ${proposal.relativePath} wurde erstellt und ist NICHT angewendet. Unabhängiger Self-Review: ${finalReview.status} – ${finalReview.summary}. Der Nutzer muss den Diff prüfen und ausdrücklich freigeben.` });
           continue;
         }
@@ -378,6 +386,14 @@ class AgentService {
             : review;
           emit({ type: 'self_review', runId, status: finalReview.status, relativePath: proposal.relativePath, summary: finalReview.summary, issues: finalReview.issues || [], attempt: attempts });
           emit({ type: 'proposal', runId, proposal, review: finalReview });
+          proposalEvidence.push({
+            relativePath: proposal.relativePath,
+            isNewFile: proposal.isNewFile,
+            reviewStatus: finalReview.status,
+            diff: proposal.diff.filter(line => line.kind !== 'equal').slice(0, 140)
+              .map(line => (line.kind === 'insert' ? '+ ' : '- ') + String(line.line || '').slice(0, 260))
+              .join('\\n').slice(0, 9000),
+          });
           messages.push({ role: 'user', content: `TOOL-ERGEBNIS: Präziser Patch-Vorschlag für ${proposal.relativePath} wurde erstellt. Er ist NICHT angewendet. Unabhängiger Self-Review: ${finalReview.status} – ${finalReview.summary}. Prüfe den Diff und warte auf Freigabe.` });
           continue;
         }
@@ -394,7 +410,7 @@ class AgentService {
         }
         throw new Error('Das Modell hat eine nicht erlaubte Aktion angefordert.');
       }
-      emit({ type: 'complete', runId, summary: `Das Aktionslimit (${req.maxSteps}) wurde erreicht. Prüfe die vorhandenen Änderungsvorschläge und starte bei Bedarf einen weiteren Lauf.` });
+      emit({ type: 'needs_attention', runId, summary: 'Das Arbeitslimit von ' + req.maxSteps + ' Schritten wurde erreicht, bevor die unabhängige Abschlussprüfung die Aufgabe bestätigen konnte. Die vorhandenen Vorschläge bleiben erhalten; die Aufgabe ist noch nicht als fertig markiert.', missingRequirements: ['Weitere Arbeitsschritte und Abschlussprüfung fehlen.'] });
     } catch (error) {
       if (signal.aborted || error.name === 'AbortError') emit({ type: 'cancelled', runId });
       else emit({ type: 'error', runId, message: error.message || 'Unbekannter Agent-Fehler' });
@@ -448,6 +464,52 @@ class AgentService {
   }
 
   discardTerminal(id) { this.terminalProposals.delete(id); }
+}
+
+function taskNeedsImplementation(task) {
+  return /\\b(?:baue?n?|erstelle?n?|entwickle?n?|programmiere?n?|implementiere?n?|füge\\s+.+\\s+hinzu|einbauen|hinzufügen|ändere?n?|repariere?n?|behebe?n?|überarbeite?n?|verbessere?n?|mache?n?|schreibe?n?)\\b/i.test(String(task || ''));
+}
+
+function validateCompletionReview(value, planSteps, readPaths, proposalPaths, requiresImplementation = false) {
+  const validStrings = list => Array.isArray(list) && list.length <= 12
+    && list.every(item => typeof item === 'string' && item.trim() && item.length <= 500);
+  if (!value || typeof value !== 'object' || Array.isArray(value) || typeof value.ready !== 'boolean'
+    || typeof value.summary !== 'string' || !value.summary.trim() || value.summary.length > 1200
+    || !Array.isArray(value.planChecks) || !validStrings(value.missingRequirements)
+    || !validStrings(value.nextActions) || !validStrings(value.verificationPending)) {
+    throw invalidCompletionReview();
+  }
+  if (!Array.isArray(planSteps) || planSteps.length < 3 || planSteps.length > 8) throw invalidCompletionReview();
+  const knownPaths = new Set([...(readPaths || []), ...(proposalPaths || [])]);
+  const seen = new Set();
+  const checks = value.planChecks.map(check => {
+    if (!check || !Number.isInteger(check.step) || check.step < 0 || check.step >= planSteps.length
+      || seen.has(check.step) || !['complete', 'partial', 'not_started'].includes(check.status)
+      || typeof check.evidence !== 'string' || check.evidence.trim().length < 12 || check.evidence.length > 500
+      || !Array.isArray(check.files) || check.files.length < 1 || check.files.length > 8
+      || !check.files.every(file => typeof file === 'string' && knownPaths.has(file))) {
+      throw invalidCompletionReview();
+    }
+    seen.add(check.step);
+    return { step: check.step, status: check.status, evidence: check.evidence.trim(), files: check.files };
+  });
+  const allPlanStepsVerified = checks.length === planSteps.length
+    && checks.every(check => check.status === 'complete')
+    && seen.size === planSteps.length;
+  const hasImplementationEvidence = !requiresImplementation || (Array.isArray(proposalPaths) && proposalPaths.length > 0);
+  const ready = value.ready === true && allPlanStepsVerified && hasImplementationEvidence
+    && value.missingRequirements.length === 0 && value.nextActions.length === 0;
+  return {
+    ready,
+    summary: value.summary.trim(),
+    checks,
+    missingRequirements: value.missingRequirements.slice(0, 12),
+    nextActions: value.nextActions.slice(0, 12),
+    verificationPending: value.verificationPending.slice(0, 12),
+  };
+}
+function invalidCompletionReview() {
+  return new Error('Die unabhängige Abschlussprüfung lieferte keinen vollständigen, dateibasierten Nachweis für alle Planpunkte.');
 }
 
 function parseAction(raw) {
@@ -565,4 +627,8 @@ function fitMessages(messages, contextLength) {
   return [system, initial, ...keptOlder, ...recent];
 }
 
-module.exports = { AgentService, parseAction, fitMessages, hasReadContentInContext, PLAN_SCHEMA, ACTION_SCHEMA, REVIEW_SCHEMA, REVIEW_SYSTEM };
+module.exports = {
+  AgentService, parseAction, fitMessages, hasReadContentInContext,
+  validateCompletionReview, taskNeedsImplementation,
+  PLAN_SCHEMA, ACTION_SCHEMA, REVIEW_SCHEMA, COMPLETION_SCHEMA, COMPLETION_SYSTEM, REVIEW_SYSTEM,
+};
