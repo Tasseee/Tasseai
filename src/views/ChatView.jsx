@@ -214,7 +214,7 @@ export default function ChatView({ health, onOpenSettings }) {
         setFileNotice('Video importiert: ' + video.name + ' · ' + Math.round(video.duration) + ' Sekunden');
       }
     } catch (e) {
-      setError((e.message || 'Video konnte nicht importiert werden.') + ' Prüfe FFprobe im Clip Studio.');
+      setError((e.message || 'Video konnte nicht importiert werden.') + ' Unterstützt werden unter anderem MP4, MOV, MKV, WebM, AVI, TS, MTS, M2TS, MPG, MPEG, WMV, FLV, 3GP und MXF. Bei einem Lesefehler prüfe FFprobe im Clip Studio.');
     }
   }, []);
 
