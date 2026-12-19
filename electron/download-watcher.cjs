@@ -1,0 +1,152 @@
+'use strict';
+
+const fsSync = require('node:fs');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v']);
+const TEMP_DOWNLOAD_SUFFIXES = ['.crdownload', '.part', '.download'];
+
+class ClipDownloadWatcher {
+  constructor(options = {}) {
+    if (typeof options.inspectVideo !== 'function') throw new TypeError('inspectVideo muss eine Funktion sein.');
+    this.directory = path.resolve(options.directory || path.join(require('node:os').homedir(), 'Downloads'));
+    this.inspectVideo = options.inspectVideo;
+    this.onEvent = typeof options.onEvent === 'function' ? options.onEvent : () => {};
+    this.watchFactory = options.watchFactory || fsSync.watch;
+    this.stat = options.stat || fs.lstat;
+    this.readDirectory = options.readDirectory || fs.readdir;
+    this.wait = options.wait || (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)));
+    this.now = options.now || Date.now;
+    this.timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 15 * 60 * 1000;
+    this.stableIntervalMs = Number(options.stableIntervalMs) > 0 ? Number(options.stableIntervalMs) : 2000;
+    this.stableChecks = Math.max(2, Number(options.stableChecks) || 4);
+    this.minimumBytes = Math.max(0, Number(options.minimumBytes) || 64 * 1024);
+    this.watcher = null;
+    this.timeoutId = null;
+    this.active = false;
+    this.processing = false;
+    this.queue = [];
+    this.queued = new Set();
+    this.startedAt = 0;
+    this.provider = '';
+  }
+
+  emit(type, extra = {}) {
+    try { this.onEvent({ type, provider: this.provider, directory: this.directory, ...extra }); } catch {}
+  }
+
+  start(provider) {
+    this.stop();
+    this.provider = String(provider || 'video');
+    this.startedAt = this.now();
+    this.queue = [];
+    this.queued.clear();
+    this.processing = false;
+    fsSync.mkdirSync(this.directory, { recursive: true });
+    this.active = true;
+    try {
+      this.watcher = this.watchFactory(this.directory, { persistent: false }, (_eventType, filename) => {
+        if (filename === null || filename === undefined) return;
+        this.queueCandidate(String(filename));
+      });
+      this.watcher.on?.('error', error => {
+        if (!this.active) return;
+        this.emit('error', { message: 'Der Download-Ordner konnte nicht weiter überwacht werden: ' + (error?.message || 'unbekannter Fehler') });
+        this.stop();
+      });
+    } catch (error) {
+      this.active = false;
+      throw new Error('Der Windows-Downloads-Ordner konnte nicht überwacht werden: ' + (error?.message || 'unbekannter Fehler'));
+    }
+    this.timeoutId = setTimeout(() => {
+      if (!this.active) return;
+      this.emit('timeout', { message: 'Im Downloads-Ordner wurde innerhalb von 15 Minuten kein fertiges Video erkannt.' });
+      this.stop();
+    }, this.timeoutMs);
+    this.emit('waiting', { message: 'Tasse AI wartet auf den fertigen Video-Download.' });
+    return { directory: this.directory, startedAt: this.startedAt };
+  }
+
+  stop() {
+    this.active = false;
+    if (this.timeoutId) clearTimeout(this.timeoutId);
+    this.timeoutId = null;
+    try { this.watcher?.close(); } catch {}
+    this.watcher = null;
+    this.queue = [];
+    this.queued.clear();
+  }
+
+  queueCandidate(filename) {
+    if (!this.active || this.processing) return;
+    const safeName = path.basename(String(filename).replace(/\\/g, '/'));
+    if (!safeName || safeName.startsWith('.') || !VIDEO_EXTENSIONS.has(path.extname(safeName).toLowerCase())) return;
+    const filePath = path.resolve(this.directory, safeName);
+    if (path.dirname(filePath) !== this.directory || this.queued.has(filePath)) return;
+    this.queued.add(filePath);
+    this.queue.push(filePath);
+    void this.processQueue();
+  }
+
+  async hasTemporarySibling(filePath) {
+    const stem = path.parse(filePath).name.toLowerCase();
+    let names = [];
+    try { names = await this.readDirectory(this.directory); } catch { return false; }
+    return names.some(entry => {
+      const name = String(entry).toLowerCase();
+      return TEMP_DOWNLOAD_SUFFIXES.some(suffix => name.endsWith(suffix) && name.startsWith(stem));
+    });
+  }
+
+  async waitUntilStable(filePath) {
+    let previousSize = -1;
+    let stableCount = 0;
+    for (let attempt = 0; attempt < this.stableChecks * 4; attempt += 1) {
+      if (!this.active) return false;
+      let info;
+      try { info = await this.stat(filePath); } catch { return false; }
+      if (!info.isFile() || info.isSymbolicLink() || info.mtimeMs < this.startedAt - 10000) return false;
+      const downloading = await this.hasTemporarySibling(filePath);
+      if (downloading || info.size < this.minimumBytes || info.size !== previousSize) stableCount = 0;
+      else stableCount += 1;
+      if (stableCount >= this.stableChecks) return true;
+      previousSize = info.size;
+      await this.wait(this.stableIntervalMs);
+    }
+    return false;
+  }
+
+  async processQueue() {
+    if (this.processing || !this.active) return;
+    this.processing = true;
+    try {
+      while (this.active && this.queue.length) {
+        const filePath = this.queue.shift();
+        try {
+          if (!await this.waitUntilStable(filePath)) continue;
+          if (!this.active) break;
+          const realPath = await fs.realpath(filePath);
+          if (path.dirname(realPath) !== this.directory) continue;
+          const video = await this.inspectVideo(realPath);
+          if (!video || typeof video !== 'object' || !video.path) continue;
+          if (!this.active) break;
+          this.emit('complete', { video });
+          this.stop();
+          break;
+        } catch (error) {
+          if (this.active) this.emit('candidate-rejected', {
+            fileName: path.basename(filePath),
+            message: error?.message || 'Die Videodatei konnte nicht geprüft werden.',
+          });
+        } finally {
+          this.queued.delete(filePath);
+        }
+      }
+    } finally {
+      this.processing = false;
+    }
+  }
+}
+
+module.exports = { ClipDownloadWatcher, VIDEO_EXTENSIONS };
