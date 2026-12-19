@@ -1071,3 +1071,108 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .code-save-row button:hover:not(:disabled) { background: rgba(126, 109, 232, .24); border-color: #8e80e8; }
 .code-save-row button:disabled { opacity: .6; cursor: wait; }
 .code-save-row span { color: #8fd8b6; font-size: 8px; }
+
+
+/* Event-driven status for each step of the clipping pipeline */
+.clip-pipeline-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 13px;
+  border: 1px solid rgba(145, 130, 244, .28);
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(42, 35, 72, .55), rgba(17, 23, 34, .92));
+}
+.clip-pipeline-current { display: flex; flex-direction: column; gap: 8px; }
+.clip-pipeline-current>strong,
+.chat-clip-workflow-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #e4e0ff;
+  font-size: 10px;
+  font-weight: 750;
+}
+.clip-pipeline-current .clip-progress,
+.clip-pipeline-current .generating { margin-top: 0; }
+.clip-pipeline-steps,
+.chat-clip-workflow-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.clip-pipeline-step,
+.chat-clip-workflow-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 7px;
+  border: 1px solid #30384a;
+  border-radius: 7px;
+  background: rgba(15, 21, 32, .72);
+  color: #8490a6;
+}
+.clip-pipeline-step>span,
+.chat-clip-workflow-step>span {
+  display: grid;
+  flex: 0 0 19px;
+  width: 19px;
+  height: 19px;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #46506a;
+  font-size: 8px;
+  font-weight: 800;
+}
+.clip-pipeline-step small,
+.chat-clip-workflow-step small {
+  min-width: 0;
+  color: inherit;
+  font-size: 8px;
+  line-height: 1.35;
+}
+.clip-pipeline-step.done,
+.chat-clip-workflow-step.done {
+  border-color: rgba(91, 196, 146, .35);
+  color: #85d9b4;
+}
+.clip-pipeline-step.done>span,
+.chat-clip-workflow-step.done>span {
+  border-color: rgba(91, 196, 146, .55);
+  background: rgba(66, 160, 117, .12);
+}
+.clip-pipeline-step.active,
+.chat-clip-workflow-step.active {
+  border-color: #8375df;
+  background: rgba(113, 96, 206, .15);
+  color: #e1dcff;
+  box-shadow: inset 0 0 0 1px rgba(131, 117, 223, .12);
+}
+.clip-pipeline-step.active>span,
+.chat-clip-workflow-step.active>span {
+  border-color: #9487ed;
+  background: rgba(131, 117, 223, .2);
+  color: #eeeaff;
+}
+.chat-clip-workflow {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid rgba(145, 130, 244, .25);
+  border-radius: 9px;
+  background: rgba(37, 31, 62, .43);
+}
+.chat-clip-workflow>p {
+  margin: 0;
+  color: #bfc6d7;
+  font-size: 9px;
+  line-height: 1.5;
+}
+@media (max-width: 720px) {
+  .clip-pipeline-steps,
+  .chat-clip-workflow-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
