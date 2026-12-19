@@ -12,7 +12,7 @@ import Generating from '../components/Generating.jsx';
 const CHAT_MODEL = 'qwen3:4b';
 const STORE_KEY = 'tasse.chat.v2';
 const MODES = [
-  { id: 'fast', label: 'Schnell', hint: 'Direkte Antworten', icon: Sparkles },
+  { id: 'fast', label: 'Schnell', hint: 'Normale Antworten mit Webcheck bei Faktenfragen', icon: Sparkles },
   { id: 'think', label: 'Gründlich', hint: 'Für schwierigere Fragen', icon: Lightbulb },
   { id: 'research', label: 'Recherche', hint: 'Sucht im Internet und erklärt die Quellen', icon: BookOpen },
   { id: 'coding', label: 'Programmieren', hint: 'Hilfe bei Websites, Spielen und Apps', icon: Code2 },
