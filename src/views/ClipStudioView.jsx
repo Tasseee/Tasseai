@@ -709,7 +709,7 @@ export default function ClipStudioView({ health }) {
                   ].map(([label, key]) => <span key={key}><small>{label}</small><strong>{item.scoreFactors[key]}/100</strong></span>)}
                 </div>
                 {item.scoreNote && <p>{item.scoreNote}</p>}
-              </details>
+              </details>}
               <small>{formatDuration(Number(candidateValue(item, 'start')))} – {formatDuration(Number(candidateValue(item, 'end')))} · {formatDuration(Number(candidateValue(item, 'end')) - Number(candidateValue(item, 'start')))}</small>
               <p>{item.reason}</p>{item.source === 'visual' && <small className="clip-visual-label">{simpleMode ? 'Auch anhand des Bildes erkannt' : 'Visuell erkannt' + (item.eventType ? ' · ' + item.eventType : '')}</small>}
               <div className="clip-caption-preview">{candidateValue(item, 'caption')} {String(candidateValue(item, 'hashtags')).split(/[\s,]+/).filter(Boolean).map(tag => '#' + tag.replace(/^#+/, '')).join(' ')}</div>
