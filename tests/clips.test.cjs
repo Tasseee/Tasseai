@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
-  visualSampleInterval, createVisualCandidates, buildTikTokPostGuide
+  visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, wrapSubtitleBlocks, buildTikTokPostGuide
 } = require('../electron/clip-studio.cjs');
 
 test('parseSrt liest Zeitstempel, Text und Komma-/Punktformat', () => {
@@ -100,6 +100,59 @@ test('createVisualCandidates maps actual frame timestamps into bounded clips', (
   assert.equal(candidates[0].start, 17);
   assert.equal(candidates[0].end, 57);
   assert.deepEqual(candidates[0].hashtags, ['Gaming', 'Minecraft']);
+});
+
+
+test('speech alignment snaps cuts to nearby utterance boundaries without changing requested duration bounds', () => {
+  const segments = [
+    { start: 8.8, end: 11.2, text: 'Also, das war der Anfang.' },
+    { start: 28.1, end: 32.0, text: 'Und genau deshalb hat es funktioniert!' },
+  ];
+  const aligned = snapClipToSpeech({ id: 'a', start: 10, end: 30, score: 88 }, segments, 20, 45, 100);
+  assert.equal(aligned.start, 8.8);
+  assert.equal(aligned.end, 32);
+  assert.equal(aligned.speechAligned, true);
+  assert.ok(aligned.end - aligned.start >= 20);
+  assert.ok(aligned.end - aligned.start <= 45);
+
+  const tooLong = snapClipToSpeech({ id: 'b', start: 10, end: 30, score: 80 }, segments, 20, 22, 100);
+  assert.equal(tooLong.start, 10);
+  assert.equal(tooLong.end, 30);
+});
+
+test('candidate selection spreads equally strong clips across the full video', () => {
+  const rows = [
+    { id: 'early-best', start: 10, end: 30, score: 95 },
+    { id: 'early-nearby', start: 36, end: 56, score: 91 },
+    { id: 'middle', start: 130, end: 150, score: 82 },
+    { id: 'late', start: 260, end: 280, score: 80 },
+  ];
+  const selected = selectDiverseCandidates(rows, 3, 300);
+  assert.equal(selected.length, 3);
+  assert.ok(selected.some(item => item.id === 'middle' || item.id === 'late'));
+  assert.deepEqual(selected.map(item => item.start), [...selected.map(item => item.start)].sort((a, b) => a - b));
+});
+
+test('subtitle blocks use readable line lengths and retain every source word', () => {
+  const text = 'Das ist ein ziemlich langer Satz für einen mobilen TikTok Untertitel der trotzdem gut lesbar bleiben soll.';
+  const blocks = wrapSubtitleBlocks(text, 28, 2);
+  assert.ok(blocks.length >= 2);
+  for (const block of blocks) {
+    const lines = block.split('\\n');
+    assert.ok(lines.length <= 2);
+    assert.ok(lines.every(line => line.length <= 28));
+  }
+  assert.equal(blocks.join(' ').replace(/\\s+/g, ' '), text);
+});
+
+test('clip SRT splits long captions into timed readable blocks without losing words', () => {
+  const source = 'Das ist ein ziemlich langer Satz für einen mobilen TikTok Untertitel der trotzdem gut lesbar bleiben soll.';
+  const srt = clipSrt([{ start: 0, end: 4, text: source }], 0, 4);
+  assert.ok((srt.match(/--> /g) || []).length >= 2);
+  for (const line of srt.split(/\\r?\\n/).filter(line => line && !/^\\d+$/.test(line) && !line.includes('-->'))) {
+    assert.ok(line.length <= 34);
+  }
+  for (const word of source.split(' ')) assert.ok(srt.includes(word));
 });
 
 test('TikTok post package contains titles, hashtags and a manual-only publishing checklist', () => {
