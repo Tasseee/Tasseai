@@ -202,6 +202,35 @@ function parseSrt(text) {
   }
   return items.sort((a, b) => a.start - b.start);
 }
+function sampleTranscriptForContext(segments, maxItems = 70) {
+  const source = Array.isArray(segments) ? segments : [];
+  const limit = Math.floor(clamp(maxItems, 8, 120, 70));
+  if (source.length <= limit) return source;
+  const selected = new Set([0, source.length - 1]);
+  const coverageCount = Math.max(4, Math.floor(limit * 0.65));
+  for (let slot = 0; slot < coverageCount; slot += 1) {
+    selected.add(Math.round(slot * (source.length - 1) / Math.max(1, coverageCount - 1)));
+  }
+  const scoreSegment = (segment, index) => {
+    const text = String(segment?.text || '').trim();
+    const words = text.split(/\s+/).filter(Boolean).length;
+    const punctuation = /[.!?…]/.test(text) ? 18 : 0;
+    const transition = /\b(?:aber|deshalb|plötzlich|trotzdem|endlich|weil|obwohl|allerdings|actually|however|suddenly|because|finally)\b/i.test(text) ? 12 : 0;
+    const digits = /\d/.test(text) ? 3 : 0;
+    const length = Math.min(24, text.length / 7);
+    const noisePenalty = words <= 2 ? 8 : 0;
+    return punctuation + transition + digits + length + Math.min(10, words) - noisePenalty + (index === 0 || index === source.length - 1 ? 20 : 0);
+  };
+  const ranked = source.map((segment, index) => ({ index, score: scoreSegment(segment, index) }))
+    .filter(item => !selected.has(item.index))
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+  for (const item of ranked) {
+    if (selected.size >= limit) break;
+    selected.add(item.index);
+  }
+  return [...selected].sort((a, b) => a - b).map(index => source[index]);
+}
+
 function chunksOf(segments) {
   const chunks = [];
   let list = [], chars = 0;
@@ -715,7 +744,7 @@ class ClipStudioService {
     emit({ type: 'progress', message: 'Audio wird für die lokale Transkription vorbereitet …' });
     try {
       await run(tools.tools.ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
-        '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio], { signal: job.controller.signal, timeout: 5400000 });
+        '-vn', '-ac', '1', '-ar', '16000', '-af', 'loudnorm=I=-18:TP=-1.5:LRA=7', '-c:a', 'pcm_s16le', audio], { signal: job.controller.signal, timeout: 5400000 });
       emit({ type: 'progress', message: 'Whisper transkribiert das Video lokal …' });
       const threads = Math.max(1, Math.min(8, (os.cpus() || []).length - 1));
       await run(tools.tools.whisperCli.path, ['-m', tools.tools.whisperModel.path, '-f', audio, '-osrt', '-of', prefix,
@@ -801,7 +830,7 @@ class ClipStudioService {
   }
   async describeVideoContext(segments, profile, job) {
     const stride = Math.max(1, Math.ceil(segments.length / 70));
-    const sampled = segments.filter((_, index) => index % stride === 0).slice(0, 70);
+    const sampled = sampleTranscriptForContext(segments, 70);
     const transcript = sampled
       .map(item => '[' + timestamp(item.start) + '] ' + item.text)
       .join('\n')
@@ -1039,4 +1068,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter };
+module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter };
