@@ -36,6 +36,9 @@ export default function ClipStudioView({ health }) {
   const [jobId, setJobId] = useState('');
   const [candidates, setCandidates] = useState([]);
   const [candidateEdits, setCandidateEdits] = useState({});
+  const [videoAnalysis, setVideoAnalysis] = useState(null);
+  const [includeStreamerCam, setIncludeStreamerCam] = useState(true);
+  const [effectPreset, setEffectPreset] = useState('auto');
   const [selected, setSelected] = useState([]);
   const [exports, setExports] = useState([]);
   const [outputDirectory, setOutputDirectory] = useState('');
@@ -92,6 +95,7 @@ export default function ClipStudioView({ health }) {
     if (event.type === 'progress' || event.type === 'export-progress') setProgress(event.message || 'Verarbeitung läuft …');
     if (event.type === 'warning') setWarning(event.message || 'Ein Teil der Analyse war nicht verfügbar.');
     if (event.type === 'complete') {
+      setVideoAnalysis({ ...(event.videoAnalysis || {}), cameraInset: event.cameraInset || null });
       setCandidates(Array.isArray(event.candidates) ? event.candidates : []);
       setSelected((event.candidates || []).map(item => item.id));
       setProgress('Analyse abgeschlossen.');
@@ -127,7 +131,7 @@ export default function ClipStudioView({ health }) {
   };
 
   const chooseVideo = async () => {
-    setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateEdits({}); setSelected([]); setJobId('');
+    setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setJobId('');
     try {
       const result = await window.tasse.pickClipVideo();
       if (result) setVideo(result);
@@ -136,7 +140,7 @@ export default function ClipStudioView({ health }) {
 
   const startAnalysis = async () => {
     if (!video || !tools?.ready || busy) return;
-    setError(''); setWarning(''); setCandidates([]); setCandidateEdits({}); setSelected([]); setExports([]);
+    setError(''); setWarning(''); setCandidates([]); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setExports([]);
     setBusy(true); setAnalysisRunning(true); setProgress('Analyse wird gestartet …');
     try {
       const result = await window.tasse.startClipAnalysis({
@@ -176,12 +180,12 @@ export default function ClipStudioView({ health }) {
     if (!jobId || !selected.length || busy) return;
     setBusy(true); setError(''); setProgress('Export wird vorbereitet …'); setOutputDirectory('');
     try {
-      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, burnSubtitles, edits: candidateEdits });
+      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, burnSubtitles, edits: candidateEdits, includeStreamerCam, effectPreset });
       if (result) {
         setExports(result.clips || []);
         setOutputDirectory(result.outputDirectory || '');
-        const subtitleWarnings = [...new Set((result.clips || []).map(item => item.subtitleWarning).filter(Boolean))];
-        if (subtitleWarnings.length) setWarning(subtitleWarnings.join(' '));
+        const exportWarnings = [...new Set((result.clips || []).flatMap(item => [item.subtitleWarning, item.cameraOverlayWarning]).filter(Boolean))];
+        if (exportWarnings.length) setWarning(exportWarnings.join(' '));
         setProgress((result.clips || []).length + ' Clips wurden exportiert.');
       } else setProgress('Export abgebrochen.');
     } catch (e) { setError(e.message || 'Clip-Export fehlgeschlagen.'); }
@@ -237,7 +241,7 @@ export default function ClipStudioView({ health }) {
 
       <section className="clip-card">
         <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>Schritt 2 · Highlights finden</h2><p>Die KI sucht automatisch spannende Momente. Du kannst die Ergebnisse danach selbst auswählen.</p></div></div>
-        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>5 Clips · Hochformat für TikTok und Shorts · Untertitel eingeschaltet</span></div>}
+        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>5 Clips · Hochformat für TikTok und Shorts · Untertitel eingeschaltet · passende Bild-Effekte</span><span>Streamer-Kamera wird erkannt und bei sicherer Erkennung extra im Hochformat platziert.</span></div>}
         {!simpleMode && <div className="clip-options">
           <label><span>Profil</span><select value={profile} onChange={e => setProfile(e.target.value)}>{PROFILE_OPTIONS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
           <label><span>Anzahl der Clips</span><select value={clipCount} onChange={e => setClipCount(e.target.value)}>{['3', '5', '8', '12', '20'].map(x => <option key={x} value={x}>{x} Highlights</option>)}</select></label>
@@ -253,6 +257,22 @@ export default function ClipStudioView({ health }) {
           <label className="clip-check-option">
             <input type="checkbox" checked={burnSubtitles} onChange={e => setBurnSubtitles(e.target.checked)}/>
             <span><Captions size={14}/><strong>Untertitel ins Video einbrennen</strong><small>Untertitel bleiben direkt sichtbar; SRT wird zusätzlich gespeichert</small></span>
+          </label>
+          <label className="clip-check-option">
+            <input type="checkbox" checked={includeStreamerCam} onChange={e => setIncludeStreamerCam(e.target.checked)} disabled={!videoAnalysis?.cameraDetected}/>
+            <span><Video size={14}/><strong>Streamer-Kamera extra einblenden</strong><small>{videoAnalysis?.cameraDetected ? 'Erkannt bei ' + videoAnalysis.cameraInset.location + ' · wird im Hochformat größer unten platziert' : 'Wird nur aktiv, wenn die Bildanalyse eine echte Kamera-Kachel sicher erkennt'}</small></span>
+          </label>
+          <label className="clip-check-option">
+            <span><Film size={14}/><strong>Automatische Video-Effekte</strong><small>Farbe, Kontrast, Schärfe und dezente Vignette passend zum Videothema</small></span>
+            <select value={effectPreset} onChange={e => setEffectPreset(e.target.value)}>
+              <option value="auto">Automatisch passend</option>
+              <option value="gaming">Gaming</option>
+              <option value="podcast">Podcast / Stream</option>
+              <option value="reaction">Reaction</option>
+              <option value="tutorial">Tutorial</option>
+              <option value="vlog">Vlog</option>
+              <option value="none">Ohne Farb-Effekte</option>
+            </select>
           </label>
           {visualEnabled && <div className="clip-vision-settings">
             <label><span>Lokales Vision-Modell</span><select value={visionModel} onChange={e => setVisionModel(e.target.value)}>
@@ -278,6 +298,17 @@ export default function ClipStudioView({ health }) {
             : <button className="primary-button clip-main-action" disabled={!video || !tools?.ready || !modelReady || (visualEnabled && !visionModelReady) || busy} onClick={startAnalysis}><Play size={14}/> {busy ? 'Bitte kurz warten …' : 'Highlights für mich finden'}</button>}
         </div>
         {progress && <div className="clip-progress clip-generating"><Generating label={progress} /></div>}
+        {videoAnalysis && <div className="clip-context-card">
+          <div><strong>Worum geht es in deinem Video?</strong><p>{videoAnalysis.summary || 'Der Inhalt wurde grob analysiert.'}</p>
+          {videoAnalysis.topics?.length > 0 && <small>Themen: {videoAnalysis.topics.join(' · ')}</small>}</div>
+          <div className="clip-camera-status">
+            {videoAnalysis.cameraDetected
+              ? <><CheckCircle2 size={15}/><span><strong>Streamer-Kamera erkannt</strong><small>{videoAnalysis.cameraLocation || 'Position gefunden'} · wird beim Hochformat-Export extra eingeblendet</small></span></>
+              : videoAnalysis.cameraChecked
+                ? <><AlertCircle size={15}/><span><strong>Keine klare Streamer-Kamera gefunden</strong><small>Der normale Bildausschnitt bleibt erhalten.</small></span></>
+                : <><Eye size={15}/><span><strong>Bildanalyse nicht aktiviert</strong><small>Für Kamera-Erkennung wird ein lokales Vision-Modell benötigt.</small></span></>}
+          </div>
+        </div>}
         {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
         {candidates.length > 0 && <div className="clip-results">
           <div className="clip-results-heading"><strong>{candidates.length} Highlights erkannt</strong><span>{simpleMode ? 'Die spannendsten Vorschläge zuerst' : 'Nach redaktionellem Potenzial sortiert'}</span></div>
@@ -316,7 +347,7 @@ export default function ClipStudioView({ health }) {
             <strong>{item.title}</strong>
             <p>{item.caption}</p>
             <small>{item.hashtags.map(tag => '#' + tag).join(' ')}</small>
-            <div className="clip-file-links"><span>MP4</span><span>Cover JPG</span>{item.srtUrl && <span>SRT</span>}<span>Beschreibung TXT</span></div>
+            <div className="clip-file-links"><span>MP4</span><span>Cover JPG</span>{item.srtUrl && <span>SRT</span>}<span>Beschreibung TXT</span>{item.cameraOverlayApplied && <span>Streamer-Cam</span>}<span>Effekte: {item.effectPreset === 'auto' ? item.effectCategory : item.effectPreset}</span></div>
           </article>)}
         </div>
       </section>}
