@@ -43,3 +43,12 @@
 - Die neue Kamera-Anordnung ist eine automatische Layout-Hilfe, keine vollständige Freistellung oder Motion-Tracking-Lösung.
 - Die Effekte sind subtile FFmpeg-Farb-/Schärfe-Filter. Animierte Übergänge, Tracking und automatische Szenenregie sind nicht Teil dieser Alpha.
 - Echter Windows-/GPU-/FFmpeg-E2E-Test steht weiterhin aus.
+
+
+## Bedienungs- und Oberflächen-Polish
+- Neue durchsuchbare Schnellnavigation mit **Strg+Umschalt+P**, Pfeiltasten, Enter und Escape.
+- Schnellzugriff über die Such-Schaltfläche in der linken Navigation.
+- Kompakte Symbol-Seitenleiste auf schmaleren Desktop-Fenstern, um mehr Platz für den Arbeitsbereich zu lassen.
+- Die neue Palette berücksichtigt reduzierte Bewegung und hält den Tastaturfokus im Dialog.
+- Vision-Modell-Erkennung reagiert auch auf verspätet geladene lokale Modelle (einschließlich Qwen-VL-Namen); eine manuelle Aktivierung/Deaktivierung wird nicht überschrieben.
+- Drei zusätzliche Tests decken Schnellnavigation, responsive Seitenleiste und die Synchronisierung der Vision-Modellwahl ab.
