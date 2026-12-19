@@ -93,8 +93,14 @@ test('camera consensus counts distinct frames only', () => {
   assert.equal(aggregateCameraInset(duplicateFrame, 50), null);
 });
 
-test('TikTok post package contains the detected video context', () => {
-  const guide = buildTikTokPostGuide([], { summary: 'Ein Streamer spielt ein Teamspiel.', category: 'gaming' });
+test('TikTok post package contains video context, camera placement and effects', () => {
+  const guide = buildTikTokPostGuide([{
+    title: 'Runde gewonnen', caption: 'Starker Moment', hashtags: ['Gaming'],
+    fileName: 'clip.mp4', coverFileName: 'cover.jpg',
+    burnedInSubtitles: true, cameraOverlayApplied: true, effectPreset: 'gaming',
+  }], { summary: 'Ein Streamer spielt ein Teamspiel.', category: 'gaming' });
   assert.match(guide, /Video-Thema: Ein Streamer spielt ein Teamspiel\./);
   assert.match(guide, /Erkanntes Profil: gaming/);
+  assert.match(guide, /Streamer-Kamera: als separates Kamerafeld eingeblendet/);
+  assert.match(guide, /Bild-Effekte: gaming/);
 });
