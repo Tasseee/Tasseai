@@ -259,20 +259,22 @@ class AgentService {
               review: item.reviewStatus,
               diff: item.diff,
             }));
+            const reviewPaths = [...new Set([...readPaths, ...proposalEvidence.map(item => item.relativePath)])].slice(-100);
+            const diffBudget = Math.max(4000, Math.min(10000, Math.floor(req.contextLength * 1.4)));
             const reviewMessages = [
               { role: 'system', content: COMPLETION_SYSTEM },
               { role: 'user', content: [
                 'URSPRÜNGLICHE NUTZERAUFGABE:',
-                req.task.slice(0, 8000),
+                req.task.slice(0, 4000),
                 '',
                 'URSPRÜNGLICHER ARBEITSPLAN:',
                 ...plan.steps.map((item, index) => String(index) + '. ' + item),
                 '',
                 'DATEIEN, DIE TATSÄCHLICH GELESEN WURDEN:',
-                readPaths.join('\n') || '(keine)',
+                reviewPaths.join('\n').slice(0, 3000) || '(keine)',
                 '',
                 'TATSÄCHLICHE DATEIÄNDERUNGSVORSCHLÄGE UND DIFF-AUSZÜGE:',
-                JSON.stringify(proposed).slice(0, 26000) || '(keine)',
+                JSON.stringify(proposed).slice(0, diffBudget) || '(keine)',
                 '',
                 'TEST-/BUILD-VORSCHLÄGE:',
                 hasTestProposal ? 'Mindestens ein passender Test-/Build-Befehl wurde als Vorschlag erstellt, aber NICHT ausgeführt.' : 'Kein Test-/Build-Vorschlag wurde erstellt.',
@@ -283,7 +285,7 @@ class AgentService {
                 'Bewerte jeden Planpunkt anhand der echten Diffs. Nenne als files nur Pfade aus der Liste der gelesenen/geänderten Dateien. Erfinde keine Testausgaben.',
               ].join('\n') },
             ];
-            const rawReview = await this.ollama.completeJson(req.model, reviewMessages, Math.min(req.contextLength, 8192), signal, COMPLETION_SCHEMA, { maxTokens: 1800, keepAlive: '4m' });
+            const rawReview = await this.ollama.completeJson(req.model, reviewMessages, req.contextLength, signal, COMPLETION_SCHEMA, { maxTokens: 1800, keepAlive: '4m' });
             completion = validateCompletionReview(parseObject(rawReview), plan.steps, readPaths, proposalEvidence.map(item => item.relativePath), taskNeedsImplementation(req.task), proposalEvidence.map(item => item.reviewStatus));
           } catch (error) {
             if (signal.aborted || error.name === 'AbortError') throw error;
