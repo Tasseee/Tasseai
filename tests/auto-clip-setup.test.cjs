@@ -39,11 +39,14 @@ test('clip dependencies are integrity-checked and installed in a stable local us
   assert.match(service, /models', 'whisper', 'ggml-small\.bin'/);
 });
 
-test('FFmpeg startup validation captures complete native output before reading the exit code', () => {
+test('FFmpeg startup validation drains full process output and records the real exit code', () => {
   const installer = read('setup/Ensure-ClipTools.ps1');
   assert.match(installer, /function Invoke-NativeVersionCheck/);
-  assert.match(installer, /\$captured = @\(& \$Executable @Arguments 2>&1\)/);
-  assert.match(installer, /\$exitCode = \$LASTEXITCODE/);
+  assert.match(installer, /RedirectStandardOutput = \$true/);
+  assert.match(installer, /RedirectStandardError = \$true/);
+  assert.match(installer, /StandardOutput\.ReadToEndAsync\(\)/);
+  assert.match(installer, /StandardError\.ReadToEndAsync\(\)/);
+  assert.match(installer, /\$exitCode = \$process\.ExitCode/);
   assert.match(installer, /Exit-Code \{1\}.*Ausgabe: \{2\}/);
   assert.match(installer, /Invoke-NativeVersionCheck \$FfmpegExe @\('-version'\) 'FFmpeg'/);
   assert.match(installer, /Invoke-NativeVersionCheck \$FfprobeExe @\('-version'\) 'FFprobe'/);
