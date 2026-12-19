@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import Markdown from '../components/Markdown.jsx';
 import { createAssistantFilePayload, createCodeFilePayload } from '../utils/artifact-content.mjs';
+import { buildChatIntentGuidance } from '../utils/chat-intent.mjs';
 import Generating from '../components/Generating.jsx';
 
 const CHAT_MODEL = 'qwen3:4b';
@@ -30,15 +31,16 @@ function selectContext(messages, contextLength) {
   }
   return selected;
 }
-function systemPrompt(mode, memory) {
+function systemPrompt(mode, memory, intentGuidance = '') {
   const common = 'Du bist Tasse AI, ein freundlicher, natürlicher und kompetenter lokaler KI-Assistent. Antworte standardmäßig auf Deutsch und wechsle zur Sprache des Nutzers, wenn er eine andere Sprache verwendet. Sei ehrlich, präzise und hilfreich. Behaupte niemals, Code ausgeführt oder getestet zu haben, wenn das nicht tatsächlich geschah. Erfinde keine APIs, Testergebnisse oder Quellen.';
+  const conversationQuality = ' GESPRÄCHSVERHALTEN: Beantworte die tatsächlich gestellte Frage und bleibe beim genannten Begriff. „Was ist X?“ verlangt eine Erklärung, keine Anleitung zum Erstellen von X. Ein einzelner Themenname wie „Minecraft Server“ verlangt standardmäßig einen kurzen Überblick über Definition, Zweck und Funktionsweise. Eine Anleitung gibst du nur, wenn ausdrücklich nach Erstellen, Bauen, Installieren, Einrichten, Konfigurieren oder einem konkreten Ablauf gefragt wird. Bei Tippfehlern und unbekannten Eigennamen nutze den Kontext, rate aber nicht: Wenn du den Namen nicht sicher zuordnen kannst, frage kurz nach der Schreibweise oder Bedeutung. Wenn der Nutzer auf eine Rückfrage nur den gesuchten Begriff nennt, beantworte damit die ursprüngliche Frage. Antworte nicht mit „Du kannst X erstellen“, wenn nach „Was ist X?“ gefragt wurde.';
   const coding = ' Du bist zusätzlich ein erfahrener Softwareentwickler. Unterstütze HTML5, CSS, JavaScript, TypeScript, React, Node.js, Python, Lua/Luau, Java, C#, C/C++, Go, Rust, PHP, Ruby, SQL, JSON, YAML, XML, PowerShell und Bash. Liefere vollständige, direkt nutzbare Beispiele, behandle Fehler und Randfälle, achte auf Sicherheit, Zugänglichkeit und Performance. Bei Webseiten verwende semantisches HTML und responsives CSS.';
   const modeText = mode === 'coding' ? ' MODUS: CODING. Priorisiere direkt nutzbare Implementierungen, erkläre wichtige Architekturentscheidungen, nenne Dateien und Start-/Testbefehle. Wenn kein Projektordner geöffnet ist, frage nicht unnötig nach, sondern liefere ausführbaren Code oder verweise auf das Coding Studio für dateiübergreifende Änderungen.'
     : mode === 'think' ? ' MODUS: NACHDENKEN. Bearbeite komplexe Fragen sorgfältig, vergleiche Alternativen, prüfe Annahmen und liefere ein strukturiertes Ergebnis. Gib keine verborgenen internen Gedankengänge aus; zeige stattdessen eine nachvollziehbare Zusammenfassung, Kriterien und Schlussfolgerungen.'
       : mode === 'research' ? ' MODUS: DEEP RESEARCH. Die App führt eine mehrstufige öffentliche Websuche aus und übergibt Suchtreffer an dich. Nutze nur diese gelieferten Quellen als aktuelle Belege, zitiere sie mit nummerierten Markdown-Links, unterscheide Fakten von Einschätzungen und nenne Informationslücken. Behaupte nicht, eine Seite vollständig gelesen zu haben, wenn nur Suchtreffer-Snippets geliefert wurden.'
         : ' MODUS: SCHNELL. Antworte direkt, ohne unnötig lange Analysen oder künstliches Nachdenken.';
   const memoryText = memory.length ? `\n\nVom Nutzer ausdrücklich gespeicherte Hinweise (können veraltet sein; nur passend verwenden):\n${memory.map(item => `- ${item.text}`).join('\n').slice(0, 5000)}` : '';
-  return common + (mode === 'coding' ? coding : '') + modeText + memoryText;
+  return common + conversationQuality + intentGuidance + (mode === 'coding' ? coding : '') + modeText + memoryText;
 }
 
 export default function ChatView({ health, onOpenSettings }) {
@@ -248,7 +250,7 @@ export default function ChatView({ health, onOpenSettings }) {
     try {
       const contextLength = Number(localStorage.getItem('tasse.context') || 4096);
       const savedMemory = await window.tasse.listMemory('global').catch(() => memory);
-      const requestMessages = [{ role: 'system', content: systemPrompt(mode, savedMemory) }, ...selectContext([...messages, user], contextLength)];
+      const requestMessages = [{ role: 'system', content: systemPrompt(mode, savedMemory, buildChatIntentGuidance(prompt)) }, ...selectContext([...messages, user], contextLength)];
       const result = await window.tasse.startChat({ model, mode, contextLength, thinking: mode === 'think' || mode === 'research', maxTokens: mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536, messages: requestMessages });
       if (doneEarly.current.has(result.id)) { doneEarly.current.delete(result.id); pending.current = false; activeId.current = null; }
       else { activeId.current = result.id; pending.current = false; }
