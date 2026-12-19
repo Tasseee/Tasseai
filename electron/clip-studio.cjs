@@ -853,7 +853,7 @@ class ClipStudioService {
     try {
       await run(tools.tools.ffmpeg.path, [
         '-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
-        '-vf', 'fps=1/' + interval.toFixed(3) + ',scale=640:-2:force_divisible_by=2',
+        '-vf', 'fps=1/' + interval.toFixed(3) + ',scale=576:-2:force_divisible_by=2',
         '-frames:v', String(maxFrames), '-q:v', '5', pattern,
       ], { signal: job.controller.signal, timeout: 90 * 60 * 1000 });
       const names = (await fs.readdir(frameDirectory))
@@ -863,7 +863,7 @@ class ClipStudioService {
       const frames = names.map((name, index) => ({ index: index + 1, path: path.join(frameDirectory, name), time: index * interval }));
       job.sampledFrameCount = frames.length;
       const candidates = [];
-      const batchSize = 6;
+      const batchSize = 4;
       for (let offset = 0; offset < frames.length; offset += batchSize) {
         if (job.controller.signal.aborted) throw new Error('Abgebrochen.');
         const batch = frames.slice(offset, offset + batchSize);
@@ -946,8 +946,8 @@ class ClipStudioService {
       emit({ type: 'export-progress', message: 'Clip ' + (i + 1) + '/' + selected.length + ' wird mit Bild-Effekten vorbereitet …' });
       const baseArgs = ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
         '-ss', item.start.toFixed(3), '-t', (item.end - item.start).toFixed(3)];
-      const encoderArgs = ['-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', workingPath];
+      const encoderArgs = ['-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+        '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', workingPath];
       let cameraOverlayApplied = false;
       let cameraOverlayWarning = null;
       const smartCameraFilter = input.format !== 'original' && cameraInset
@@ -978,12 +978,12 @@ class ClipStudioService {
       let subtitleWarning = null;
       if (burnSubtitles && subtitles) {
         const subtitleFilter = "subtitles=filename='" + path.basename(srtPath) +
-          "':force_style='FontName=Arial,FontSize=20,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=100'";
+          "':force_style='FontName=Arial,FontSize=44,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=4,Shadow=1,Alignment=2,MarginV=180'";
         try {
           await run(tools.tools.ffmpeg.path, [
             '-hide_banner', '-loglevel', 'error', '-y', '-i', path.basename(workingPath),
             '-vf', subtitleFilter, '-map', '0:v:0', '-map', '0:a?',
-            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p',
+            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
             '-c:a', 'copy', '-movflags', '+faststart', path.basename(videoPath),
           ], { cwd: folder, timeout: 3600000 });
           burnedInSubtitles = true;
@@ -999,8 +999,17 @@ class ClipStudioService {
       } else {
         await fs.rename(workingPath, videoPath);
       }
+      const exportedVideo = await this.inspectVideo(videoPath);
+      const expectedDuration = item.end - item.start;
+      if (input.format !== 'original' && (exportedVideo.width !== 1080 || exportedVideo.height !== 1920)) {
+        throw new Error('Der fertige Hochformat-Clip hat nicht das erwartete 1080×1920-Format.');
+      }
+      if (Math.abs(exportedVideo.duration - expectedDuration) > 1.5) {
+        throw new Error('Der fertige Clip ist deutlich länger oder kürzer als der gewählte Schnittbereich.');
+      }
+      const coverAt = Math.max(0, Math.min(expectedDuration - 0.1, expectedDuration * 0.38));
       await run(tools.tools.ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-ss',
-        String(Math.min(2, (item.end - item.start) / 3)), '-i', videoPath, '-frames:v', '1', '-q:v', '2', coverPath], { timeout: 120000 });
+        coverAt.toFixed(3), '-i', videoPath, '-frames:v', '1', '-q:v', '2', coverPath], { timeout: 120000 });
       const description = [item.title, '', item.caption, '', item.hashtags.map(x => '#' + x).join(' '),
         '', 'Vor Veröffentlichung Materialrechte und Kampagnenregeln prüfen.'].join('\n');
       const txtPath = path.join(folder, name + '-beschreibung.txt');
@@ -1027,4 +1036,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter };
+module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter };
