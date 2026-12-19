@@ -24,3 +24,12 @@ Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50480527499
 - Keine automatische TikTok-Veröffentlichung: Videoexport und Upload sind getrennt; der Nutzer lädt selbst hoch.
 - Visuelle Analyse arbeitet mit bis zu 180 zeitgestempelten Bildstichproben; schnelle Ereignisse zwischen Stichproben können fehlen.
 - Untertitel-Einbrennen hängt vom `subtitles`-/libass-Filter in der installierten FFmpeg-Version ab.
+
+
+## Anfängerfreundliche Oberfläche – zusätzliche Tests
+Drei neue automatisierte UI-Tests prüfen:
+- Geführte Clip-Ansicht als Standard, fünf Clips, Hochformat und versteckte Detailoptionen.
+- Geführte Code-Hilfe als Standard, vier Beispielaufgaben und ausgeblendeten Datei-Explorer in der einfachen Ansicht.
+- Chat-Hinweise für Videoimport und Code-Hilfe sowie die verständlichen Navigationsnamen.
+
+Der neue CI-Lauf für diese UI-Änderungen wird ausgewertet; die zuletzt vollständig grüne vorherige Version hatte 60/60 Tests bestanden.
