@@ -188,6 +188,46 @@ function cleanName(value) {
   return String(value || 'clip').normalize('NFKC').replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ')
     .replace(/[. ]+$/g, '').trim().replace(/\s+/g, '-').slice(0, 55) || 'clip';
 }
+function buildTikTokPostGuide(clips) {
+  if (!Array.isArray(clips)) throw new Error('Clip-Liste ist ungültig.');
+  const safe = value => String(value || '').replace(/[\\u0000-\\u001F]/g, ' ').trim().slice(0, 500);
+  const lines = [
+    'TASSE AI – TIKTOK-POSTPAKET',
+    '',
+    'Die folgenden Clips wurden lokal vorbereitet. Tasse AI hat nichts veröffentlicht.',
+    'Bitte kontrolliere vor jedem Upload Videorechte, Ton-/Musikrechte, Datenschutz und Kampagnenregeln.',
+    'Öffne TikTok und wähle die jeweilige MP4-Datei manuell aus.',
+    '',
+  ];
+  clips.forEach((clip, index) => {
+    const title = safe(clip.title) || 'Clip ' + (index + 1);
+    const caption = safe(clip.caption) || title;
+    const hashtags = Array.isArray(clip.hashtags)
+      ? [...new Set(clip.hashtags.map(tag => safe(tag).replace(/^#+/, '').replace(/[^\\p{L}\\p{N}_]/gu, '')).filter(Boolean))].slice(0, 8)
+      : [];
+    lines.push(
+      'CLIP ' + String(index + 1).padStart(2, '0'),
+      'Video: ' + safe(clip.fileName),
+      'Titel: ' + title,
+      'Beschreibung: ' + caption,
+      'Hashtags: ' + hashtags.map(tag => '#' + tag).join(' '),
+      'Cover: ' + safe(clip.coverFileName),
+      'Untertitel: ' + (clip.burnedInSubtitles ? 'im Video eingebrannt' : safe(clip.srtFileName) || 'keine SRT vorhanden'),
+      '',
+    );
+  });
+  lines.push(
+    'MANUELLER UPLOAD-CHECK',
+    '1. Video und Cover prüfen (Ausschnitt, Lesbarkeit, Ton, Untertitel).',
+    '2. Sicherstellen, dass du alle nötigen Rechte und Freigaben hast.',
+    '3. Auf der offiziellen TikTok-Uploadseite die MP4 auswählen.',
+    '4. Beschreibung/Hashtags übernehmen und Zielgruppe/Privatsphäre prüfen.',
+    '5. Erst nach deiner eigenen Kontrolle auf Veröffentlichen klicken.',
+    '',
+    'Tasse AI lädt nicht automatisch hoch und benötigt keine TikTok-Zugangsdaten.',
+  );
+  return lines.join('\\n') + '\\n';
+}
 function run(exe, args, options = {}) {
   return new Promise((resolve, reject) => {
     if (options.signal && options.signal.aborted) return reject(new Error('Abgebrochen.'));
@@ -529,10 +569,13 @@ class ClipStudioService {
       const txtPath = path.join(folder, name + '-beschreibung.txt');
       await fs.writeFile(txtPath, description, 'utf8');
       result.push({ id: item.id, title: item.title, caption: item.caption, hashtags: item.hashtags, score: item.score,
-        start: item.start, end: item.end, source: item.source || 'transcript', eventType: item.eventType || null, burnedInSubtitles, subtitleWarning, videoUrl: pathToFileURL(videoPath).href,
+        start: item.start, end: item.end, source: item.source || 'transcript', eventType: item.eventType || null, burnedInSubtitles, subtitleWarning,
+        fileName: path.basename(videoPath), coverFileName: path.basename(coverPath), srtFileName: subtitles ? path.basename(srtPath) : null,
+        descriptionFileName: path.basename(txtPath), videoUrl: pathToFileURL(videoPath).href,
         coverUrl: pathToFileURL(coverPath).href, srtUrl: subtitles ? pathToFileURL(srtPath).href : null,
         descriptionUrl: pathToFileURL(txtPath).href });
     }
+    await fs.writeFile(path.join(folder, 'TIKTOK-POSTPAKET.txt'), buildTikTokPostGuide(result), 'utf8');
     await fs.writeFile(path.join(folder, 'export.json'), JSON.stringify({
       source: job.video.name, format: input.format === 'original' ? 'original' : 'vertical-1080x1920-blurred-background',
       exportedAt: new Date().toISOString(), clips: result, burnSubtitlesRequested: input.burnSubtitles !== false, directTikTokUpload: false
@@ -541,4 +584,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName, visualSampleInterval, createVisualCandidates };
+module.exports = { ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, buildTikTokPostGuide };
