@@ -1926,3 +1926,8 @@ input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus, select:f
 @media(max-width:900px){.agent-timeline{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 .agent-timeline-stage.cancelled .agent-timeline-mark{background:#64748b}
+
+/* Accessible interactive state for the local AI connection card. */
+button.sidebar-local-card{width:100%;border:0;text-align:left;font:inherit;cursor:pointer}
+button.sidebar-local-card:hover{filter:brightness(1.12)}
+button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-offset:3px}

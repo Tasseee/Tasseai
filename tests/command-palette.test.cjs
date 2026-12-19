@@ -42,3 +42,13 @@ test('visual analysis enables itself when a supported local model appears, unles
   assert.match(view, /setVisualPreferenceTouched\(true\)/);
   assert.match(view, /setVisionModel\(current =>/);
 });
+
+
+test('command palette restores focus and supports Home/End navigation', () => {
+  const palette = read('src/components/CommandPalette.jsx');
+  assert.match(palette, /previousFocusRef/);
+  assert.match(palette, /target\.focus\(\)/);
+  assert.match(palette, /event\.key === 'Home'/);
+  assert.match(palette, /event\.key === 'End'/);
+  assert.match(palette, /tabIndex=\{-1\}/);
+});

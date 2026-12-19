@@ -57,3 +57,24 @@ test('each main view has a recoverable render-error fallback', () => {
   assert.match(boundary, /role="alert"/);
   assert.match(read('src/styles.css'), /\.page-crash/);
 });
+
+
+test('startup tolerates unavailable local storage and health polling cannot overlap', () => {
+  const app = read('src/App.jsx');
+  const state = read('src/utils/app-state.mjs');
+  assert.match(app, /getBrowserStorage\(\)/);
+  assert.match(app, /healthCheckInFlight\.current/);
+  assert.match(app, /window\.addEventListener\('focus', refreshOnFocus\)/);
+  assert.match(app, /15000/);
+  assert.match(state, /catch \{ return true; \}/);
+  assert.match(app, /className="sidebar-local-card"/);
+  assert.match(app, /onClick=\{\(\) => setPage\('settings'\)\}/);
+});
+
+test('first-run checks ignore stale async results after the wizard closes', () => {
+  const wizard = read('src/components/FirstRunWizard.jsx');
+  assert.match(wizard, /mountedRef = useRef\(false\)/);
+  assert.match(wizard, /refreshSequenceRef/);
+  assert.match(wizard, /requestId !== refreshSequenceRef\.current/);
+  assert.match(wizard, /mountedRef\.current = false/);
+});

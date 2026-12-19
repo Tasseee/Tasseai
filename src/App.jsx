@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { markFirstRunComplete, normalizeHealthSnapshot, readLastPage, shouldShowFirstRun } from './utils/app-state.mjs';
 import { Activity, Code2, Coffee, Film, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
 import ChatView from './views/ChatView.jsx';
 import CodingView from './views/CodingView.jsx';
@@ -15,28 +16,43 @@ const NAV_ITEMS = [
   { id: 'settings', label: 'Einstellungen', description: 'Modelle & Hardware', icon: Settings },
 ];
 
+function getBrowserStorage() {
+  try { return window.localStorage; }
+  catch { return null; }
+}
+
 function getInitialPage() {
-  try {
-    const saved = localStorage.getItem('tasse.lastPage');
-    return NAV_ITEMS.some(item => item.id === saved) ? saved : 'chat';
-  } catch {
-    return 'chat';
-  }
+  return readLastPage(getBrowserStorage(), NAV_ITEMS.map(item => item.id));
+}
+
+function getSetupVisibility() {
+  return shouldShowFirstRun(getBrowserStorage());
 }
 
 export default function App() {
   const [page, setPage] = useState(getInitialPage);
   const [health, setHealth] = useState({ ok: false, models: [] });
-  const [showSetup, setShowSetup] = useState(() => localStorage.getItem('tasse.setup.v051') !== 'done');
+  const [showSetup, setShowSetup] = useState(getSetupVisibility);
   const [commandOpen, setCommandOpen] = useState(false);
+  const healthCheckInFlight = useRef(false);
+  const mountedRef = useRef(false);
 
   const refresh = useCallback(async () => {
-    try { setHealth(await window.tasse.health()); }
-    catch { setHealth({ ok: false, models: [] }); }
+    if (healthCheckInFlight.current) return;
+    healthCheckInFlight.current = true;
+    try {
+      if (typeof window.tasse?.health !== 'function') throw new Error('Lokaler KI-Dienst ist nicht verfügbar.');
+      const snapshot = normalizeHealthSnapshot(await window.tasse.health());
+      if (mountedRef.current) setHealth(snapshot);
+    } catch {
+      if (mountedRef.current) setHealth(normalizeHealthSnapshot(null));
+    } finally {
+      healthCheckInFlight.current = false;
+    }
   }, []);
 
   const dismissSetup = useCallback(() => {
-    localStorage.setItem('tasse.setup.v051', 'done');
+    markFirstRunComplete(getBrowserStorage());
     setShowSetup(false);
   }, []);
 
@@ -46,9 +62,18 @@ export default function App() {
   }, [dismissSetup]);
 
   useEffect(() => {
-    refresh();
-    const timer = setInterval(refresh, 10000);
-    return () => clearInterval(timer);
+    mountedRef.current = true;
+    void refresh();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 15000);
+    const refreshOnFocus = () => { void refresh(); };
+    window.addEventListener('focus', refreshOnFocus);
+    return () => {
+      mountedRef.current = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshOnFocus);
+    };
   }, [refresh]);
 
   useEffect(() => {
@@ -92,14 +117,22 @@ export default function App() {
         </nav>
 
         <div className="sidebar-spacer"/>
-        <div className="sidebar-local-card">
+        <button
+          type="button"
+          className="sidebar-local-card"
+          onClick={() => setPage('settings')}
+          title="KI-Status prüfen und Einstellungen öffnen"
+          aria-label={health.ok
+            ? `Lokale KI bereit mit ${health.models.length} Modellen. Einstellungen öffnen.`
+            : 'Lokale KI nicht verbunden. Einstellungen öffnen.'}
+        >
           <div className={`status-pip ${health.ok ? 'ok' : 'bad'}`}/>
           <div className="sidebar-local-copy">
             <strong>{health.ok ? 'Lokale KI bereit' : 'KI nicht verbunden'}</strong>
-            <small>{health.ok ? `${health.models.length} lokale Modelle erkannt` : 'Ollama prüfen oder starten'}</small>
+            <small>{health.ok ? `${health.models.length} lokale Modelle erkannt` : 'Klicken, um Ollama zu prüfen'}</small>
           </div>
           <Activity size={15}/>
-        </div>
+        </button>
         <div className="sidebar-footer">
           <div className="user-avatar">T</div>
           <div><strong>Tasse AI</strong><small>Version 0.5.1 Alpha Preview · Local-first</small></div>

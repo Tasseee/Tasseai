@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Coffee, HardDrive, Mic, RefreshCw, ShieldCheck, X } from 'lucide-react';
 
 export default function FirstRunWizard({ health, onOpenSettings, onOpenClips, onDismiss }) {
@@ -8,20 +8,27 @@ export default function FirstRunWizard({ health, onOpenSettings, onOpenClips, on
   const [approvalMode, setApprovalMode] = useState('ask');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const mountedRef = useRef(false);
+  const refreshSequenceRef = useRef(0);
 
   const refresh = useCallback(async () => {
+    const requestId = ++refreshSequenceRef.current;
     setChecking(true);
-    const [clips, pc, permissions] = await Promise.allSettled([
-      window.tasse.clipStatus(),
-      window.tasse.hardware(),
-      window.tasse.getPcApprovalMode(),
-    ]);
-    setClipStatus(clips.status === 'fulfilled' ? clips.value : null);
-    setHardware(pc.status === 'fulfilled' ? pc.value : null);
-    if (permissions.status === 'fulfilled') {
-      setApprovalMode(permissions.value?.mode === 'standard' ? 'standard' : 'ask');
+    try {
+      const [clips, pc, permissions] = await Promise.allSettled([
+        window.tasse.clipStatus(),
+        window.tasse.hardware(),
+        window.tasse.getPcApprovalMode(),
+      ]);
+      if (!mountedRef.current || requestId !== refreshSequenceRef.current) return;
+      setClipStatus(clips.status === 'fulfilled' ? clips.value : null);
+      setHardware(pc.status === 'fulfilled' ? pc.value : null);
+      if (permissions.status === 'fulfilled') {
+        setApprovalMode(permissions.value?.mode === 'standard' ? 'standard' : 'ask');
+      }
+    } finally {
+      if (mountedRef.current && requestId === refreshSequenceRef.current) setChecking(false);
     }
-    setChecking(false);
   }, []);
 
   const saveAndDismiss = useCallback(async () => {
@@ -29,16 +36,23 @@ export default function FirstRunWizard({ health, onOpenSettings, onOpenClips, on
     setSaveError('');
     try {
       const result = await window.tasse.setPcApprovalMode(approvalMode);
-      if (result?.cancelled) return;
+      if (result?.cancelled || !mountedRef.current) return;
       onDismiss();
     } catch (error) {
-      setSaveError(error.message || 'Die PC-Freigabe konnte nicht gespeichert werden.');
+      if (mountedRef.current) setSaveError(error.message || 'Die PC-Freigabe konnte nicht gespeichert werden.');
     } finally {
-      setSaving(false);
+      if (mountedRef.current) setSaving(false);
     }
   }, [approvalMode, onDismiss]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    mountedRef.current = true;
+    void refresh();
+    return () => {
+      mountedRef.current = false;
+      refreshSequenceRef.current += 1;
+    };
+  }, [refresh]);
 
   const modelReady = Boolean(health?.ok && health?.models?.length);
   const missingTools = clipStatus?.tools
