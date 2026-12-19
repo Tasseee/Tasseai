@@ -35,6 +35,7 @@ export default function ClipStudioView({ health }) {
   const [format, setFormat] = useState('vertical');
   const [jobId, setJobId] = useState('');
   const [candidates, setCandidates] = useState([]);
+  const [candidateEdits, setCandidateEdits] = useState({});
   const [selected, setSelected] = useState([]);
   const [exports, setExports] = useState([]);
   const [outputDirectory, setOutputDirectory] = useState('');
@@ -126,7 +127,7 @@ export default function ClipStudioView({ health }) {
   };
 
   const chooseVideo = async () => {
-    setError(''); setWarning(''); setExports([]); setCandidates([]); setSelected([]); setJobId('');
+    setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateEdits({}); setSelected([]); setJobId('');
     try {
       const result = await window.tasse.pickClipVideo();
       if (result) setVideo(result);
@@ -135,7 +136,7 @@ export default function ClipStudioView({ health }) {
 
   const startAnalysis = async () => {
     if (!video || !tools?.ready || busy) return;
-    setError(''); setWarning(''); setCandidates([]); setSelected([]); setExports([]);
+    setError(''); setWarning(''); setCandidates([]); setCandidateEdits({}); setSelected([]); setExports([]);
     setBusy(true); setAnalysisRunning(true); setProgress('Analyse wird gestartet …');
     try {
       const result = await window.tasse.startClipAnalysis({
@@ -162,12 +163,20 @@ export default function ClipStudioView({ health }) {
 
   const toggleSelected = id => setSelected(current => current.includes(id)
     ? current.filter(value => value !== id) : [...current, id]);
+  const updateCandidate = (id, field, value) => setCandidateEdits(current => ({
+    ...current,
+    [id]: { ...(current[id] || {}), [field]: value },
+  }));
+  const candidateValue = (item, field) => {
+    if (candidateEdits[item.id]?.[field] !== undefined) return candidateEdits[item.id][field];
+    return field === 'hashtags' ? (item.hashtags || []).join(' ') : item[field];
+  };
 
   const exportSelected = async () => {
     if (!jobId || !selected.length || busy) return;
     setBusy(true); setError(''); setProgress('Export wird vorbereitet …'); setOutputDirectory('');
     try {
-      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, burnSubtitles });
+      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, burnSubtitles, edits: candidateEdits });
       if (result) {
         setExports(result.clips || []);
         setOutputDirectory(result.outputDirectory || '');
@@ -272,15 +281,26 @@ export default function ClipStudioView({ health }) {
         {warning && <div className="clip-warning"><AlertCircle size={14}/>{warning}</div>}
         {candidates.length > 0 && <div className="clip-results">
           <div className="clip-results-heading"><strong>{candidates.length} Highlights erkannt</strong><span>{simpleMode ? 'Die spannendsten Vorschläge zuerst' : 'Nach redaktionellem Potenzial sortiert'}</span></div>
-          {candidates.map((item, index) => <label className="clip-candidate" key={item.id}>
-            <input type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleSelected(item.id)}/>
+          {candidates.map((item, index) => <article className="clip-candidate" key={item.id}>
+            <input aria-label={`Clip ${index + 1} auswählen`} type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleSelected(item.id)}/>
             <div className="clip-candidate-main">
-              <div className="clip-candidate-title"><strong>{index + 1}. {item.title}</strong><span>{simpleMode ? (item.source === 'visual' ? 'Im Bild erkannt' : 'Im Ton erkannt') : item.score + '/100 · ' + (item.source === 'visual' ? 'Bild' : 'Sprache')}</span></div>
-              <small>{formatDuration(item.start)} – {formatDuration(item.end)} · {formatDuration(item.end - item.start)}</small>
+              <div className="clip-candidate-title"><strong>{index + 1}. {candidateValue(item, 'title')}</strong><span>{simpleMode ? (item.source === 'visual' ? 'Im Bild erkannt' : 'Im Ton erkannt') : item.score + '/100 · ' + (item.source === 'visual' ? 'Bild' : 'Sprache')}</span></div>
+              <small>{formatDuration(Number(candidateValue(item, 'start')))} – {formatDuration(Number(candidateValue(item, 'end')))} · {formatDuration(Number(candidateValue(item, 'end')) - Number(candidateValue(item, 'start')))}</small>
               <p>{item.reason}</p>{item.source === 'visual' && <small className="clip-visual-label">{simpleMode ? 'Auch anhand des Bildes erkannt' : 'Visuell erkannt' + (item.eventType ? ' · ' + item.eventType : '')}</small>}
-              <div className="clip-caption-preview">{item.caption} {item.hashtags.map(tag => '#' + tag).join(' ')}</div>
+              <div className="clip-caption-preview">{candidateValue(item, 'caption')} {String(candidateValue(item, 'hashtags')).split(/[\\s,]+/).filter(Boolean).map(tag => '#' + tag.replace(/^#+/, '')).join(' ')}</div>
+              <details className="clip-candidate-editor">
+                <summary>Clip bearbeiten</summary>
+                <div className="clip-editor-fields">
+                  <label><span>Start (Sekunden)</span><input type="number" min="0" max={video?.duration || undefined} step="0.5" value={candidateValue(item, 'start')} onChange={event => updateCandidate(item.id, 'start', event.target.value)}/></label>
+                  <label><span>Ende (Sekunden)</span><input type="number" min="0" max={video?.duration || undefined} step="0.5" value={candidateValue(item, 'end')} onChange={event => updateCandidate(item.id, 'end', event.target.value)}/></label>
+                  <label className="clip-editor-wide"><span>Titel</span><input type="text" maxLength="100" value={candidateValue(item, 'title')} onChange={event => updateCandidate(item.id, 'title', event.target.value)}/></label>
+                  <label className="clip-editor-wide"><span>Beschreibung</span><textarea rows="2" maxLength="500" value={candidateValue(item, 'caption')} onChange={event => updateCandidate(item.id, 'caption', event.target.value)}/></label>
+                  <label className="clip-editor-wide"><span>Hashtags (mit Leerzeichen trennen)</span><input type="text" value={candidateValue(item, 'hashtags')} onChange={event => updateCandidate(item.id, 'hashtags', event.target.value)}/></label>
+                </div>
+                <small>Die Änderungen werden erst beim Export verwendet. Ungültige Zeitbereiche werden abgelehnt.</small>
+              </details>
             </div>
-          </label>)}
+          </article>)}
           <div className="clip-export-row">
             <span>{selected.length} von {candidates.length} ausgewählt</span>
             <button className="primary-button" disabled={!selected.length || busy} onClick={exportSelected}><Download size={13}/> {selected.length} Clips erstellen und speichern</button>
