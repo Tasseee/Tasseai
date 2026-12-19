@@ -194,8 +194,8 @@ function selectProjectContextFiles(filePaths, maxFiles = 6) {
       const normalized = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
       const basename = normalized.split('/').pop().toLowerCase();
       let priority = PROJECT_CONTEXT_PRIORITY.get(basename);
-      if (priority === undefined && /\\.csproj$/i.test(basename)) priority = 1;
-      if (priority === undefined && /^(vite|next|webpack|rollup|jest|vitest|playwright|eslint|prettier)\\.config\\.[a-z0-9]+$/i.test(basename)) priority = 5;
+      if (priority === undefined && /\.csproj$/i.test(basename)) priority = 1;
+      if (priority === undefined && /^(vite|next|webpack|rollup|jest|vitest|playwright|eslint|prettier)\.config\.[a-z0-9]+$/i.test(basename)) priority = 5;
       if (priority === undefined) return null;
       return { relativePath: normalized, priority, depth: normalized.split('/').length };
     })

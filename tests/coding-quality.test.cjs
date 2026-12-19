@@ -107,8 +107,8 @@ test('coding agent prioritizes project manifests and framework configuration for
   assert.deepEqual(selected, [
     'package.json',
     'frontend/package.json',
-    'pyproject.toml',
     'Cargo.toml',
+    'pyproject.toml',
     'tsconfig.json',
     'README.md',
   ]);
@@ -132,7 +132,7 @@ test('project context selection is bounded, deterministic and ignores ordinary s
 test('automatically loaded project configuration is recognized as actual read context', () => {
   const context = [{
     role: 'user',
-    content: 'AUTOMATISCH GELESENER PROJEKTKONTEXT\\nTOOL-ERGEBNIS read_file package.json\\n<file-content>\\n{"scripts":{"test":"node --test"}}\\n</file-content>',
+    content: 'AUTOMATISCH GELESENER PROJEKTKONTEXT\nTOOL-ERGEBNIS read_file package.json\n<file-content>\n{"scripts":{"test":"node --test"}}\n</file-content>',
   }];
   assert.equal(hasReadContentInContext(context, 'package.json'), true);
   assert.equal(hasReadContentInContext(context, 'src/App.jsx'), false);
