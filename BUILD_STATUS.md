@@ -2,12 +2,12 @@
 
 ## Geprüfter Branch-Stand
 - Branch: `feat/0.5.1-setup-clip-editor-templates-history`
-- Validierter Code-Stand: `cc6682055ce05da68be677b7f4fca39236e0f055`
+- Validierter Code-Stand: `c560b599e18ed0b5020bf2c3e4e62fbc8fe36d25`
 - GitHub Actions Push-CI: **erfolgreich**
-- Automatisierte Tests: **100/100 bestanden, 0 fehlgeschlagen**
+- Automatisierte Tests: **114/114 bestanden, 0 fehlgeschlagen**
 - Vite-Renderer-Produktionsbuild: **erfolgreich**
 - Node-Syntaxchecks für Electron-, Script- und Testdateien: **erfolgreich**
-- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50492276943
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50498296988
 - Draft-PR 0.5.1: https://github.com/Tasseee/Tasseai/pull/3
 - Basis ist der bestehende 0.5.0-Branch `feat/0.5.0-verified-coding-chat-video`; PR #2 bleibt davon getrennt.
 - `main` wurde nicht verändert und nichts wurde gemergt.
@@ -65,9 +65,15 @@
 - FFmpeg/FFprobe/Whisper-Starttests erfassen stdout und stderr über .NET Process vollständig und parallel.
 - Prüfung des echten Exit-Codes nach Prozessende; Windows-Startfehler werden mit Diagnoseausgabe protokolliert.
 - Bereits vorhandene, nicht startbare Dateien werden zur Reparatur neu bereitgestellt.
-- 10 Regressionstests rund um Clip-Setup einschließlich Prozessstart; aktuelle CI: 100/100 Tests, Build und Node-Syntaxchecks erfolgreich.
+- Regressionstests für Clip-Setup, offiziellen Link-Assistenten, Coding-Abschlussprüfung und Multi-Agent; aktuelle CI: 114/114 Tests, Build und Node-Syntaxchecks erfolgreich.
 - Echter PowerShell-/FFmpeg-Start auf dem Nutzer-Windows-PC bleibt als Smoke-Test offen.
 
+## Link-Assistent und Coding-Agent-Abschlussprüfung
+- YouTube-/Twitch-Links werden validiert und öffnen ausschließlich die offizielle Creator-Seite. Nach dem rechtmäßigen Plattformdownload wählt der Nutzer die Datei aus; lokale Highlight-Analyse und Clip-Export laufen danach automatisch.
+- Kein yt-dlp-Scraping, kein automatisierter Plattformdownload und keine Umgehung von Login, DRM oder Bezahlschranken.
+- Coding-Agent kann bis zu 48 Schritte nutzen; der unabhängige Abschlusscheck prüft jeden Planpunkt gegen tatsächliche Dateibelege und bestandene Datei-Reviews. Bei offenen Anforderungen meldet der Agent noch keinen Abschluss.
+- Multi-Agent propagiert `needs_attention` des Implementers, statt selbst einen falschen erfolgreichen Abschluss auszugeben.
+
 ## Aktuelle CI
-- **100/100 Tests bestanden**, Vite-Renderer-Build erfolgreich, Node-Syntaxchecks erfolgreich.
-- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50492276943
+- **114/114 Tests bestanden**, Vite-Renderer-Build erfolgreich, Node-Syntaxchecks erfolgreich.
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50498296988
