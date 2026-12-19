@@ -30,6 +30,28 @@ const BEGINNER_TASKS = [
   { title: 'Code erklären lassen', prompt: 'Erkläre mir mein Projekt in einfachen Worten. Zeige mir die wichtigsten Dateien und sage, wo ich typische Dinge ändern kann. Ändere noch nichts.' },
 ];
 
+const PROJECT_TEMPLATES = [
+  { id: 'website', title: 'Website', description: 'Eine kleine responsive Startseite.', files: [
+    { path: 'index.html', content: ['<!doctype html>', '<html lang="de">', '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Meine Website</title><link rel="stylesheet" href="style.css"></head>', '<body><main class="hero"><p class="eyebrow">MEIN PROJEKT</p><h1>Willkommen auf meiner Website</h1><p>Hier beginnt deine eigene Website. Passe Texte, Farben und Inhalte an.</p><button id="startButton">Los geht’s</button><p id="message" aria-live="polite"></p></main><script src="script.js"></script></body>', '</html>'].join('\n') },
+    { path: 'style.css', content: [':root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101827; color: #f4f6fb; }', '* { box-sizing: border-box; }', 'body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at top, #293d62, #101827 65%); }', '.hero { max-width: 720px; padding: clamp(24px, 6vw, 64px); border: 1px solid #53617a; border-radius: 24px; background: #172235; box-shadow: 0 24px 80px #0005; }', '.eyebrow { color: #a9baff; letter-spacing: .18em; font-size: .75rem; }', 'h1 { font-size: clamp(2.2rem, 7vw, 4.5rem); line-height: 1.05; }', 'p { color: #c3ccdc; line-height: 1.7; }', 'button { padding: 12px 18px; border: 0; border-radius: 10px; background: #8d7cff; color: white; font-weight: 700; cursor: pointer; }'].join('\n') },
+    { path: 'script.js', content: ["const button = document.querySelector('#startButton');", "const message = document.querySelector('#message');", "button?.addEventListener('click', () => { message.textContent = 'Deine Website funktioniert!'; });"].join('\n') },
+  ] },
+  { id: 'game', title: 'Mini-Spiel', description: 'Ein kleines Klick-Spiel zum Ausprobieren.', files: [
+    { path: 'index.html', content: ['<!doctype html>', '<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Klick-Spiel</title><link rel="stylesheet" href="game.css"></head>', '<body><main class="game"><h1>Klick-Challenge</h1><p>Klicke so oft du kannst auf den Button.</p><p class="score">Punkte: <strong id="score">0</strong></p><button id="clicker">KLICK!</button><button id="reset" class="reset">Neu starten</button></main><script src="game.js"></script></body></html>'].join('\n') },
+    { path: 'game.css', content: ['body { min-height: 100vh; margin: 0; display: grid; place-items: center; background: #111827; color: #f8fafc; font-family: system-ui, sans-serif; }', '.game { width: min(440px, calc(100% - 32px)); padding: 32px; border-radius: 20px; background: #1f2937; text-align: center; }', '.score { font-size: 1.4rem; }', 'button { padding: 16px 24px; border: 0; border-radius: 12px; background: #8b5cf6; color: white; font-size: 1.2rem; cursor: pointer; }', '.reset { display: block; margin: 18px auto 0; background: #475569; font-size: .9rem; }'].join('\n') },
+    { path: 'game.js', content: ["let score = 0;", "const output = document.querySelector('#score');", "document.querySelector('#clicker')?.addEventListener('click', () => { score += 1; output.textContent = String(score); });", "document.querySelector('#reset')?.addEventListener('click', () => { score = 0; output.textContent = '0'; });"].join('\n') },
+  ] },
+  { id: 'portfolio', title: 'Portfolio', description: 'Eine Seite, auf der du dich und Projekte zeigen kannst.', files: [
+    { path: 'index.html', content: ['<!doctype html>', '<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mein Portfolio</title><link rel="stylesheet" href="portfolio.css"></head>', '<body><header><strong>Mein Portfolio</strong><nav><a href="#projekte">Projekte</a><a href="#kontakt">Kontakt</a></nav></header><main><section class="intro"><p>HALLO, ICH BIN</p><h1>Dein Name</h1><p>Ich lerne, erstelle und probiere neue Ideen aus.</p></section><section id="projekte"><h2>Meine Projekte</h2><article><h3>Projekt 1</h3><p>Beschreibe hier dein erstes Projekt.</p></article><article><h3>Projekt 2</h3><p>Beschreibe hier dein zweites Projekt.</p></article></section><footer id="kontakt">Kontakt: deine-mail@example.com</footer></main></body></html>'].join('\n') },
+    { path: 'portfolio.css', content: ['body { margin: 0; background: #f2f4f8; color: #1c2636; font-family: system-ui, sans-serif; }', 'header { display: flex; justify-content: space-between; padding: 20px max(24px, calc((100% - 900px)/2)); background: white; }', 'nav { display: flex; gap: 18px; }', 'a { color: #4658ad; text-decoration: none; }', 'main { width: min(900px, calc(100% - 40px)); margin: 50px auto; }', '.intro { padding: 50px 0; }', '.intro h1 { font-size: clamp(3rem, 9vw, 6rem); margin: 8px 0; }', 'article { display: inline-block; width: min(330px, 100%); margin: 8px; padding: 18px; border-radius: 14px; background: white; }', 'footer { margin-top: 40px; padding: 20px 0; color: #68758a; }'].join('\n') },
+  ] },
+  { id: 'dashboard', title: 'Dashboard', description: 'Eine einfache Übersicht mit Beispiel-Karten.', files: [
+    { path: 'index.html', content: ['<!doctype html>', '<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mein Dashboard</title><link rel="stylesheet" href="dashboard.css"></head>', '<body><main><h1>Mein Dashboard</h1><p>Eine einfache Übersicht für dein Projekt.</p><section class="cards"><article><span>Aufgaben</span><strong id="tasks">4</strong></article><article><span>Erledigt</span><strong id="done">2</strong></article><article><span>Fortschritt</span><strong id="progress">50%</strong></article></section><button id="complete">Eine Aufgabe erledigen</button></main><script src="dashboard.js"></script></body></html>'].join('\n') },
+    { path: 'dashboard.css', content: ['body { margin: 0; padding: 32px; background: #101827; color: #eef2ff; font-family: system-ui, sans-serif; }', 'main { max-width: 900px; margin: 40px auto; }', '.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin: 28px 0; }', 'article { display: flex; flex-direction: column; gap: 12px; padding: 22px; border: 1px solid #39465f; border-radius: 14px; background: #1b2940; }', 'article span { color: #aab8cf; }', 'article strong { font-size: 2rem; }', 'button { padding: 12px 16px; border: 0; border-radius: 9px; background: #7c6cf0; color: white; cursor: pointer; }'].join('\n') },
+    { path: 'dashboard.js', content: ["let done = 2;", "const output = document.querySelector('#done');", "const progress = document.querySelector('#progress');", "document.querySelector('#complete')?.addEventListener('click', () => { done = Math.min(4, done + 1); output.textContent = String(done); progress.textContent = Math.round(done / 4 * 100) + '%'; });"].join('\n') },
+  ] },
+];
+
 function beginnerEventTitle(event) {
   if (!event) return 'Tasse AI arbeitet an deinem Projekt …';
   if (event.type === 'plan') return 'Tasse AI hat einen Arbeitsplan erstellt.';
@@ -97,6 +119,7 @@ export default function CodingView({ health }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [undo, setUndo] = useState([]);
+  const [projectHistory, setProjectHistory] = useState([]);
   const [termResults, setTermResults] = useState([]);
   const [preview, setPreview] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
@@ -142,6 +165,23 @@ export default function CodingView({ health }) {
     return filter(tree);
   }, [tree, treeQuery]);
   const flatFiles = useMemo(() => flatten(tree), [tree]);
+
+  useEffect(() => {
+    if (!workspace?.id) { setProjectHistory([]); return; }
+    try {
+      const saved = JSON.parse(localStorage.getItem('tasse.projectHistory.' + workspace.id) || '[]');
+      setProjectHistory(Array.isArray(saved) ? saved : []);
+    } catch { setProjectHistory([]); }
+  }, [workspace?.id]);
+
+  const recordProjectActivity = useCallback((entry) => {
+    if (!workspace?.id) return;
+    setProjectHistory(current => {
+      const next = [{ id: String(Date.now()) + '-' + String(current.length), createdAt: Date.now(), ...entry }, ...current].slice(0, 40);
+      try { localStorage.setItem('tasse.projectHistory.' + workspace.id, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, [workspace?.id]);
 
   const refresh = useCallback(async (id) => {
     const [items, saved] = await Promise.all([window.tasse.getTree(id), window.tasse.listProposals(id)]);
@@ -192,6 +232,10 @@ export default function CodingView({ health }) {
       setError('Speichere oder verwirf zuerst deine lokalen Editoränderungen.');
       return;
     }
+    const confirmation = proposal.isNewFile
+      ? 'Neue Datei ' + proposal.relativePath + ' erstellen? Die Datei wird erst jetzt in dein Projekt geschrieben.'
+      : 'Änderung an ' + proposal.relativePath + ' übernehmen? Tasse AI erstellt vorher eine Sicherung außerhalb deines Projektordners. Du kannst die Änderung anschließend rückgängig machen.';
+    if (!window.confirm(confirmation)) return;
     setBusy(true); setError('');
     try {
       const result = await window.tasse.applyProposal(proposal.id);
@@ -202,10 +246,11 @@ export default function CodingView({ health }) {
         const file = await window.tasse.readFile(workspace.id, proposal.relativePath);
         setSelected(file); setValue(file.content);
       }
+      recordProjectActivity({ type: proposal.isNewFile ? 'Neue Datei erstellt' : 'Datei geändert', detail: proposal.relativePath });
       setNotice(`Änderung übernommen. Backup erstellt; Undo ist verfügbar.`);
     } catch (e) { setError(e.message || 'Änderung konnte nicht übernommen werden.'); }
     finally { setBusy(false); }
-  }, [dirty, refresh, selected, workspace]);
+  }, [dirty, recordProjectActivity, refresh, selected, workspace]);
 
   const discard = useCallback(async (proposal) => {
     try {
@@ -228,10 +273,11 @@ export default function CodingView({ health }) {
         const file = await window.tasse.readFile(workspace.id, item.relativePath);
         setSelected(file); setValue(file.content);
       }
+      recordProjectActivity({ type: 'Änderung rückgängig gemacht', detail: item.relativePath });
       setNotice('Änderung wurde rückgängig gemacht.');
     } catch (e) { setError(e.message || 'Undo fehlgeschlagen.'); }
     finally { setBusy(false); }
-  }, [dirty, refresh, selected, workspace]);
+  }, [dirty, recordProjectActivity, refresh, selected, workspace]);
 
   useEffect(() => window.tasse.onAgentEvent(event => {
     if (!activeRunRef.current && pendingRun.current) activeRunRef.current = event.runId;
@@ -250,6 +296,7 @@ export default function CodingView({ health }) {
     const task = String(taskOverride || agentTask).trim();
     if (!workspace || !task || activeRun || busy || !health?.ok || !resolvedAgentModel) return;
     setError(''); setNotice(''); setEvents([]); setBusy(true); pendingRun.current = true; activeRunRef.current = null;
+    recordProjectActivity({ type: 'Aufgabe gestartet', detail: task.slice(0, 160), task });
     try {
       const payload = { workspaceId: workspace.id, task, model: resolvedAgentModel, contextLength: Number(localStorage.getItem('tasse.context') || 4096), maxSteps: 24, workspaceName: workspace.displayName };
       const result = multiAgentMode ? await window.tasse.startMultiAgent(payload) : await window.tasse.startAgent(payload);
@@ -264,7 +311,31 @@ export default function CodingView({ health }) {
       }
     } catch (e) { pendingRun.current = false; setError(e.message || 'Coding-Agent konnte nicht gestartet werden.'); }
     finally { setBusy(false); }
-  }, [activeRun, agentTask, busy, health?.ok, multiAgentMode, resolvedAgentModel, workspace]);
+  }, [activeRun, agentTask, busy, health?.ok, multiAgentMode, recordProjectActivity, resolvedAgentModel, workspace]);
+
+  const createTemplate = useCallback(async (template) => {
+    if (!workspace || busy || activeRun) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const existing = new Set(flatFiles.map(file => file.relativePath));
+      const pending = new Set(proposals.map(proposal => proposal.relativePath));
+      const created = [];
+      let skipped = 0;
+      for (const file of template.files) {
+        if (existing.has(file.path) || pending.has(file.path)) { skipped++; continue; }
+        const proposal = await window.tasse.createProposal(workspace.id, file.path, file.content, null);
+        created.push(proposal);
+      }
+      if (created.length) {
+        setProposals(current => [...created, ...current.filter(item => !created.some(next => next.relativePath === item.relativePath))]);
+        recordProjectActivity({ type: 'Vorlage vorbereitet', detail: template.title + ' · ' + created.length + ' Dateivorschläge' });
+      }
+      setNotice(created.length
+        ? template.title + ': ' + created.length + ' Dateivorschläge erstellt. Prüfe jede Datei und übernimm sie einzeln.' + (skipped ? ' ' + skipped + ' vorhandene oder bereits vorgeschlagene Dateien wurden übersprungen.' : '')
+        : 'Alle Dateien dieser Vorlage existieren bereits oder sind schon als Vorschlag vorhanden.');
+    } catch (e) { setError(e.message || 'Vorlage konnte nicht vorbereitet werden.'); }
+    finally { setBusy(false); }
+  }, [activeRun, busy, flatFiles, proposals, recordProjectActivity, workspace]);
 
   const cancelAgent = useCallback(async () => {
     if (!activeRun) return;
@@ -414,6 +485,16 @@ ${selected.relativePath}`)) return;
             <span className="beginner-task-number">0{index + 1}</span><strong>{item.title}</strong><small>Zum Auswählen anklicken</small>
           </button>)}
         </div>
+        <div className="beginner-template-section">
+          <h3>Mit einer Vorlage starten</h3>
+          <p>Wähle ein Grundprojekt. Tasse AI legt die Dateien zuerst als Vorschläge an – du entscheidest über jede einzelne Datei.</p>
+          <div className="beginner-template-grid">
+            {PROJECT_TEMPLATES.map(template => <button key={template.id} onClick={() => createTemplate(template)} disabled={!workspace || busy || Boolean(activeRun)}>
+              <strong>{template.title}</strong><small>{template.description}</small>
+            </button>)}
+          </div>
+        </div>
+        <div className="beginner-safety-note"><ShieldCheck size={15}/><span><strong>Sicher arbeiten:</strong> Tasse AI schreibt nie ungefragt Dateien. Vorhandene Dateien werden vor einer Übernahme gesichert. Änderungen lassen sich danach rückgängig machen.</span></div>
         <label className="beginner-prompt-label" htmlFor="beginner-coding-task">Beschreibe deine eigene Idee</label>
         <textarea id="beginner-coding-task" className="beginner-prompt" value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Zum Beispiel: Mach die Startseite schöner, füge einen Button hinzu oder finde heraus, warum mein Spiel nicht startet …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
         {!workspace && <p className="beginner-hint">Du kannst deine Aufgabe schon vorbereiten. Zum Starten muss aber ein Projektordner ausgewählt sein.</p>}
@@ -440,6 +521,14 @@ ${selected.relativePath}`)) return;
           </article>)}
         </div>}
         {undo.length > 0 && <div className="beginner-undo"><h3>Zuletzt geändert</h3>{undo.slice(0, 3).map(item => <div key={item.undoId}><span>{item.relativePath}</span><button onClick={() => undoChange(item)} disabled={busy}><RotateCcw size={12}/> Rückgängig</button></div>)}</div>}
+        {projectHistory.length > 0 && <div className="beginner-project-history">
+          <h3>Projekt-Verlauf</h3>
+          {projectHistory.slice(0, 8).map(item => <div className="project-history-entry" key={item.id}>
+            <div><strong>{item.type}</strong><small>{item.detail}</small></div>
+            {item.task && <button onClick={() => setAgentTask(item.task)} disabled={Boolean(activeRun)}>Aufgabe erneut verwenden</button>}
+            <time>{new Date(item.createdAt).toLocaleDateString('de-DE')}</time>
+          </div>)}
+        </div>}
         {events.filter(event => event.type === 'terminal_proposal').map((event, index) => <div className="beginner-test-note" key={event.proposal.id}>
           <ShieldCheck size={15}/>
           <span><strong>Tasse AI schlägt einen Test vor.</strong><br/>Der Test kann Programmcode aus deinem Projekt starten. Starte ihn nur, wenn du dem Projektordner vertraust.</span>
