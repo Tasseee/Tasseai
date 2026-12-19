@@ -200,7 +200,7 @@ export default function ClipStudioView({ health }) {
     try {
       const result = await window.tasse.openClipSourcePage({ url: sourceUrl.trim(), rightsConfirmed: true });
       setLinkPrepared(true);
-      setProgress((result?.message || 'Die offizielle Download-Seite wurde geöffnet.') + (result?.downloadDirectory ? ' Download-Ordner: ' + result.downloadDirectory : ''));
+      setProgress((result?.message || 'Die offizielle Download-Seite wurde geöffnet.') + (result?.downloadDirectory ? ' Download-Ordner: ' + result.downloadDirectory : '') + (result?.monitorWarning ? ' ' + result.monitorWarning : ''));
     } catch (e) {
       autoLinkPipelineRef.current = false;
       autoExportRef.current = false;
@@ -373,7 +373,16 @@ export default function ClipStudioView({ health }) {
             disabled={busy}
           />
           <label className="clip-rights-confirm">
-            <input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)} disabled={busy}/>
+            <input type="checkbox" checked={rightsConfirmed} onChange={event => {
+              const checked = event.target.checked;
+              setRightsConfirmed(checked);
+              if (!checked) {
+                setLinkPrepared(false);
+                autoLinkPipelineRef.current = false;
+                autoExportRef.current = false;
+                void window.tasse.stopClipDownloadWatch().catch(() => undefined);
+              }
+            }} disabled={busy}/>
             <span>Ich habe die nötigen Rechte und verwende nur die Downloadfunktion, die die Plattform für dieses Video anbietet.</span>
           </label>
           <div className="clip-url-actions">
