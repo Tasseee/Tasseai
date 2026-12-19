@@ -1,4 +1,4 @@
-# Tasse AI 0.4.0 Alpha 2 Preview – Local AI Workspace
+# Tasse AI 0.5.0 Alpha 1 Preview – Verified Coding & Chat Video Workflow
 
 Tasse AI ist eine Windows-Desktop-Anwendung auf Basis von **Node.js, Electron, React und Vite**. Chat, Coding-Agent und Multi-Agent verwenden lokale Modelle über Ollama unter `http://127.0.0.1:11434`. Es sind keine OpenAI-, ChatGPT-, DeepSeek- oder sonstigen Cloud-LLM-API-Schlüssel erforderlich.
 
@@ -180,3 +180,30 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 - Das Cover ist ein automatisch gewählter Frame aus dem Clip; eine manuelle Cover-Auswahl folgt später.
 - Whisper.cpp wird vom Nutzer bereitgestellt; Tasse AI lädt keine unbekannten EXE-Dateien oder Modellgewichte ungeprüft herunter.
 - Die Windows-Electron-Oberfläche, Medienwerkzeuge, tatsächliche Clipqualität und lokale GPU-/CPU-Leistung müssen auf Windows 11 getestet werden.
+
+
+## Tasse AI 0.5.0 Alpha 1 – Coding-Review und Video aus dem Chat
+
+### Coding-Agent: unabhängige Qualitätsprüfung
+- Vor jedem Dateiänderungsvorschlag prüft ein separater lokaler Modellaufruf den Diff gegen die Aufgabe.
+- Konkrete blocker-/major-Befunde verwerfen den Entwurf und geben dem Coding-Agenten eine Korrekturschleife.
+- Nach zwei Korrekturen können verbleibende Befunde weiterhin nur mit sichtbarer Warnung/manueller Prüfung vorgelegt werden.
+- Ein Review ist eine zusätzliche Modellprüfung, kein formaler Beweis für Fehlerfreiheit oder ein Ersatz für Compiler, Tests und Laufzeittests.
+- Nach Codeänderungen schlägt der Agent einen passenden Test-/Build-Befehl vor. Testbefehle starten nicht automatisch: Der Nutzer muss jeden einzeln bestätigen. Projekt-Skripte können beliebigen Code ausführen; führe nur Tests in vertrauenswürdigen Projekten aus.
+- Änderungen bleiben Diff-Vorschläge und werden erst nach Nutzerfreigabe geschrieben.
+
+### Video direkt im normalen Chat
+1. Im Chat auf **Video importieren** klicken.
+2. Danach z. B. „Mach TikTok-Clips daraus“ schreiben.
+3. Tasse AI verwendet die lokale Whisper-Transkription und – wenn das lokale Vision-Modell installiert ist – visuelle Bildstichproben.
+4. Bis zu fünf vertikale Highlights werden vorbereitet, mit Untertiteln eingebrannt (wenn FFmpeg den nötigen Filter hat) und als MP4 exportiert.
+5. Der Exportordner öffnet sich. Das Paket enthält MP4, Cover, SRT (falls vorhanden), einzelne Beschreibungstexte und `TIKTOK-POSTPAKET.txt` mit Titeln, Hashtags und manueller Upload-Checkliste.
+6. Über **TikTok öffnen** gelangst du auf die offizielle Upload-Seite. Du kontrollierst und veröffentlichst selbst.
+
+**TikTok veröffentlicht nicht automatisch.** Tasse AI speichert keine TikTok-Zugangsdaten, verwendet keine inoffiziellen Upload-Automationen und drückt nicht selbst auf „Veröffentlichen“. Lade nur Videos hoch, die dir gehören oder für die du eine Erlaubnis hast.
+
+### Grenzen und Voraussetzungen
+- FFmpeg, FFprobe, whisper.cpp und ein GGML-Whisper-Modell müssen im Clip Studio eingerichtet sein.
+- Visuelle Analyse ist eine zeitlich begrenzte Bildstichprobe (höchstens 180 Bilder), keine lückenlose Echtzeit- oder Frame-by-frame-Erkennung.
+- Ohne `qwen2.5vl:3b` läuft die Chat-Videoanalyse nur über Transkript/Zeitstempel.
+- Automatisierte Tests prüfen Logik und UI-Build; echter Windows-11-Start, echte Videoverarbeitung und GPU-Auslastung müssen auf dem Ziel-PC geprüft werden.
