@@ -9,6 +9,7 @@ const {
   ConversationStore,
   MemoryStore,
   MultiAgentService,
+  selectReviewerModel,
   PreviewService,
   isPublicIp,
   assertPublicResearchUrl,
@@ -81,6 +82,12 @@ test('preview serves only workspace files and refuses protected credentials', as
   }
 });
 
+test('multi-agent selects a different installed local reviewer model and excludes vision-only models', () => {
+  assert.equal(selectReviewerModel('qwen2.5-coder:3b', ['qwen2.5-coder:3b', 'deepseek-r1:7b', 'llava:7b']), 'deepseek-r1:7b');
+  assert.equal(selectReviewerModel('qwen3:4b', ['qwen3:4b', 'llava:7b']), 'qwen3:4b');
+  assert.equal(selectReviewerModel('qwen3:4b', ['qwen3:4b', 'qwen2.5vl:3b']), 'qwen3:4b');
+});
+
 test('multi-agent completion is emitted only after the reviewer finishes', async () => {
   const proposals = { items: [], list() { return this.items; } };
   const fakeAgent = {
@@ -92,9 +99,14 @@ test('multi-agent completion is emitted only after the reviewer finishes', async
     },
     cancel() {},
   };
+  let reviewerModelUsed = '';
+  let unloadedModel = '';
   const fakeOllama = {
-    async completeJson(_model, messages) {
+    async health() { return { ok: true, models: [{ name: 'qwen3:4b' }, { name: 'deepseek-r1:7b' }] }; },
+    async unloadModel(model) { unloadedModel = model; },
+    async completeJson(model, messages) {
       if (messages[0].role === 'system' && messages[0].content.includes('Planner')) return JSON.stringify({ steps: ['Datei untersuchen', 'Änderung vorschlagen', 'Änderung überprüfen'] });
+      reviewerModelUsed = model;
       return JSON.stringify({ ready: true, summary: 'Vorschlag sieht plausibel aus.', risks: [], followUps: ['npm test ausführen'] });
     },
   };
@@ -116,6 +128,9 @@ test('multi-agent completion is emitted only after the reviewer finishes', async
   assert.ok(reviewerDone >= 0);
   assert.ok(completed > reviewerDone);
   assert.equal(events[completed].runId, result.id);
+  assert.equal(reviewerModelUsed, 'deepseek-r1:7b');
+  assert.equal(unloadedModel, 'qwen3:4b', 'the implementer model is unloaded before the second local model is reviewed');
+  assert.ok(events.some(event => event.type === 'multiagent_progress' && event.role === 'Reviewer' && event.model === 'deepseek-r1:7b'));
 });
 
 

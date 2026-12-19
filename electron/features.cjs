@@ -447,6 +447,27 @@ class PreviewService {
   }
 }
 
+function selectReviewerModel(primaryModel, installedModels) {
+  const installed = Array.isArray(installedModels)
+    ? [...new Set(installedModels.filter(name => typeof name === 'string').map(name => name.trim()).filter(Boolean))]
+    : [];
+  const usable = name => !/(?:cloud|vision|(?:^|[-_.])vl(?:[-_.:]|$)|llava|moondream|bakllava|embed|rerank|clip)/i.test(name);
+  const preference = [
+    'deepseek-r1:7b',
+    'deepseek-r1:8b',
+    'qwen3:4b',
+    'qwen3:8b',
+    'qwen2.5-coder:7b',
+    'qwen2.5-coder:3b',
+    'deepseek-coder:6.7b',
+    'starcoder2:7b',
+    'starcoder2:3b',
+  ];
+  return preference.find(name => name !== primaryModel && installed.includes(name) && usable(name))
+    || installed.find(name => name !== primaryModel && usable(name))
+    || primaryModel;
+}
+
 class MultiAgentService {
   constructor(agent, ollama, proposals) {
     this.agent = agent;
@@ -512,14 +533,24 @@ class MultiAgentService {
         isNewFile: proposal.isNewFile,
         diff: proposal.diff.filter(line => line.kind !== 'equal').slice(0, 40).map(line => `${line.kind === 'insert' ? '+' : '-'} ${line.line}`).join('\n'),
       }));
-      send({ type: 'multiagent_progress', role: 'Reviewer', status: 'started', message: `${candidates.length} Änderungsvorschläge werden unabhängig geprüft.` });
+      let reviewerModel = input.model;
+      if (typeof this.ollama.health === 'function') {
+        const health = await this.ollama.health().catch(() => ({ models: [] }));
+        reviewerModel = selectReviewerModel(input.model, (health.models || []).map(model => model.name));
+      }
+      if (reviewerModel !== input.model && typeof this.ollama.unloadModel === 'function') {
+        send({ type: 'multiagent_progress', role: 'Reviewer', status: 'started', model: reviewerModel, message: 'Lade ein zweites lokales Modell für eine unabhängigere Codeprüfung.' });
+        await this.ollama.unloadModel(input.model);
+      }
+      send({ type: 'multiagent_progress', role: 'Reviewer', status: 'started', model: reviewerModel,
+        message: `${candidates.length} Änderungsvorschläge werden mit ${reviewerModel === input.model ? 'dem ausgewählten Modell' : 'einem zweiten lokalen Modell (' + reviewerModel + ')'} geprüft.` });
       const reviewSchema = { type: 'object', properties: {
         ready: { type: 'boolean' },
         summary: { type: 'string', maxLength: 1000 },
         risks: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 } },
         followUps: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 } },
       }, required: ['ready', 'summary', 'risks', 'followUps'], additionalProperties: false };
-      const reviewRaw = await this.ollama.completeJson(input.model, [
+      const reviewRaw = await this.ollama.completeJson(reviewerModel, [
         { role: 'system', content: 'Du bist ein strenger unabhängiger Senior-Code-Reviewer. Vergleiche die ursprüngliche Nutzeraufgabe mit allen vorliegenden Änderungsauszügen. Prüfe, ob die verlangten Funktionen wirklich verbunden sind (Oberfläche, Zustände, Datenfluss, Backend, Fehlerbehandlung), ob wichtige Randfälle fehlen und ob passende Tests ergänzt wurden. Eine Schaltfläche, ein Platzhalter oder ein reiner Build-Vorschlag erfüllt keine Funktionsanforderung. Setze ready nur dann auf true, wenn die Änderungen die Aufgabe nachvollziehbar umsetzen und keine kritischen oder wesentlichen Lücken erkennbar sind. Bei fehlendem Kontext, offenen Anforderungen oder unsicheren Belegen muss ready false sein und risks/followUps müssen die konkreten offenen Punkte nennen. Behaupte nicht, du hättest Code ausgeführt. Gib ausschließlich JSON zurück.' },
         { role: 'user', content: `Ursprüngliche Nutzeraufgabe: ${input.task}\nAnzahl Änderungsvorschläge: ${candidates.length}\nÄnderungsvorschläge:\n${JSON.stringify(candidates).slice(0, 24000)}\n\nGib ready=false zurück, wenn eine verlangte Kernfunktion nicht aus den Diffs hervorgeht, wenn eine Integration fehlt oder wenn keine sinnvollen Änderungsvorschläge vorhanden sind.` },
       ], input.contextLength || 4096, state.controller.signal, reviewSchema, { thinking: true, maxTokens: 2400 });
@@ -528,7 +559,7 @@ class MultiAgentService {
         || !Array.isArray(review.risks) || !Array.isArray(review.followUps)) {
         throw new Error('Der unabhängige Multi-Agent-Reviewer lieferte kein gültiges Abnahmeergebnis.');
       }
-      send({ type: 'multiagent_review', review, proposalCount: candidates.length });
+      send({ type: 'multiagent_review', review, proposalCount: candidates.length, model: reviewerModel });
       send({ type: 'multiagent_progress', role: 'Reviewer', status: 'completed', message: review.summary });
       if (!review.ready || candidates.length === 0) {
         send({
@@ -549,4 +580,4 @@ class MultiAgentService {
   }
 }
 
-module.exports = { JsonStore, ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService, searchDuckDuckGo, parseSearchResults, isProtectedPreviewPath, isPublicIp, assertPublicResearchUrl, fetchPublicResearchPage, ALLOWED_APPS };
+module.exports = { JsonStore, ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService, searchDuckDuckGo, parseSearchResults, isProtectedPreviewPath, isPublicIp, assertPublicResearchUrl, fetchPublicResearchPage, selectReviewerModel, ALLOWED_APPS };
