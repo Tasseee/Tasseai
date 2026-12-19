@@ -53,7 +53,7 @@
 
 ## Tests und noch offene Prüfungen
 - Neue Tests prüfen Clip-Metadaten, Schnittzeit-Grenzen, Setup-Assistent, Vorlagen und lokalen Verlauf.
-- Windows-11-Desktopstart, GPU-Verhalten, yt-dlp-Download und reale FFmpeg-/Whisper-Verarbeitung müssen auf dem Ziel-PC ausgeführt werden.
+- Windows-11-Desktopstart, GPU-Verhalten, offizieller Plattform-Download und reale FFmpeg-/Whisper-Verarbeitung müssen auf dem Ziel-PC ausgeführt werden.
 
 ## Neu: Videoinhalt und Streamer-Kamera
 - Das Transkript wird über zeitlich verteilte Abschnitte lokal zusammengefasst und grob kategorisiert (Gaming, Podcast/Stream, Reaction, Tutorial, Vlog oder allgemein).
