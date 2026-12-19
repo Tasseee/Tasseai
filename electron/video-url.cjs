@@ -61,7 +61,22 @@ function validateSupportedVideoUrl(value, rightsConfirmed = false) {
     return { url: 'https://clips.twitch.tv/' + segments[0], provider: 'twitch', videoId: segments[0], kind: 'twitch-clip' };
   }
 
-  throw new Error('Unterstützt werden direkte YouTube-Videos, YouTube-Shorts, Twitch-VODs und Twitch-Clips.');
+  if (['vimeo.com', 'player.vimeo.com'].includes(host)) {
+    const id = host === 'player.vimeo.com' && segments[0] === 'video' && segments.length >= 2
+      ? segments[1]
+      : segments[0] || '';
+    if (!/^\d{5,12}$/.test(id)) {
+      throw new Error('Der Vimeo-Link muss direkt auf ein einzelnes Video zeigen.');
+    }
+    return {
+      url: host === 'player.vimeo.com' ? 'https://vimeo.com/' + id : parsed.toString(),
+      provider: 'vimeo',
+      videoId: id,
+      kind: 'vimeo-video',
+    };
+  }
+
+  throw new Error('Unterstützt werden direkte YouTube-Videos, YouTube-Shorts, Twitch-VODs, Twitch-Clips und Vimeo-Videos.');
 }
 
 module.exports = { validateSupportedVideoUrl };
