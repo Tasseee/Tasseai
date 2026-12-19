@@ -22,3 +22,11 @@
 - Der Self-Review ist eine zusätzliche Modellprüfung und keine Garantie für Fehlerfreiheit.
 - Test-/Build-Skripte können beliebigen Projektcode ausführen und werden deshalb nur nach expliziter Bestätigung gestartet.
 - Windows-11-Desktopstart, echte Medien-End-to-End-Verarbeitung und GPU-Verhalten müssen weiterhin auf dem Ziel-PC geprüft werden.
+
+
+## Animation für laufende Arbeit
+- Gemeinsame Generierungsanzeige mit rotierendem Orb, Ring, Schimmertext, drei Punkten und animiertem Fortschrittsstreifen.
+- Chat zeigt tatsächliche Research-/Video-Statusmeldungen; bei normaler Chatgenerierung bleibt die Anzeige ehrlich bei „Antwort wird erstellt“.
+- Coding Studio zeigt den letzten echten Agentenschritt (Suche, Datei lesen, Review, Testfreigabe, Multi-Agent-Rolle).
+- Clip Studio zeigt tatsächliche Analyse- und Renderfortschritte.
+- Berücksichtigt `prefers-reduced-motion`; es werden keine künstlichen Gedanken oder erfundenen Arbeitsschritte angezeigt.
