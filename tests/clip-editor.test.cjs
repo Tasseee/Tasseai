@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCandidateEdit, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter } = require('../electron/clip-studio.cjs');
+const { applyCandidateEdit, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildTikTokPostGuide } = require('../electron/clip-studio.cjs');
 
 const candidate = {
   id: 'clip-1', start: 10, end: 35, title: 'Alter Titel',
@@ -91,4 +91,10 @@ test('camera consensus counts distinct frames only', () => {
     { x: 0.699, y: 0.699, width: 0.2, height: 0.2, confidence: 0.95, frameIndex: 1 },
   ];
   assert.equal(aggregateCameraInset(duplicateFrame, 50), null);
+});
+
+test('TikTok post package contains the detected video context', () => {
+  const guide = buildTikTokPostGuide([], { summary: 'Ein Streamer spielt ein Teamspiel.', category: 'gaming' });
+  assert.match(guide, /Video-Thema: Ein Streamer spielt ein Teamspiel\./);
+  assert.match(guide, /Erkanntes Profil: gaming/);
 });
