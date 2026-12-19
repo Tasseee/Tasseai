@@ -375,7 +375,7 @@ export default function ClipStudioView({ health }) {
             maxLength={2048}
             placeholder="https://www.youtube.com/watch?v=… oder https://www.twitch.tv/videos/…"
             value={sourceUrl}
-            onChange={event => setSourceUrl(event.target.value)}
+            onChange={event => { setSourceUrl(event.target.value); setRightsConfirmed(false); }}
             disabled={busy}
           />
           <label className="clip-rights-confirm">
