@@ -408,7 +408,22 @@ function clipSrt(segments, start, end) {
   for (const part of segments) {
     const a = Math.max(start, part.start), b = Math.min(end, part.end);
     if (b <= a) continue;
-    out.push(String(index++), timestamp(a - start) + ' --> ' + timestamp(b - start), part.text, '');
+    const blocks = wrapSubtitleBlocks(part.text);
+    if (!blocks.length) continue;
+    const weights = blocks.map(block => Math.max(1, block.replace(/\s/g, '').length));
+    const totalWeight = weights.reduce((sum, value) => sum + value, 0);
+    const duration = b - a;
+    const canSplit = blocks.length > 1 && duration >= blocks.length * 0.62;
+    if (!canSplit) {
+      out.push(String(index++), timestamp(a - start) + ' --> ' + timestamp(b - start), blocks.join('\n'), '');
+      continue;
+    }
+    let cursor = a;
+    for (let i = 0; i < blocks.length; i += 1) {
+      const cueEnd = i === blocks.length - 1 ? b : cursor + duration * (weights[i] / totalWeight);
+      out.push(String(index++), timestamp(cursor - start) + ' --> ' + timestamp(cueEnd - start), blocks[i], '');
+      cursor = cueEnd;
+    }
   }
   return out.join('\r\n');
 }
