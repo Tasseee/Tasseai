@@ -406,7 +406,7 @@ export default function ClipStudioView({ health }) {
             </button>
           </div>
           <small className="clip-footnote">Yout.com öffnet den YouTube-Link vorausgefüllt; wähle MP4 und starte den Download. Bei Twitch liegt der Link nach dem Öffnen von Clipsey in deiner Zwischenablage. Füge ihn dort ein, starte den Download und wähle den Windows-Downloads-Ordner als Ziel. Sobald die MP4 fertig ist, startet Tasse AI automatisch Analyse, Schnitt und Export von bis zu fünf vertikalen TikTok-Clips mit Untertiteln. Clipsey unterstützt nur öffentliche VODs und Clips. Kein Login-, DRM- oder Bezahlschranken-Umgehen. Die Veröffentlichung bei TikTok bleibt manuell.</small>
-          {(linkPrepared || (busy && autoLinkPipelineRef.current)) && <div className="clip-pipeline-progress" role="status" aria-live="polite">
+          {(linkPrepared || busy) && <div className="clip-pipeline-progress" role="status" aria-live="polite">
             <div className="clip-pipeline-current">
               <strong><Clapperboard size={14}/> Was Tasse AI gerade macht</strong>
               <Generating label={progress || 'Workflow wird vorbereitet …'}/>
