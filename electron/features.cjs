@@ -451,7 +451,7 @@ function selectReviewerModel(primaryModel, installedModels) {
   const installed = Array.isArray(installedModels)
     ? [...new Set(installedModels.filter(name => typeof name === 'string').map(name => name.trim()).filter(Boolean))]
     : [];
-  const usable = name => !/(?:cloud|vision|(?:^|[-_.])vl(?:[-_.:]|$)|llava|moondream|bakllava|embed|rerank|clip)/i.test(name);
+  const usable = name => !/(?:cloud|vision|qwen[^:]*vl(?::|$)|(?:^|[-_.])vl(?:[-_.:]|$)|llava|moondream|bakllava|embed|rerank|clip)/i.test(name);
   const preference = [
     'deepseek-r1:7b',
     'deepseek-r1:8b',

@@ -86,6 +86,8 @@ test('multi-agent selects a different installed local reviewer model and exclude
   assert.equal(selectReviewerModel('qwen2.5-coder:3b', ['qwen2.5-coder:3b', 'deepseek-r1:7b', 'llava:7b']), 'deepseek-r1:7b');
   assert.equal(selectReviewerModel('qwen3:4b', ['qwen3:4b', 'llava:7b']), 'qwen3:4b');
   assert.equal(selectReviewerModel('qwen3:4b', ['qwen3:4b', 'qwen2.5vl:3b']), 'qwen3:4b');
+  assert.equal(selectReviewerModel('qwen2.5-coder:3b', ['qwen2.5-coder:3b', 'qwen2.5vl:3b']), 'qwen2.5-coder:3b');
+  assert.equal(selectReviewerModel('qwen2.5vl:3b', ['qwen2.5vl:3b', 'deepseek-r1:7b']), 'deepseek-r1:7b');
 });
 
 test('multi-agent completion is emitted only after the reviewer finishes', async () => {
