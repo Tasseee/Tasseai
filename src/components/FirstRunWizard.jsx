@@ -1,21 +1,42 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Coffee, HardDrive, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { CheckCircle2, Coffee, HardDrive, Mic, RefreshCw, ShieldCheck, X } from 'lucide-react';
 
 export default function FirstRunWizard({ health, onOpenSettings, onOpenClips, onDismiss }) {
   const [clipStatus, setClipStatus] = useState(null);
   const [hardware, setHardware] = useState(null);
   const [checking, setChecking] = useState(false);
+  const [approvalMode, setApprovalMode] = useState('ask');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const refresh = useCallback(async () => {
     setChecking(true);
-    const [clips, pc] = await Promise.allSettled([
+    const [clips, pc, permissions] = await Promise.allSettled([
       window.tasse.clipStatus(),
       window.tasse.hardware(),
+      window.tasse.getPcApprovalMode(),
     ]);
     setClipStatus(clips.status === 'fulfilled' ? clips.value : null);
     setHardware(pc.status === 'fulfilled' ? pc.value : null);
+    if (permissions.status === 'fulfilled') {
+      setApprovalMode(permissions.value?.mode === 'standard' ? 'standard' : 'ask');
+    }
     setChecking(false);
   }, []);
+
+  const saveAndDismiss = useCallback(async () => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      const result = await window.tasse.setPcApprovalMode(approvalMode);
+      if (result?.cancelled) return;
+      onDismiss();
+    } catch (error) {
+      setSaveError(error.message || 'Die PC-Freigabe konnte nicht gespeichert werden.');
+    } finally {
+      setSaving(false);
+    }
+  }, [approvalMode, onDismiss]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -32,7 +53,7 @@ export default function FirstRunWizard({ health, onOpenSettings, onOpenClips, on
           <div className="setup-wizard-icon"><Coffee size={21}/></div>
           <div>
             <h2 id="setup-wizard-title">Willkommen bei Tasse AI!</h2>
-            <p>Wir prüfen kurz, ob die wichtigsten Funktionen bereit sind. Alles läuft lokal auf deinem PC – fehlende Programme kannst du anschließend selbst einrichten.</p>
+            <p>Beim Start über Start-TasseAI.cmd werden benötigte Laufzeit- und Video-Werkzeuge geprüft und bei Bedarf heruntergeladen. Hier siehst du, ob Chat, Modelle, Clips und PC-Agent bereit sind.</p>
           </div>
           <button className="setup-wizard-close" onClick={onDismiss} aria-label="Einrichtung schließen"><X size={17}/></button>
         </div>
@@ -58,13 +79,32 @@ export default function FirstRunWizard({ health, onOpenSettings, onOpenClips, on
             <div><strong>PC erkannt</strong><small>{hardware ? (hardware.ramGiB || '?') + ' GB RAM · ' + gpu : 'Hardwaredaten werden beim nächsten Prüfen angezeigt.'}</small></div>
             <HardDrive size={15}/>
           </div>
+          <div className="setup-check-row ready">
+            <span/>
+            <div><strong>Sprachmodus integriert</strong><small>Mikrofon und Vorlesen verwenden die Sprachfunktionen von Windows/Chromium. Die Spracherkennung kann einen externen Dienst nutzen; sie wird erst nach deinem Klick aktiviert.</small></div>
+            <Mic size={15}/>
+          </div>
         </div>
 
+        <label className="setup-permission-card">
+          <input
+            type="checkbox"
+            checked={approvalMode === 'standard'}
+            onChange={event => setApprovalMode(event.target.checked ? 'standard' : 'ask')}
+            disabled={saving}
+          />
+          <span>
+            <strong>Normale PC-Aktionen einmal freigeben</strong>
+            <small>Apps starten, Entwicklungsbefehle und übliche Installationen dürfen dann ohne ständige Rückfragen laufen. Löschen, System-/Prozessänderungen, direkte Downloads und andere riskante Befehle brauchen weiter eine eigene Bestätigung oder bleiben gesperrt. Keine Adminrechte, keine Sandbox.</small>
+          </span>
+        </label>
+        {saveError && <p className="setup-permission-error" role="alert">{saveError}</p>}
+
         <div className="setup-wizard-footer">
-          <small><ShieldCheck size={12}/> Keine automatische Installation unbekannter EXE-Dateien. Du behältst die Kontrolle.</small>
+          <small><ShieldCheck size={12}/> Fehlende Laufzeit-Werkzeuge werden über den offiziellen Start-Assistenten eingerichtet. Unbekannte EXE-Dateien werden nicht automatisch installiert.</small>
           <div>
-            <button className="setup-refresh" onClick={refresh} disabled={checking}><RefreshCw size={12}/> {checking ? 'Prüfe …' : 'Erneut prüfen'}</button>
-            <button onClick={onDismiss}><CheckCircle2 size={13}/> Tasse AI starten</button>
+            <button className="setup-refresh" onClick={refresh} disabled={checking || saving}><RefreshCw size={12}/> {checking ? 'Prüfe …' : 'Erneut prüfen'}</button>
+            <button onClick={saveAndDismiss} disabled={saving || checking}><CheckCircle2 size={13}/> {saving ? 'Speichere …' : 'Freigabe speichern & starten'}</button>
           </div>
         </div>
       </section>

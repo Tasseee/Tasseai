@@ -85,8 +85,15 @@ export default function ChatView({ health, onOpenSettings }) {
   const [researchStatus, setResearchStatus] = useState('');
   const [researchSources, setResearchSources] = useState([]);
   const [listening, setListening] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(false);
   const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
   const activeId = useRef(null); const pending = useRef(false); const doneEarly = useRef(new Set()); const bottom = useRef(null); const textarea = useRef(null); const recognitionRef = useRef(null); const clipWorkflowRef = useRef(null);
+  const voiceModeRef = useRef(false);
+  const voiceTranscriptRef = useRef('');
+  const voiceAssistantTextRef = useRef('');
+  const sendRef = useRef(null);
+  const speakRef = useRef(null);
+  const startVoiceInputRef = useRef(null);
   const activeMode = useMemo(() => MODES.find(item => item.id === mode) || MODES[0], [mode]);
   const thinkingSupported = /^(qwen3|deepseek-r1)([:.-]|$)/i.test(model);
   const connected = health?.ok;
@@ -131,10 +138,27 @@ export default function ChatView({ health, onOpenSettings }) {
   useEffect(() => window.tasse.onChatEvent(event => {
     if (!activeId.current && pending.current) activeId.current = event.id;
     if (activeId.current && event.id !== activeId.current) return;
-    if (event.type === 'delta') { setResearchStatus(''); setMessages(old => { const next = [...old]; const last = next.at(-1); if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: last.content + event.delta }; return next; }); }
+    if (event.type === 'delta') {
+      if (voiceModeRef.current) voiceAssistantTextRef.current += event.delta;
+      setResearchStatus('');
+      setMessages(old => { const next = [...old]; const last = next.at(-1); if (last?.role === 'assistant') next[next.length - 1] = { ...last, content: last.content + event.delta }; return next; });
+    }
     if (event.type === 'progress') setResearchStatus(event.progress?.message || 'Recherche läuft …');
-    if (event.type === 'complete' || event.type === 'cancelled') { if (event.type === 'complete' && Array.isArray(event.result?.sources)) setResearchSources(event.result.sources); doneEarly.current.add(event.id); activeId.current = null; pending.current = false; setBusy(false); setResearchStatus(''); }
-    if (event.type === 'error') { doneEarly.current.add(event.id); activeId.current = null; pending.current = false; setBusy(false); setResearchStatus(''); setError(event.message); }
+    if (event.type === 'complete' || event.type === 'cancelled') {
+      if (event.type === 'complete' && Array.isArray(event.result?.sources)) setResearchSources(event.result.sources);
+      if (event.type === 'complete' && voiceModeRef.current) {
+        const spoken = voiceAssistantTextRef.current.trim();
+        voiceAssistantTextRef.current = '';
+        if (spoken) window.setTimeout(() => speakRef.current?.(spoken), 120);
+        else window.setTimeout(() => startVoiceInputRef.current?.(true), 350);
+      }
+      doneEarly.current.add(event.id); activeId.current = null; pending.current = false; setBusy(false); setResearchStatus('');
+    }
+    if (event.type === 'error') {
+      doneEarly.current.add(event.id); activeId.current = null; pending.current = false; setBusy(false); setResearchStatus(''); setError(event.message);
+      voiceAssistantTextRef.current = '';
+      if (voiceModeRef.current) window.setTimeout(() => startVoiceInputRef.current?.(true), 650);
+    }
   }), []);
   useEffect(() => window.tasse.onClipDownloadEvent(event => {
     const flow = clipWorkflowRef.current;
@@ -251,7 +275,11 @@ export default function ChatView({ health, onOpenSettings }) {
       })();
     }
   }), []);
-  useEffect(() => () => { try { recognitionRef.current?.stop(); } catch {} }, []);
+  useEffect(() => () => {
+    voiceModeRef.current = false;
+    try { recognitionRef.current?.stop(); } catch {}
+    try { window.speechSynthesis?.cancel(); } catch {}
+  }, []);
 
   const importChatVideo = useCallback(async () => {
     setError('');
@@ -393,7 +421,8 @@ export default function ChatView({ health, onOpenSettings }) {
       return;
     }
     if (!connected || !modelAvailable) { setError('Das ausgewählte lokale Modell ist nicht verfügbar. Öffne die Einstellungen und prüfe Ollama.'); return; }
-    const autoResearch = mode !== 'research' && shouldAutoResearch(prompt) && !shouldPreferPcTools(prompt);
+    const pcActionsRequested = shouldPreferPcTools(prompt);
+    const autoResearch = mode !== 'research' && shouldAutoResearch(prompt) && !pcActionsRequested;
     setError(''); setResearchStatus(autoResearch ? 'Ich prüfe deine Frage im Internet …' : ''); setResearchSources([]); setInput(''); setBusy(true); pending.current = true; activeId.current = null;
     const user = { id: crypto.randomUUID(), role: 'user', content: prompt, createdAt: Date.now() };
     const assistant = { id: crypto.randomUUID(), role: 'assistant', content: '', createdAt: Date.now() };
@@ -402,13 +431,15 @@ export default function ChatView({ health, onOpenSettings }) {
       const contextLength = Number(localStorage.getItem('tasse.context') || 4096);
       const savedMemory = await window.tasse.listMemory('global').catch(() => memory);
       const requestMessages = [{ role: 'system', content: systemPrompt(mode, savedMemory, buildChatIntentGuidance(prompt)) }, ...selectContext([...messages, user], contextLength)];
-      const result = await window.tasse.startChat({ model, mode, contextLength, thinking: mode !== 'fast', maxTokens: mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536, messages: requestMessages, autoResearch });
+      voiceAssistantTextRef.current = '';
+      const result = await window.tasse.startChat({ model, mode, contextLength, thinking: mode !== 'fast', maxTokens: mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536, messages: requestMessages, autoResearch, pcActionsRequested });
       if (doneEarly.current.has(result.id)) { doneEarly.current.delete(result.id); pending.current = false; activeId.current = null; }
       else { activeId.current = result.id; pending.current = false; }
     } catch (e) { pending.current = false; activeId.current = null; setBusy(false); setError(e.message || 'Die lokale KI konnte nicht antworten.'); }
   }, [input, busy, messages, model, mode, connected, modelAvailable, memory, attachedVideo, createTikTokClips, startLinkedClipWorkflow]);
 
   const stop = async () => {
+    if (voiceModeRef.current) stopVoiceMode();
     if (clipWorkflowRef.current?.downloadId) {
       try { await window.tasse.cancelYoutDownload(clipWorkflowRef.current.downloadId); }
       catch (e) { setError(e.message || 'Hintergrunddownload konnte nicht abgebrochen werden.'); }
@@ -436,7 +467,27 @@ export default function ChatView({ health, onOpenSettings }) {
   const deleteConversation = async (id, event) => { event.stopPropagation(); try { await window.tasse.deleteConversation(id); setHistory(current => current.filter(item => item.id !== id)); if (conversationId === id) newChat(); } catch (e) { setError(e.message); } };
   const addMemory = async () => { if (!memoryDraft.trim()) return; try { const item = await window.tasse.addMemory('global', memoryDraft); setMemory(current => [item, ...current]); setMemoryDraft(''); } catch (e) { setError(e.message); } };
   const removeMemory = async id => { try { await window.tasse.deleteMemory(id); setMemory(current => current.filter(item => item.id !== id)); } catch (e) { setError(e.message); } };
-  const speak = text => { if (!('speechSynthesis' in window) || !text) { setError('Sprachausgabe ist auf diesem System nicht verfügbar.'); return; } window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text.slice(0, 12000)); utterance.lang = 'de-DE'; utterance.rate = 1; window.speechSynthesis.speak(utterance); };
+  const speak = text => {
+    if (!('speechSynthesis' in window) || !text) {
+      setError('Sprachausgabe ist auf diesem System nicht verfügbar.');
+      if (voiceModeRef.current) window.setTimeout(() => startVoiceInputRef.current?.(true), 350);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text.slice(0, 12000));
+    utterance.lang = 'de-DE';
+    utterance.rate = 1;
+    utterance.onend = () => {
+      if (voiceModeRef.current) window.setTimeout(() => startVoiceInputRef.current?.(true), 450);
+    };
+    utterance.onerror = () => {
+      if (voiceModeRef.current) {
+        setError('Die Sprachausgabe konnte nicht abgespielt werden. Der Sprachmodus hört weiter zu.');
+        window.setTimeout(() => startVoiceInputRef.current?.(true), 600);
+      }
+    };
+    window.speechSynthesis.speak(utterance);
+  };
   const saveCodeFile = async (language, code) => {
     setError('');
     setFileNotice('');
@@ -463,17 +514,83 @@ export default function ChatView({ health, onOpenSettings }) {
       setError(e.message || 'Die Datei konnte nicht gespeichert werden.');
     }
   };
-  const startVoiceInput = () => {
+  const startVoiceInput = (forConversation = false) => {
+    if (forConversation && !voiceModeRef.current) return;
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) { setError('Spracherkennung ist in dieser Electron-Version nicht verfügbar. Du kannst weiterhin die lokale Sprachausgabe verwenden.'); return; }
+    if (!Recognition) {
+      setError('Spracherkennung ist in dieser Electron-Version nicht verfügbar. Die Sprachausgabe kann weiterhin genutzt werden.');
+      if (forConversation) { voiceModeRef.current = false; setVoiceMode(false); }
+      return;
+    }
     try {
-      const recognition = new Recognition(); recognition.lang = 'de-DE'; recognition.interimResults = true; recognition.continuous = false; recognitionRef.current = recognition;
-      recognition.onresult = event => { const transcript = Array.from(event.results).map(result => result[0]?.transcript || '').join(' '); setInput(transcript); };
-      recognition.onerror = event => { setError(`Spracherkennung: ${event.error}. Je nach Windows-/Chromium-Konfiguration kann die Erkennung einen externen Sprachdienst verwenden.`); setListening(false); };
-      recognition.onend = () => setListening(false); recognition.start(); setListening(true);
-    } catch (e) { setError(e.message || 'Mikrofon konnte nicht gestartet werden.'); setListening(false); }
+      const recognition = new Recognition();
+      recognition.lang = 'de-DE';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      voiceTranscriptRef.current = '';
+      recognitionRef.current = recognition;
+      recognition.onresult = event => {
+        const transcript = Array.from(event.results).map(result => result[0]?.transcript || '').join(' ').trim();
+        if (forConversation) voiceTranscriptRef.current = transcript;
+        setInput(transcript);
+      };
+      recognition.onerror = event => {
+        setListening(false);
+        if (forConversation && !['no-speech', 'aborted'].includes(event.error)) {
+          voiceModeRef.current = false;
+          setVoiceMode(false);
+          setError(`Spracherkennung: ${event.error}. Je nach Windows-/Chromium-Konfiguration kann ein externer Sprachdienst verwendet werden.`);
+        } else if (!forConversation && event.error !== 'aborted') {
+          setError(`Spracherkennung: ${event.error}. Je nach Windows-/Chromium-Konfiguration kann ein externer Sprachdienst verwendet werden.`);
+        }
+      };
+      recognition.onend = () => {
+        setListening(false);
+        if (!forConversation || !voiceModeRef.current) return;
+        const transcript = voiceTranscriptRef.current.trim();
+        voiceTranscriptRef.current = '';
+        if (transcript) {
+          setInput('');
+          window.setTimeout(() => sendRef.current?.(transcript), 180);
+        } else {
+          window.setTimeout(() => startVoiceInputRef.current?.(true), 450);
+        }
+      };
+      recognition.start();
+      setListening(true);
+    } catch (e) {
+      setError(e.message || 'Mikrofon konnte nicht gestartet werden.');
+      setListening(false);
+      if (forConversation) { voiceModeRef.current = false; setVoiceMode(false); }
+    }
+  };
+  const stopVoiceMode = () => {
+    voiceModeRef.current = false;
+    setVoiceMode(false);
+    setListening(false);
+    voiceTranscriptRef.current = '';
+    try { recognitionRef.current?.stop(); } catch {}
+    try { window.speechSynthesis?.cancel(); } catch {}
+  };
+  const toggleVoiceMode = () => {
+    if (voiceModeRef.current) {
+      stopVoiceMode();
+      return;
+    }
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition || !('speechSynthesis' in window)) {
+      setError('Für den Sprachmodus werden Mikrofon-Spracherkennung und Sprachausgabe von Windows/Chromium benötigt.');
+      return;
+    }
+    voiceModeRef.current = true;
+    setVoiceMode(true);
+    voiceAssistantTextRef.current = '';
+    startVoiceInputRef.current?.(true);
   };
   const clear = newChat;
+  sendRef.current = send;
+  speakRef.current = speak;
+  startVoiceInputRef.current = startVoiceInput;
 
   return <section className="chat-page">
     <header className="page-topbar chat-topbar"><div><div className="eyebrow">ASSISTENT · LOCAL FIRST</div><h1>Chat</h1></div><div className="topbar-actions"><span className={`connection ${connected ? 'online' : 'offline'}`}>{connected ? <Wifi size={14}/> : <WifiOff size={14}/>} {connected ? 'Lokal verbunden' : 'Ollama offline'}</span><select value={model} onChange={event => { setModel(event.target.value); localStorage.setItem('tasse.chatModel', event.target.value); }} aria-label="KI-Modell wechseln (optional)" title="KI-Modell wechseln (optional)">{[CHAT_MODEL, ...(health?.models || []).map(x => x.name)].filter((x, i, a) => a.indexOf(x) === i).map(x => <option key={x} value={x}>{x}</option>)}</select><button className="icon-button" onClick={() => setHistoryOpen(value => !value)} title="Gesprächsverlauf"><Clock3 size={16}/></button><button className="icon-button" onClick={() => setMemoryOpen(value => !value)} title="Gedächtnis"><Database size={16}/></button><button className="icon-button" onClick={clear} title="Neuer Chat"><Plus size={17}/></button></div></header>
@@ -502,7 +619,10 @@ export default function ChatView({ health, onOpenSettings }) {
     {fileNotice && <div className="inline-notice"><Download size={13}/>{fileNotice}</div>}
     {error && <div className="inline-error">{error}</div>}
     {(!connected || (connected && !modelAvailable)) && <div className="offline-banner"><Cpu size={16}/> {!connected ? 'Ollama ist noch nicht verbunden.' : `Das ausgewählte Modell ${model} ist nicht lokal installiert.`} Starte Start-TasseAI.cmd erneut, um Ollama zu starten oder das lokale Modell zu installieren. <button onClick={onOpenSettings}>Einstellungen öffnen</button></div>}
-    <form className={`composer${busy ? ' working' : ''}`} onSubmit={event => { event.preventDefault(); send(); }}>{busy && <div className="tg-track"><i /></div>}{attachedVideo && <div className="chat-video-attachment"><Video size={15}/><span><strong>{attachedVideo.name}</strong><small>{Math.round(attachedVideo.duration)} Sekunden · bereit für die lokale Clip-Analyse</small></span><button type="button" onClick={() => setAttachedVideo(null)} title="Video entfernen"><X size={14}/></button></div>}<textarea ref={textarea} value={input} onChange={event => setInput(event.target.value)} placeholder={mode === 'research' ? 'Stelle eine Forschungsfrage …' : mode === 'coding' ? 'Beschreibe dein Coding-Problem …' : attachedVideo ? 'Schreibe: Mach TikTok-Clips daraus …' : 'Frage stellen oder YouTube-/Twitch-Link einfügen …'} rows={2} disabled={!connected || !modelAvailable || busy} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/><div className="composer-bottom"><span><kbd>Enter</kbd> senden · <kbd>Shift + Enter</kbd> neue Zeile · {model}</span><div className="composer-actions"><label className="chat-clip-count"><span>Clips</span><select value={clipCount} onChange={event => setClipCount(event.target.value)} disabled={busy} aria-label="Gewünschte Anzahl an TikTok-Clips">{[1, 3, 5, 8, 12, 20].map(value => <option key={value} value={String(value)}>{value}</option>)}</select></label><button type="button" className="subtle-button" onClick={importChatVideo} disabled={busy} title="Video lokal importieren"><Video size={14}/> Video importieren</button>{(window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" className={`subtle-button voice-button ${listening ? 'active' : ''}`} onClick={() => listening ? recognitionRef.current?.stop() : startVoiceInput()} title="Spracherkennung (Windows-/Chromium-Sprachdienst möglich)"><Mic size={14}/>{listening ? 'Aufnahme stoppen' : 'Sprechen'}</button>}{busy ? <button type="button" className="send-button stop-button" onClick={stop}><Square size={14} fill="currentColor"/> Stoppen</button> : <button className="send-button" disabled={!input.trim() || !connected || !modelAvailable}><ArrowUp size={17}/></button>}</div></div></form>
-    <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Keine externen LLM-APIs · Faktenfragen senden Suchbegriffe an DuckDuckGo; die Antwort-KI bleibt lokal. Sprachaufnahme kann Windows-/Chromium-Dienste nutzen · Offene Eingaben bleiben lokal als Entwurf gespeichert</div>
+    <form className={`composer${busy ? ' working' : ''}`} onSubmit={event => { event.preventDefault(); send(); }}>{busy && <div className="tg-track"><i /></div>}{attachedVideo && <div className="chat-video-attachment"><Video size={15}/><span><strong>{attachedVideo.name}</strong><small>{Math.round(attachedVideo.duration)} Sekunden · bereit für die lokale Clip-Analyse</small></span><button type="button" onClick={() => setAttachedVideo(null)} title="Video entfernen"><X size={14}/></button></div>}<textarea ref={textarea} value={input} onChange={event => setInput(event.target.value)} placeholder={mode === 'research' ? 'Stelle eine Forschungsfrage …' : mode === 'coding' ? 'Beschreibe dein Coding-Problem …' : attachedVideo ? 'Schreibe: Mach TikTok-Clips daraus …' : 'Frage stellen oder YouTube-/Twitch-Link einfügen …'} rows={2} disabled={!connected || !modelAvailable || busy} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/><div className="composer-bottom"><span><kbd>Enter</kbd> senden · <kbd>Shift + Enter</kbd> neue Zeile · {model}</span><div className="composer-actions"><label className="chat-clip-count"><span>Clips</span><select value={clipCount} onChange={event => setClipCount(event.target.value)} disabled={busy} aria-label="Gewünschte Anzahl an TikTok-Clips">{[1, 3, 5, 8, 12, 20].map(value => <option key={value} value={String(value)}>{value}</option>)}</select></label><button type="button" className="subtle-button" onClick={importChatVideo} disabled={busy} title="Video lokal importieren"><Video size={14}/> Video importieren</button>{(window.SpeechRecognition || window.webkitSpeechRecognition) && <>
+  <button type="button" className={`subtle-button voice-button ${listening && !voiceMode ? 'active' : ''}`} onClick={() => listening && !voiceMode ? recognitionRef.current?.stop() : startVoiceInput()} disabled={voiceMode} title="Einmalige Spracheingabe"><Mic size={14}/>Sprechen</button>
+  <button type="button" className={`subtle-button voice-button voice-mode-button ${voiceMode ? 'active' : ''}`} onClick={toggleVoiceMode} disabled={busy && !voiceMode} title="Sprachgespräch starten oder beenden"><Mic size={14}/>{voiceMode ? (listening ? 'Hört zu …' : busy ? 'Antwortet …' : 'Sprachmodus aktiv') : 'Freisprechen'}</button>
+</>}{busy ? <button type="button" className="send-button stop-button" onClick={stop}><Square size={14} fill="currentColor"/> Stoppen</button> : <button className="send-button" disabled={!input.trim() || !connected || !modelAvailable}><ArrowUp size={17}/></button>}</div></div></form>
+    <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Keine externen LLM-APIs · Faktenfragen senden Suchbegriffe an DuckDuckGo. Freisprechen nutzt Windows-/Chromium-Spracherkennung; je nach System kann dabei ein externer Spracherkennungsdienst beteiligt sein.</div>
   </section>;
 }

@@ -196,6 +196,23 @@ class PcActionService {
     this.appStore = userDataPath
       ? new JsonStore(path.join(userDataPath, 'pc-apps.json'), { apps: {}, workingDirectory: null })
       : null;
+    this.permissionsStore = userDataPath
+      ? new JsonStore(path.join(userDataPath, 'pc-agent-permissions.json'), { approvalMode: 'ask' })
+      : null;
+  }
+  async getApprovalMode() {
+    if (!this.permissionsStore) return 'ask';
+    const data = await this.permissionsStore.read();
+    return data.approvalMode === 'standard' ? 'standard' : 'ask';
+  }
+  async setApprovalMode(mode) {
+    if (!['ask', 'standard'].includes(mode)) throw new Error('Ungültiger PC-Freigabemodus.');
+    if (!this.permissionsStore) throw new Error('Der PC-Berechtigungsspeicher ist nicht verfügbar.');
+    await this.permissionsStore.mutate(data => ({
+      document: { ...data, approvalMode: mode },
+      result: { mode },
+    }));
+    return mode;
   }
   async configuredAppPath(appId) {
     if (appId !== 'norisk') throw new Error('Diese Anwendung kann nicht konfiguriert werden.');

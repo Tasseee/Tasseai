@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   openProjectFolder: (id) => ipcRenderer.invoke('tasse:pc:open-project', id),
   openProjectFile: (id, rel) => ipcRenderer.invoke('tasse:pc:open-file', id, rel),
   launchAllowedApp: (appId) => ipcRenderer.invoke('tasse:pc:launch-app', appId),
+  getPcApprovalMode: () => ipcRenderer.invoke('tasse:pc:permission-status'),
+  setPcApprovalMode: (mode) => ipcRenderer.invoke('tasse:pc:set-approval-mode', mode),
   startMultiAgent: (input) => ipcRenderer.invoke('tasse:multiagent:start', input),
   cancelMultiAgent: (id) => ipcRenderer.invoke('tasse:multiagent:cancel', id),
   pullModel: (model) => ipcRenderer.invoke('tasse:model:pull', model),

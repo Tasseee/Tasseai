@@ -2,7 +2,7 @@ const { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell } = r
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
-const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS, validatePcCommand, executePcCommand } = require('./services.cjs');
+const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS, validatePcCommand, requiresExplicitPcCommandApproval, executePcCommand } = require('./services.cjs');
 const { AgentService } = require('./agent.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
 const { ClipStudioService, VIDEO_EXT } = require('./clip-studio.cjs');
@@ -151,6 +151,12 @@ function registerIpc() {
   };
 
   const executeDesktopTool = async (name, args = {}) => {
+    if (name === 'pc_get_system_info') {
+      return {
+        ...(await hardwareService.inspect()),
+        workingDirectory: await pcActions.configuredWorkingDirectory(),
+      };
+    }
     if (name === 'pc_select_working_folder') {
       const folder = await choosePcWorkingFolder();
       return folder
@@ -169,20 +175,25 @@ function registerIpc() {
         workingDirectory = folder?.directory || null;
       }
       if (!workingDirectory) throw new Error('Es wurde kein PC-Arbeitsordner ausgewählt. Bitte versuche es erneut.');
-      const approval = await dialog.showMessageBox(mainWindow, {
-        type: 'warning',
-        title: 'PC-Befehl ausführen?',
-        message: 'Tasse AI möchte diesen Befehl auf deinem PC ausführen:',
-        detail: command + '\n\nArbeitsordner: ' + workingDirectory
-          + '\n\nAusführung mit den normalen Rechten deines Windows-Benutzerkontos. Der Befehl kann Dateien ändern, Programme starten oder Software installieren. Prüfe ihn vor der Freigabe. Tasse AI fordert keine Administratorrechte automatisch an.',
-        buttons: ['Befehl ausführen', 'Abbrechen'],
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true,
-      });
-      if (approval.response !== 0) throw new Error('Der PC-Befehl wurde vom Nutzer abgebrochen.');
+      const approvalMode = await pcActions.getApprovalMode();
+      const needsExplicitApproval = approvalMode !== 'standard' || requiresExplicitPcCommandApproval(command);
+      if (needsExplicitApproval) {
+        const approval = await dialog.showMessageBox(mainWindow, {
+          type: 'warning',
+          title: 'PC-Befehl ausführen?',
+          message: 'Tasse AI möchte diesen Befehl auf deinem PC ausführen:',
+          detail: command + '\n\nArbeitsordner: ' + workingDirectory
+            + '\n\nAusführung mit den normalen Rechten deines Windows-Benutzerkontos. Der Befehl kann Dateien ändern, Programme starten oder Software installieren. Prüfe ihn vor der Freigabe. Tasse AI fordert keine Administratorrechte automatisch an.'
+            + (approvalMode === 'standard' ? '\n\nDieser Befehl benötigt trotz der allgemeinen Freigabe eine zusätzliche Bestätigung.' : ''),
+          buttons: ['Befehl ausführen', 'Abbrechen'],
+          defaultId: 1,
+          cancelId: 1,
+          noLink: true,
+        });
+        if (approval.response !== 0) throw new Error('Der PC-Befehl wurde vom Nutzer abgebrochen.');
+      }
       const result = await executePcCommand(command, workingDirectory, timeoutSeconds * 1000);
-      return { ...result, command, workingDirectory, approved: true };
+      return { ...result, command, workingDirectory, approved: true, approvalMode };
     }
 
     const isMinecraftSetup = name === 'minecraft_prepare_join';
@@ -201,17 +212,19 @@ function registerIpc() {
     const detail = isMinecraftSetup
       ? 'Das startet noch nicht Minecraft selbst und tritt nicht automatisch dem Server bei. Du entscheidest im NoRisk Launcher, welches Profil gestartet wird.'
       : 'Es wird nur die freigegebene Anwendung gestartet. Es werden keine Shell-Befehle ausgeführt.';
-    const approval = await dialog.showMessageBox(mainWindow, {
-      type: 'question',
-      title: 'Desktop-Aktion bestätigen',
-      message,
-      detail,
-      buttons: ['Ausführen', 'Abbrechen'],
-      defaultId: 1,
-      cancelId: 1,
-      noLink: true,
-    });
-    if (approval.response !== 0) throw new Error('Die Desktop-Aktion wurde abgebrochen.');
+    if (await pcActions.getApprovalMode() !== 'standard') {
+      const approval = await dialog.showMessageBox(mainWindow, {
+        type: 'question',
+        title: 'Desktop-Aktion bestätigen',
+        message,
+        detail,
+        buttons: ['Ausführen', 'Abbrechen'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      });
+      if (approval.response !== 0) throw new Error('Die Desktop-Aktion wurde abgebrochen.');
+    }
 
     if (appId === 'norisk') {
       const launched = await launchNoRiskWithPicker();
@@ -247,13 +260,32 @@ function registerIpc() {
     'tasse:clip:open-source-page', 'tasse:clip:analyze', 'tasse:clip:cancel',
     'tasse:clip:yout-key:set', 'tasse:clip:yout-key:remove', 'tasse:clip:yout-usage-confirm', 'tasse:clip:yout-cancel',
     'tasse:clip:export', 'tasse:clip:auto-export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
-    'tasse:file:save',
+    'tasse:file:save', 'tasse:pc:permission-status', 'tasse:pc:set-approval-mode',
   ];
   for (const channel of channels) ipcMain.removeHandler(channel);
 
   handle('tasse:ollama:health', async () => ollama.health());
   handle('tasse:ollama:models', async () => ollama.health());
   handle('tasse:system:hardware', async () => hardwareService.inspect());
+  handle('tasse:pc:permission-status', async () => ({ mode: await pcActions.getApprovalMode() }));
+  handle('tasse:pc:set-approval-mode', async mode => {
+    if (!['ask', 'standard'].includes(mode)) throw new Error('Ungültiger PC-Freigabemodus.');
+    const current = await pcActions.getApprovalMode();
+    if (mode === 'standard' && current !== 'standard') {
+      const approval = await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        title: 'Allgemeine PC-Freigabe aktivieren?',
+        message: 'Tasse AI darf gewöhnliche PC-Aktionen ohne wiederholte Rückfragen ausführen.',
+        detail: 'Dazu gehören unter anderem Programme starten, normale Entwicklungsbefehle und übliche Installationen. Tasse AI arbeitet mit den normalen Rechten deines Windows-Benutzerkontos. Das ist keine Sandbox. Dateien löschen, Prozesse/Systemeinstellungen ändern, direkte Netzwerk-Downloads und andere riskante Aktionen benötigen weiterhin eine gesonderte Bestätigung oder bleiben blockiert. Administratorrechte werden nicht automatisch angefordert.',
+        buttons: ['Allgemeine Freigabe aktivieren', 'Abbrechen'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      });
+      if (approval.response !== 0) return { mode: current, cancelled: true };
+    }
+    return { mode: await pcActions.setApprovalMode(mode), cancelled: false };
+  });
   handle('tasse:chat:start', async (input) => {
     if (!input || typeof input !== 'object' || !Array.isArray(input.messages) || input.messages.length < 1 || input.messages.length > 100) throw new Error('Chat-Anfrage ist ungültig.');
     const model = requireText(input.model || 'qwen3:4b', 'Modell', 120);
@@ -262,17 +294,20 @@ function registerIpc() {
       return { role:m.role, content:m.content };
     });
     const mode = ['fast', 'think', 'research', 'coding'].includes(input.mode) ? input.mode : 'fast';
-    const autoResearch = mode !== 'research' && input.autoResearch === true;
+    const pcActionsRequested = input.pcActionsRequested === true;
+    const autoResearch = !pcActionsRequested && mode !== 'research' && input.autoResearch === true;
     const id = cryptoId(); const controller = new AbortController(); activeChats.set(id, controller);
     const opts = { model, mode, contextLength: Number(input.contextLength) || 4096, thinking: mode !== 'fast' || input.thinking === true, maxTokens: Number(input.maxTokens) || (mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
     const onDelta = delta => send('tasse:chat:event', { type: 'delta', id, delta });
     if (mode === 'think') send('tasse:chat:event', { type: 'progress', id, progress: { stage: 'thinking', message: 'Tasse AI denkt über die Frage nach …' } });
     const onProgress = progress => send('tasse:chat:event', { type: 'progress', id, progress });
-    const operation = mode === 'research'
-      ? ollama.deepResearch(messages, opts, onProgress, onDelta, controller.signal)
-      : autoResearch
-        ? ollama.quickResearch(messages, opts, onProgress, onDelta, controller.signal)
-        : ollama.chatWithTools(messages, opts, onDelta, onProgress, controller.signal, executeDesktopTool);
+    const operation = pcActionsRequested
+      ? ollama.chatWithTools(messages, opts, onDelta, onProgress, controller.signal, executeDesktopTool)
+      : mode === 'research'
+        ? ollama.deepResearch(messages, opts, onProgress, onDelta, controller.signal)
+        : autoResearch
+          ? ollama.quickResearch(messages, opts, onProgress, onDelta, controller.signal)
+          : ollama.chatWithTools(messages, opts, onDelta, onProgress, controller.signal, executeDesktopTool);
     void operation
       .then(result => send('tasse:chat:event', { type: 'complete', id, result: mode === 'research' || autoResearch || (Array.isArray(result?.sources) && result.sources.length > 0) || (Array.isArray(result?.actions) && result.actions.length > 0) ? result : undefined }))
       .catch(error => send('tasse:chat:event', { type: controller.signal.aborted ? 'cancelled' : 'error', id, message: error.message || 'Chat fehlgeschlagen.' }))

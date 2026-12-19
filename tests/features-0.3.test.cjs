@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { WorkspaceService, validatePcCommand, executePcCommand } = require('../electron/services.cjs');
+const { WorkspaceService, validatePcCommand, requiresExplicitPcCommandApproval, executePcCommand } = require('../electron/services.cjs');
 const {
   ConversationStore,
   MemoryStore,
@@ -68,11 +68,19 @@ test('NoRisk launcher path is selected explicitly and persisted without arbitrar
 
 test('PC command runner permits ordinary user commands but blocks destructive system operations', async () => {
   assert.equal(validatePcCommand('npm install'), 'npm install');
+  assert.equal(requiresExplicitPcCommandApproval('npm install'), false);
+  assert.equal(requiresExplicitPcCommandApproval('Start-Process discord.exe'), false);
+  assert.equal(requiresExplicitPcCommandApproval('Remove-Item .\\temp.txt'), true);
+  assert.equal(requiresExplicitPcCommandApproval('Stop-Process -Name notepad'), true);
+  assert.equal(requiresExplicitPcCommandApproval('winget uninstall 7zip'), true);
+  assert.equal(requiresExplicitPcCommandApproval('Invoke-WebRequest https://example.com'), true);
   assert.equal(validatePcCommand('Start-Process notepad'), 'Start-Process notepad');
   assert.throws(() => validatePcCommand('Remove-Item C:\\ -Recurse -Force'), /Sicherheitsgründen blockiert/i);
   assert.throws(() => validatePcCommand('git reset --hard'), /Sicherheitsgründen blockiert/i);
   assert.throws(() => validatePcCommand('Start-Process cmd -Verb RunAs'), /Sicherheitsgründen blockiert/i);
   assert.throws(() => validatePcCommand('Start-Process powershell.exe -Verb RunAs'), /Sicherheitsgründen blockiert/i);
+  assert.throws(() => validatePcCommand('runas.exe notepad.exe'), /Sicherheitsgründen blockiert/i);
+  assert.throws(() => validatePcCommand('sudo powershell'), /Sicherheitsgründen blockiert/i);
   await assert.rejects(Promise.resolve().then(() => validatePcCommand('Write-Output ok\nRemove-Item C:\\')), /einzelne Zeile/i);
 
   const command = process.platform === 'win32'
@@ -82,6 +90,22 @@ test('PC command runner permits ordinary user commands but blocks destructive sy
   assert.equal(result.exitCode, 0);
   assert.match(result.stdout, /pc-agent-test-ok/);
   assert.equal(result.timedOut, false);
+});
+
+test('PC agent permission preference defaults to ask and persists the one-time standard approval', async () => {
+  const base = await temporaryDirectory('tasse-pc-permissions-');
+  try {
+    const service = new PcActionService({}, {}, base);
+    assert.equal(await service.getApprovalMode(), 'ask');
+    assert.equal(await service.setApprovalMode('standard'), 'standard');
+    const reloaded = new PcActionService({}, {}, base);
+    assert.equal(await reloaded.getApprovalMode(), 'standard');
+    await reloaded.setApprovalMode('ask');
+    assert.equal(await service.getApprovalMode(), 'ask');
+    await assert.rejects(reloaded.setApprovalMode('unrestricted'), /ungültig/i);
+  } finally {
+    await fs.rm(base, { recursive: true, force: true });
+  }
 });
 
 test('research URL guard blocks private, loopback and non-HTTPS targets', async () => {

@@ -1878,3 +1878,17 @@ input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus, select:f
   font-size: 10px;
   line-height: 1.55;
 }
+
+
+/* First-run PC-agent consent and hands-free voice controls */
+.setup-permission-card {
+  display: flex; align-items: flex-start; gap: 12px; margin-top: 15px; padding: 14px 15px;
+  border: 1px solid rgba(145,161,188,.2); border-radius: 12px; background: rgba(26,38,56,.68);
+  cursor: pointer;
+}
+.setup-permission-card input { width: 17px; height: 17px; margin: 2px 0 0; accent-color: #8b7bff; flex: 0 0 auto; }
+.setup-permission-card span { display: flex; flex-direction: column; gap: 5px; }
+.setup-permission-card strong { color: #edf2fb; font-size: 11px; }
+.setup-permission-card small { color: #9eacc1; font-size: 9px; line-height: 1.65; }
+.setup-permission-error { margin: 9px 0 0; color: #f0a8b2; font-size: 10px; }
+.voice-mode-button.active { color: #e5dcff; background: rgba(111,94,234,.18); border-radius: 7px; }

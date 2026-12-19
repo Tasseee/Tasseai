@@ -39,6 +39,10 @@ test('ChatView attaches deterministic request guidance to the local system promp
   const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
   assert.match(chat, /buildChatIntentGuidance\(prompt\)/);
   assert.match(chat, /systemPrompt\(mode, savedMemory, buildChatIntentGuidance\(prompt\)\)/);
+  assert.match(chat, /pcActionsRequested/);
+  assert.match(chat, /toggleVoiceMode/);
+  assert.match(chat, /startVoiceInputRef/);
+  assert.match(chat, /Freisprechen/);
 });
 
 test('explicit PC actions use the local tool loop while how-to questions remain explanations', async () => {
