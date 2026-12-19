@@ -10,7 +10,7 @@ const MODEL_CATALOG = [
   { name: 'qwen2.5-coder:7b', title: 'Qwen2.5-Coder 7B', purpose: 'Stärkeres Coding-Modell für spätere Hardware-Upgrades', size: 'ca. 4,7 GB', tier: 'medium' },
 ];
 
-export default function SettingsView({ health, onRefresh }) {
+export default function SettingsView({ health, onRefresh, onOpenSetup }) {
   const [context, setContext] = useState(localStorage.getItem('tasse.context') || '4096');
   const [pulling, setPulling] = useState(null);
   const [pullStatus, setPullStatus] = useState('');
@@ -121,7 +121,10 @@ export default function SettingsView({ health, onRefresh }) {
     <section className="settings-page">
       <header className="page-topbar">
         <div><div className="eyebrow">KONFIGURATION</div><h1>Einstellungen</h1><p className="topbar-subtitle">Lokale Modelle, Kontext, Hardware und Tasse-AI-Werkzeuge.</p></div>
-        <button className="secondary-button" onClick={onRefresh}><RefreshCw size={13}/> Status aktualisieren</button>
+        <div className="topbar-actions">
+          <button className="secondary-button" onClick={onOpenSetup}><ShieldCheck size={13}/> Einrichtungs-Assistent</button>
+          <button className="secondary-button" onClick={onRefresh}><RefreshCw size={13}/> Status aktualisieren</button>
+        </div>
       </header>
       {(error || success) && <div className={error ? 'inline-error' : 'inline-notice'} role="status">{error || success}<button onClick={() => { setError(''); setSuccess(''); }} aria-label="Meldung schließen"><XCircle size={14}/></button></div>}
       <div className="settings-layout">
