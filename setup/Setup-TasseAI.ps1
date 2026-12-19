@@ -448,6 +448,12 @@ try {
   # registry pull. This avoids the registry-specific 401 behavior seen on this PC.
   Ensure-QwenModel
 
+  Write-Step 'Richte Clip Studio automatisch ein (FFmpeg, FFprobe, Whisper) …'
+  $ClipToolsScript = Join-Path $PSScriptRoot 'Ensure-ClipTools.ps1'
+  if (!(Test-Path -LiteralPath $ClipToolsScript -PathType Leaf)) { Fail 'Ensure-ClipTools.ps1 fehlt. Bitte die vollständige Tasse-AI-Version erneut entpacken.' }
+  & $ClipToolsScript
+  if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { Fail 'Die automatische Clip-Werkzeug-Einrichtung wurde mit einem Fehler beendet.' }
+
   Write-Step 'Prüfe Tasse-AI-Abhängigkeiten …'
   Push-Location $ProjectRoot
   try {
