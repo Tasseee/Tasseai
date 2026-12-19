@@ -27,7 +27,7 @@ const BEGINNER_TASKS = [
   { title: 'Eine Website erstellen', prompt: 'Erstelle in meinem Projekt eine moderne, schöne und für Handys passende Website. Erkläre mir danach einfach, welche Dateien neu sind und wie ich die Website öffne.' },
   { title: 'Einen Fehler beheben', prompt: 'Untersuche mein Projekt nach dem Fehler, finde die Ursache und schlage eine sichere Korrektur vor. Erkläre mir den Fehler in einfachen Worten.' },
   { title: 'Mein Spiel verbessern', prompt: 'Schau dir mein Spielprojekt an und schlage eine kleine sinnvolle Verbesserung vor. Achte auf die vorhandene Technik und erkläre mir die Änderung einfach.' },
-  { title: 'Code erklären lassen', prompt: 'Erkläre mir mein Projekt in einfachen Worten. Zeige mir die wichtigsten Dateien und sage, wo ich typische Dinge ändern kann. Ändere noch nichts.' },
+  { title: 'Eine neue Funktion einbauen', prompt: 'Füge meinem Projekt eine kleine, nützliche Funktion hinzu, die zur vorhandenen Technik passt. Prüfe zuerst die Struktur und zeige mir die Änderung als Vorschlag.' },
 ];
 
 const PROJECT_TEMPLATES = [
