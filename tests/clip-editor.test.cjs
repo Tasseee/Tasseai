@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCandidateEdit } = require('../electron/clip-studio.cjs');
+const { applyCandidateEdit, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter } = require('../electron/clip-studio.cjs');
 
 const candidate = {
   id: 'clip-1', start: 10, end: 35, title: 'Alter Titel',
@@ -39,4 +39,46 @@ test('clip editor strips line breaks from text and limits hashtags', () => {
 
 test('clip editor rejects empty titles', () => {
   assert.throws(() => applyCandidateEdit(candidate, { title: '   ' }, 90), /Titel/);
+});
+
+
+test('camera detector keeps a stable, repeated facecam box and reports its position', () => {
+  const observations = [
+    { x: 0.72, y: 0.68, width: 0.20, height: 0.24, confidence: 0.91, frameIndex: 1 },
+    { x: 0.721, y: 0.679, width: 0.201, height: 0.241, confidence: 0.88, frameIndex: 7 },
+    { x: 0.719, y: 0.681, width: 0.199, height: 0.239, confidence: 0.86, frameIndex: 13 },
+  ];
+  const inset = aggregateCameraInset(observations, 20);
+  assert.ok(inset);
+  assert.equal(inset.location, 'unten rechts');
+  assert.equal(inset.detectedInFrames, 3);
+  assert.ok(inset.confidence > 0.85);
+});
+
+test('camera detector rejects weak, oversized and one-off detections in long videos', () => {
+  const observations = [
+    { x: 0.1, y: 0.1, width: 0.8, height: 0.8, confidence: 0.99, frameIndex: 1 },
+    { x: 0.7, y: 0.7, width: 0.2, height: 0.2, confidence: 0.4, frameIndex: 2 },
+    { x: 0.7, y: 0.7, width: 0.2, height: 0.2, confidence: 0.9, frameIndex: 3 },
+  ];
+  assert.equal(aggregateCameraInset(observations, 100), null);
+});
+
+test('camera layout crops the detected source region, hides its original location and adds a vertical panel', () => {
+  const video = { width: 1920, height: 1080 };
+  const inset = { x: 0.72, y: 0.68, width: 0.20, height: 0.24 };
+  const crop = cameraCropPixels(video, inset);
+  assert.deepEqual(crop, { x: 1382, y: 734, width: 384, height: 258 });
+  const filter = buildStreamerLayoutFilter(video, inset, 'eq=contrast=1.08');
+  assert.match(filter, /delogo=x=1382:y=734:w=384:h=258/);
+  assert.match(filter, /crop=w=384:h=258:x=1382:y=734/);
+  assert.match(filter, /overlay=80:1320/);
+  assert.match(filter, /eq=contrast=1\.08/);
+});
+
+test('effect presets are selected from the detected video category', () => {
+  assert.match(resolveEffectFilter('auto', 'gaming'), /saturation=1\.16/);
+  assert.match(resolveEffectFilter('auto', 'podcast'), /saturation=1\.04/);
+  assert.equal(resolveEffectFilter('none', 'gaming'), '');
+  assert.match(resolveEffectFilter('auto', 'unknown'), /contrast=1\.04/);
 });
