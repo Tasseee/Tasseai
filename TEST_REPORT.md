@@ -66,6 +66,6 @@ Ein synthetischer Testclip wurde in der Linux-Entwicklungsumgebung mit dem Strea
 - CI: 100/100 Tests bestanden, Renderer-Build und Node-Syntax erfolgreich. Ein echter Windows-PowerShell-/FFmpeg-Smoke-Test ist weiterhin erforderlich.
 
 ## Aktueller Testumfang
-- 99 Tests bestanden, 0 fehlgeschlagen.
+- 100 Tests bestanden, 0 fehlgeschlagen.
 - Vite-Renderer-Build und Node-Syntaxchecks erfolgreich.
-- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50488934364
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50492276943
