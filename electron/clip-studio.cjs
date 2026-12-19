@@ -30,9 +30,21 @@ const SCHEMA = {
   }}},
   required: ['highlights'], additionalProperties: false
 };
+const VIDEO_CONTEXT_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string', maxLength: 420 },
+    category: { type: 'string', enum: ['gaming', 'podcast', 'reaction', 'tutorial', 'vlog', 'other'] },
+    tone: { type: 'string', enum: ['energetic', 'calm', 'informative', 'humorous', 'mixed'] },
+    topics: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 36 } }
+  },
+  required: ['summary', 'category', 'tone', 'topics'],
+  additionalProperties: false
+};
 const VISUAL_SCHEMA = {
   type: 'object',
   properties: {
+    summary: { type: 'string', maxLength: 260 },
     events: { type: 'array', maxItems: 5, items: {
       type: 'object',
       properties: {
@@ -44,15 +56,120 @@ const VISUAL_SCHEMA = {
       },
       required: ['frame_index', 'title', 'reason', 'event_type', 'score'],
       additionalProperties: false
+    }},
+    camera_insets: { type: 'array', maxItems: 6, items: {
+      type: 'object',
+      properties: {
+        frame_index: { type: 'integer', minimum: 1 },
+        x: { type: 'number', minimum: 0, maximum: 1 },
+        y: { type: 'number', minimum: 0, maximum: 1 },
+        width: { type: 'number', minimum: 0, maximum: 1 },
+        height: { type: 'number', minimum: 0, maximum: 1 },
+        confidence: { type: 'number', minimum: 0, maximum: 1 },
+        reason: { type: 'string', maxLength: 120 }
+      },
+      required: ['frame_index', 'x', 'y', 'width', 'height', 'confidence', 'reason'],
+      additionalProperties: false
     }}
   },
-  required: ['events'],
+  required: ['summary', 'events', 'camera_insets'],
   additionalProperties: false
 };
 
 function clamp(value, min, max, fallback) {
   const n = Number(value);
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+}
+function boxIoU(a, b) {
+  const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.width, b.x + b.width);
+  const y2 = Math.min(a.y + a.height, b.y + b.height);
+  const intersection = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+  const union = a.width * a.height + b.width * b.height - intersection;
+  return union > 0 ? intersection / union : 0;
+}
+function normaliseCameraObservation(row, frameIndex) {
+  if (!row || typeof row !== 'object') return null;
+  const x = Number(row.x), y = Number(row.y), width = Number(row.width), height = Number(row.height);
+  const confidence = Number(row.confidence);
+  if (![x, y, width, height, confidence].every(Number.isFinite)) return null;
+  if (x < 0 || y < 0 || width < 0.06 || height < 0.06 || confidence < 0.65) return null;
+  if (x + width > 1 || y + height > 1 || width > 0.72 || height > 0.72 || width * height > 0.32) return null;
+  return { x, y, width, height, confidence: Math.min(1, confidence), frameIndex };
+}
+function aggregateCameraInset(observations, sampleCount = 0) {
+  const valid = (Array.isArray(observations) ? observations : [])
+    .map(row => normaliseCameraObservation(row, row?.frameIndex))
+    .filter(Boolean)
+    .sort((a, b) => b.confidence - a.confidence);
+  if (!valid.length) return null;
+  const groups = [];
+  for (const observation of valid) {
+    const group = groups.find(items => boxIoU(items[0], observation) >= 0.28);
+    if (group) group.push(observation);
+    else groups.push([observation]);
+  }
+  groups.sort((a, b) => b.length - a.length
+    || (b.reduce((sum, item) => sum + item.confidence, 0) / b.length)
+      - (a.reduce((sum, item) => sum + item.confidence, 0) / a.length));
+  const best = groups[0];
+  const requiredHits = sampleCount > 1 ? Math.max(2, Math.ceil(sampleCount * 0.015)) : 1;
+  if (best.length < requiredHits) return null;
+  const mean = key => best.reduce((sum, item) => sum + item[key], 0) / best.length;
+  const x = mean('x'), y = mean('y'), width = mean('width'), height = mean('height');
+  const centerX = x + width / 2, centerY = y + height / 2;
+  const horizontal = centerX < 0.34 ? 'links' : centerX > 0.66 ? 'rechts' : 'mittig';
+  const vertical = centerY < 0.34 ? 'oben' : centerY > 0.66 ? 'unten' : 'in der Mitte';
+  return {
+    x, y, width, height,
+    confidence: mean('confidence'),
+    detectedInFrames: best.length,
+    sampleCount,
+    location: vertical + ' ' + horizontal,
+  };
+}
+function cameraCropPixels(video, inset) {
+  if (!video || !inset) return null;
+  const sourceWidth = Number(video.width), sourceHeight = Number(video.height);
+  if (!Number.isFinite(sourceWidth) || !Number.isFinite(sourceHeight) || sourceWidth < 2 || sourceHeight < 2) return null;
+  const even = value => Math.max(2, Math.floor(value / 2) * 2);
+  const x = Math.max(0, Math.min(sourceWidth - 2, even(inset.x * sourceWidth)));
+  const y = Math.max(0, Math.min(sourceHeight - 2, even(inset.y * sourceHeight)));
+  const width = Math.min(sourceWidth - x, even(inset.width * sourceWidth));
+  const height = Math.min(sourceHeight - y, even(inset.height * sourceHeight));
+  if (width < 2 || height < 2 || width * height > sourceWidth * sourceHeight * 0.32) return null;
+  return { x, y, width, height };
+}
+function resolveEffectFilter(requested, category) {
+  const key = requested === 'auto' || !requested ? category : requested;
+  const presets = {
+    none: '',
+    gaming: 'eq=contrast=1.08:saturation=1.16:brightness=0.004,unsharp=5:5:0.42:5:5:0.0,vignette=PI/5',
+    podcast: 'eq=contrast=1.04:saturation=1.04:brightness=0.002,unsharp=3:3:0.24:3:3:0.0',
+    tutorial: 'eq=contrast=1.07:saturation=1.07:brightness=0.003,unsharp=5:5:0.36:5:5:0.0',
+    reaction: 'eq=contrast=1.10:saturation=1.17:brightness=0.003,unsharp=5:5:0.42:5:5:0.0,vignette=PI/6',
+    vlog: 'eq=contrast=1.06:saturation=1.10:brightness=0.004,unsharp=3:3:0.30:3:3:0.0',
+    other: 'eq=contrast=1.04:saturation=1.06:brightness=0.002,unsharp=3:3:0.25:3:3:0.0',
+  };
+  return presets[key] ?? presets.other;
+}
+function buildStreamerLayoutFilter(video, inset, effects = '') {
+  const rect = cameraCropPixels(video, inset);
+  if (!rect) return null;
+  const { x, y, width, height } = rect;
+  const filters = [
+    '[0:v]scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=20:10[bg]',
+    '[0:v]delogo=x=' + x + ':y=' + y + ':w=' + width + ':h=' + height + ':show=0,scale=1080:1200:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1200:(ow-iw)/2:(oh-ih)/2:color=black[main]',
+    '[0:v]crop=w=' + width + ':h=' + height + ':x=' + x + ':y=' + y + ',scale=920:560:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=920:560:(ow-iw)/2:(oh-ih)/2:color=black[cam]',
+    '[bg][main]overlay=0:100[base]',
+    '[base][cam]overlay=80:1320,drawbox=x=78:y=1318:w=924:h=564:color=white@0.92:t=4' + (effects ? ',' + effects : '') + '[v]',
+  ];
+  return filters.join(';');
+}
+function buildVerticalFilter(effects = '') {
+  return '[0:v]scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=20:10[bg];' +
+    '[0:v]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];' +
+    '[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1' + (effects ? ',' + effects : '') + '[v]';
 }
 function timestamp(seconds) {
   const ms = Math.max(0, Math.round(Number(seconds || 0) * 1000));
