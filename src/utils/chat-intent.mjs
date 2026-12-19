@@ -48,9 +48,9 @@ export function buildChatIntentGuidance(message) {
   return `\n\nAKTUELLE ANFRAGE – DIREKT BEARBEITEN:\n${shared}\nFolge der konkreten Formulierung und dem Gesprächskontext. Erfinde keine zusätzliche Aufgabe.`;
 }
 
-const SMALL_TALK = /^(?:hi|hallo|hey|moin|servus|danke|vielen dank|thx|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|ciao)[.!?\\s]*$/i;
-const CREATIVE_TASK = /^(?:schreib|schreibe|verfass|verfasse|übersetz|uebersetz|formuliere|dichte|erfinde|generier|generiere|erstelle|baue|mach|mache|programmiere|entwickle|zeichne|gestalte)\\b/i;
-const FACTUAL_LOOKUP = /\\b(?:aktuell|neueste|neuesten|heute|gestern|morgen|preis|preise|kosten|version|veröffentlicht|release|update|nachrichten|news|ereignis|ereignisse|wer ist|was ist|was sind|was bedeutet|was heißt|was heisst|wie funktioniert|wie läuft|wie laeuft|wo finde|wann kommt|wann erscheint|warum|weshalb|wieso|quelle|quellen|definition|bedeutung|erkläre|erklaere|erklär|erklaer|beschreibe)\\b/i;
+const SMALL_TALK = /^(?:hi|hallo|hey|moin|servus|danke|vielen dank|thx|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|ciao)[.!?\s]*$/i;
+const CREATIVE_TASK = /^(?:schreib|schreibe|verfass|verfasse|übersetz|uebersetz|formuliere|dichte|erfinde|generier|generiere|erstelle|baue|mach|mache|programmiere|entwickle|zeichne|gestalte)\b/i;
+const FACTUAL_LOOKUP = /\b(?:aktuell|neueste|neuesten|heute|gestern|morgen|preis|preise|kosten|version|veröffentlicht|release|update|nachrichten|news|ereignis|ereignisse|wer ist|was ist|was sind|was bedeutet|was heißt|was heisst|wie funktioniert|wie läuft|wie laeuft|wo finde|wann kommt|wann erscheint|warum|weshalb|wieso|quelle|quellen|definition|bedeutung|erkläre|erklaere|erklär|erklaer|beschreibe)\b/i;
 
 /**
  * Automatic lookups are deliberately limited to factual questions and short
@@ -62,8 +62,8 @@ export function shouldAutoResearch(message) {
   if (CREATIVE_TASK.test(text) && !FACTUAL_LOOKUP.test(text)) return false;
   if (FACTUAL_LOOKUP.test(text) || EXPLANATION_START.test(text)) return true;
 
-  const words = text.split(/\\s+/).filter(Boolean);
+  const words = text.split(/\s+/).filter(Boolean);
   if (words.length <= 7 && text.length <= 100 && !NON_TOPIC_START.test(text)) return true;
-  return /\\?/.test(text) && /\\b(?:was|wer|wie|wo|wann|warum|wieso|weshalb|welche[rns]?|welcher|welches)\\b/i.test(text);
+  return /\?/.test(text) && /\b(?:was|wer|wie|wo|wann|warum|wieso|weshalb|welche[rns]?|welcher|welches)\b/i.test(text);
 }
 
