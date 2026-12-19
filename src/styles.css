@@ -792,3 +792,22 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .setup-wizard-footer > small svg { flex:none; margin-top:1px; }
 .setup-wizard-footer > div { display:flex; align-items:center; gap:8px; }
 .setup-wizard-footer .setup-refresh { display:inline-flex; align-items:center; gap:6px; border:1px solid #444d63; background:#252c3b; color:#d5dced; }
+
+
+/* Smart TikTok-style context, streamer camera layout and video effects */
+.clip-context-card { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(210px,.7fr); gap:13px; margin:12px 0; padding:13px; border:1px solid rgba(139,124,236,.23); border-radius:10px; background:linear-gradient(135deg,rgba(94,83,166,.14),rgba(22,29,42,.92)); }
+.clip-context-card>div:first-child>strong { display:block; color:#e7e4ff; font-size:10px; }
+.clip-context-card p { margin:6px 0; color:#c0c9d8; font-size:9px; line-height:1.6; }
+.clip-context-card small { color:#9cabc0; font-size:8px; line-height:1.5; }
+.clip-camera-status { display:flex; align-items:flex-start; gap:9px; padding:10px; border:1px solid #333e52; border-radius:8px; background:rgba(13,20,31,.65); color:#a99cff; }
+.clip-camera-status>svg { flex:none; margin-top:1px; }
+.clip-camera-status span { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.clip-camera-status strong { color:#e0e5f0; font-size:9px; }
+.clip-camera-status small { color:#8f9db2; font-size:8px; line-height:1.5; }
+.clip-enhanced-options .clip-check-option select { width:100%; min-width:0; padding:7px; border:1px solid #3a4358; border-radius:6px; background:#151c28; color:#dce4f2; font-size:8px; }
+.clip-enhanced-options .clip-check-option:has(select) { flex-direction:column; }
+.clip-enhanced-options .clip-check-option:has(select)>span { width:100%; }
+.clip-enhanced-options .clip-check-option>span>svg { flex:none; }
+@media(max-width:700px) {
+  .clip-context-card { grid-template-columns:1fr; }
+}
