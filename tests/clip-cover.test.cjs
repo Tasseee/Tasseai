@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { createVisualCandidates } = require('../electron/clip-studio.cjs');
+const { createVisualCandidates, buildTikTokPostGuide } = require('../electron/clip-studio.cjs');
 
 test('visual highlight candidates retain the selected frame timestamp for the cover', () => {
   const candidates = createVisualCandidates([
@@ -36,4 +36,17 @@ test('Clip Studio previews the actual cover image and can copy the post text', (
   assert.match(view, /Caption \+ Hashtags kopieren/);
   assert.match(css, /\.clip-export-cover img/);
   assert.match(css, /\.clip-copy-post/);
+});
+
+test('TikTok post package includes the recommended cover frame timestamp', () => {
+  const guide = buildTikTokPostGuide([{
+    title: 'Unerwarteter Moment',
+    caption: 'Das war nicht geplant!',
+    hashtags: ['Gaming'],
+    fileName: 'clip.mp4',
+    coverFileName: 'clip-cover.jpg',
+    coverAtSeconds: 12.4,
+    burnedInSubtitles: true,
+  }]);
+  assert.match(guide, /Cover-Frame im fertigen Clip: 12\\.4 Sekunden/);
 });
