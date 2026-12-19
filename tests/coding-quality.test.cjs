@@ -4,6 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   validateCompletionReview,
+  selectProjectContextFiles,
+  hasReadContentInContext,
   taskNeedsImplementation,
   PLAN_SCHEMA,
   COMPLETION_SCHEMA,
@@ -84,4 +86,54 @@ test('agent recognizes implementation requests but not general questions', () =>
   assert.equal(taskNeedsImplementation('Entwickle eine kleine Website.'), true);
   assert.equal(taskNeedsImplementation('Add a button and connect it to the backend.'), true);
   assert.equal(taskNeedsImplementation('Was ist ein Minecraft-Server?'), false);
+});
+
+
+test('coding agent prioritizes project manifests and framework configuration for its initial context', () => {
+  const selected = selectProjectContextFiles([
+    'src/App.jsx',
+    'package-lock.json',
+    'README.md',
+    'frontend/package.json',
+    'package.json',
+    'tsconfig.json',
+    'vite.config.ts',
+    'pyproject.toml',
+    '.env',
+    'node_modules/pkg/package.json',
+    'Cargo.toml',
+    'src/components/Button.jsx',
+  ]);
+  assert.deepEqual(selected, [
+    'package.json',
+    'frontend/package.json',
+    'pyproject.toml',
+    'Cargo.toml',
+    'tsconfig.json',
+    'README.md',
+  ]);
+});
+
+test('project context selection is bounded, deterministic and ignores ordinary source and lock files', () => {
+  assert.deepEqual(selectProjectContextFiles([
+    'README.md',
+    'src/index.js',
+    'yarn.lock',
+    'package-lock.json',
+    'vite.config.ts',
+    'next.config.js',
+    'tsconfig.json',
+    'package.json',
+  ], 3), ['package.json', 'tsconfig.json', 'vite.config.ts']);
+  assert.deepEqual(selectProjectContextFiles(null), []);
+  assert.deepEqual(selectProjectContextFiles(['src/index.js']), []);
+});
+
+test('automatically loaded project configuration is recognized as actual read context', () => {
+  const context = [{
+    role: 'user',
+    content: 'AUTOMATISCH GELESENER PROJEKTKONTEXT\\nTOOL-ERGEBNIS read_file package.json\\n<file-content>\\n{"scripts":{"test":"node --test"}}\\n</file-content>',
+  }];
+  assert.equal(hasReadContentInContext(context, 'package.json'), true);
+  assert.equal(hasReadContentInContext(context, 'src/App.jsx'), false);
 });
