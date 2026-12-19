@@ -18,7 +18,7 @@ export default function CommandPalette({ items, onClose, onNavigate }) {
   };
   return (
     <div className="command-palette-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="command-palette" role="dialog" aria-modal="true" aria-labelledby="command-palette-title">
+      <section className="command-palette" role="dialog" aria-modal="true" aria-labelledby="command-palette-title" onKeyDown={event => { if (event.key === "Tab") { event.preventDefault(); event.currentTarget.querySelector("input")?.focus(); } }}>
         <div className="command-palette-search">
           <Search size={18} aria-hidden="true"/>
           <label className="sr-only" id="command-palette-title" htmlFor="command-palette-input">Tasse AI Schnellnavigation</label>
