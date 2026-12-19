@@ -2,12 +2,12 @@
 
 ## Geprüfter Branch-Stand
 - Branch: `feat/0.5.1-setup-clip-editor-templates-history`
-- Validierter Code-Stand: `273acfeaf6444137f165ccf47f661a876222aa39`
+- Validierter Code-Stand: `561baa1ef4fe051917c1af64b02fabd993dc5530`
 - GitHub Actions Push-CI: **erfolgreich**
 - Automatisierte Tests: **90/90 bestanden, 0 fehlgeschlagen**
 - Vite-Renderer-Produktionsbuild: **erfolgreich**
 - Node-Syntaxchecks für Electron-, Script- und Testdateien: **erfolgreich**
-- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50488784910
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50492148405
 - Draft-PR 0.5.1: https://github.com/Tasseee/Tasseai/pull/3
 - Basis ist der bestehende 0.5.0-Branch `feat/0.5.0-verified-coding-chat-video`; PR #2 bleibt davon getrennt.
 - `main` wurde nicht verändert und nichts wurde gemergt.
@@ -59,6 +59,15 @@
 - Nur Suchbegriffe werden an DuckDuckGo gesendet. Kontextauswertung und Antwort erfolgen lokal über Ollama; keine externe LLM-API.
 - Regressionstests decken Faktenfragen, kurze Themenbegriffe, Einrichtungsfragen, kreative Aufgaben, Gesprächskontext, Original-Schreibweise und fehlende Suchtreffer ab.
 
+
+
+## FFmpeg-Setup-Reparatur
+- FFmpeg/FFprobe/Whisper-Starttests erfassen stdout und stderr über .NET Process vollständig und parallel.
+- Prüfung des echten Exit-Codes nach Prozessende; Windows-Startfehler werden mit Diagnoseausgabe protokolliert.
+- Bereits vorhandene, nicht startbare Dateien werden zur Reparatur neu bereitgestellt.
+- 10 Regressionstests rund um Clip-Setup einschließlich Prozessstart; aktuelle CI: 100/100 Tests, Build und Node-Syntaxchecks erfolgreich.
+- Echter PowerShell-/FFmpeg-Start auf dem Nutzer-Windows-PC bleibt als Smoke-Test offen.
+
 ## Aktuelle CI
-- **99/99 Tests bestanden**, Vite-Renderer-Build erfolgreich, Node-Syntaxchecks erfolgreich.
+- **100/100 Tests bestanden**, Vite-Renderer-Build erfolgreich, Node-Syntaxchecks erfolgreich.
 - Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50488934364
