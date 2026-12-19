@@ -619,3 +619,28 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .composer-bottom { align-items: flex-start; height: auto; min-height: 38px; gap: 8px; flex-wrap: wrap; }
   .composer-actions { flex-wrap: wrap; justify-content: flex-end; }
 }
+
+/* Unified live-generation animation: reflects real app events, not simulated reasoning */
+.tasse-generating { display:flex; align-items:center; gap:11px; min-width:0; color:#c8c0ff; font-size:10px; line-height:1.4; }
+.tg-orbit { position:relative; width:22px; height:22px; flex:none; }
+.tg-ring { position:absolute; inset:0; border:1px solid #9a8bff; border-radius:50%; animation:tg-ring 1.8s ease-out infinite; }
+.tg-orb { position:absolute; inset:0; border-radius:50%; background:conic-gradient(#9a8bff,#66dce2,#c7b5ff,#9a8bff); animation:tg-spin 1.4s linear infinite; -webkit-mask:radial-gradient(circle,transparent 5px,#000 6px); mask:radial-gradient(circle,transparent 5px,#000 6px); }
+.tg-shimmer { min-width:0; font-weight:600; background:linear-gradient(90deg,#a8aec0 30%,#f0efff 50%,#a8aec0 70%); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:tg-shimmer 2.2s linear infinite; }
+.tg-dots { display:inline-flex; align-items:center; gap:4px; flex:none; }
+.tg-dot { width:5px; height:5px; border-radius:50%; background:#b9aaff; animation:tg-bounce 1.2s infinite; }
+@keyframes tg-spin { to { transform:rotate(360deg); } }
+@keyframes tg-ring { from { transform:scale(.8); opacity:.9; } to { transform:scale(1.9); opacity:0; } }
+@keyframes tg-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+@keyframes tg-bounce { 0%,80%,100% { transform:translateY(0); opacity:.5; } 40% { transform:translateY(-4px); opacity:1; } }
+.composer.working { overflow:hidden; animation:tg-glow 1.6s ease-in-out infinite alternate; }
+@keyframes tg-glow { from { box-shadow:0 0 0 1px rgba(136,117,245,.25); } to { box-shadow:0 0 0 1px rgba(169,154,255,.7),0 0 18px rgba(136,117,245,.25); } }
+.tg-track { height:3px; margin:-1px 0 0; background:#282d3c; overflow:hidden; }
+.tg-track i { display:block; width:30%; height:100%; background:linear-gradient(90deg,#8b7bff,#66dce2); animation:tg-slide 1.5s ease-in-out infinite; }
+@keyframes tg-slide { from { transform:translateX(-100%); } to { transform:translateX(430%); } }
+.agent-live-activity { display:flex; align-items:center; min-height:40px; margin:9px 0; padding:8px 10px; border:1px solid rgba(140,126,236,.22); border-radius:8px; background:rgba(102,88,174,.1); }
+.clip-generating .tasse-generating { flex-wrap:wrap; }
+@media (prefers-reduced-motion: reduce) {
+  .tg-shimmer { background:none; color:#b6adf8; animation:none; }
+  .tg-ring,.tg-orb,.tg-dot,.composer.working,.tg-track i { animation:none; }
+  .tg-track i { width:60%; transform:none; }
+}
