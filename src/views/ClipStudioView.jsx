@@ -74,6 +74,10 @@ export default function ClipStudioView({ health }) {
   const [sourceUrl, setSourceUrl] = useState('');
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [linkPrepared, setLinkPrepared] = useState(false);
+  const [youtApiKeyDraft, setYoutApiKeyDraft] = useState('');
+  const [youtApiBusy, setYoutApiBusy] = useState(false);
+  const [youtUsageConfirmed, setYoutUsageConfirmed] = useState(false);
+  const [youtDownloadId, setYoutDownloadId] = useState('');
   const autoLinkPipelineRef = useRef(false);
   const autoExportRef = useRef(false);
   const visionModels = useMemo(() => knownModels.filter(name => /vision|qwen.*vl|\bvl\b|moondream|llava|gemma4/i.test(name)), [knownModels]);
@@ -85,8 +89,11 @@ export default function ClipStudioView({ health }) {
   const modelReady = Boolean(health?.ok && health.models?.some(item => item.name === model));
 
   const refreshTools = useCallback(async () => {
-    try { setTools(await window.tasse.clipStatus()); }
-    catch (e) { setError(e.message || 'Clip-Werkzeuge konnten nicht geprüft werden.'); }
+    try {
+      const next = await window.tasse.clipStatus();
+      setTools(next);
+      setYoutUsageConfirmed(Boolean(next?.youtApi?.usageConfirmed));
+    } catch (e) { setError(e.message || 'Clip-Werkzeuge konnten nicht geprüft werden.'); }
   }, []);
 
   useEffect(() => { refreshTools(); }, [refreshTools]);
@@ -130,6 +137,56 @@ export default function ClipStudioView({ health }) {
     } catch (e) {
       setVisionPullStatus('');
       setError((e.message || 'Vision-Modell konnte nicht installiert werden.') + ' Du kannst ein passendes Vision-GGUF auch über Einstellungen → Modellmanager importieren.');
+    }
+  };
+
+  const saveYoutApiKey = async () => {
+    if (!youtApiKeyDraft.trim() || youtApiBusy) return;
+    setYoutApiBusy(true);
+    setError('');
+    try {
+      const next = await window.tasse.saveYoutApiKey(youtApiKeyDraft.trim());
+      setTools(current => ({ ...(current || {}), youtApi: next }));
+      setYoutApiKeyDraft('');
+      setProgress('Yout-API-Schlüssel wurde verschlüsselt auf diesem PC gespeichert.');
+    } catch (e) {
+      setError(e.message || 'Yout-API-Schlüssel konnte nicht gespeichert werden.');
+    } finally { setYoutApiBusy(false); }
+  };
+
+  const removeYoutApiKey = async () => {
+    if (youtApiBusy) return;
+    setYoutApiBusy(true);
+    setError('');
+    try {
+      const next = await window.tasse.removeYoutApiKey();
+      setTools(current => ({ ...(current || {}), youtApi: next }));
+      setYoutUsageConfirmed(false);
+      setProgress('Der gespeicherte Yout-API-Schlüssel wurde entfernt.');
+    } catch (e) {
+      setError(e.message || 'Yout-API-Schlüssel konnte nicht entfernt werden.');
+    } finally { setYoutApiBusy(false); }
+  };
+
+  const setYoutUsageConsent = async checked => {
+    setYoutUsageConfirmed(checked);
+    setError('');
+    try {
+      const next = await window.tasse.setYoutUsageConfirmation(checked);
+      setTools(current => ({ ...(current || {}), youtApi: next }));
+    } catch (e) {
+      setYoutUsageConfirmed(!checked);
+      setError(e.message || 'Yout-Nutzungsbestätigung konnte nicht gespeichert werden.');
+    }
+  };
+
+  const cancelSourceDownload = async () => {
+    try {
+      if (youtDownloadId) await window.tasse.cancelYoutDownload(youtDownloadId);
+      else await window.tasse.stopClipDownloadWatch();
+      setProgress('Download wird abgebrochen …');
+    } catch (e) {
+      setError(e.message || 'Download konnte nicht abgebrochen werden.');
     }
   };
 
@@ -209,11 +266,17 @@ export default function ClipStudioView({ health }) {
     setVideo(null); setJobId(''); setLinkPrepared(false);
     autoLinkPipelineRef.current = false;
     autoExportRef.current = false;
+    setYoutDownloadId('');
     setProgress('Videolink wird geprüft und der Download-Ordner wird vorbereitet …');
     autoLinkPipelineRef.current = true;
     autoExportRef.current = false;
     try {
-      const result = await window.tasse.openClipSourcePage({ url: sourceUrl.trim(), rightsConfirmed: true });
+      const result = await window.tasse.openClipSourcePage({
+        url: sourceUrl.trim(),
+        rightsConfirmed: true,
+        useYoutApi: Boolean(tools?.youtApi?.enabled),
+      });
+      setYoutDownloadId(result?.downloadId || '');
       setLinkPrepared(true);
       setProgress((result?.message || 'Die offizielle Download-Seite wurde geöffnet.') + (result?.downloadDirectory ? ' Download-Ordner: ' + result.downloadDirectory : '') + (result?.monitorWarning ? ' ' + result.monitorWarning : ''));
     } catch (e) {
@@ -233,6 +296,19 @@ export default function ClipStudioView({ health }) {
 
   useEffect(() => window.tasse.onClipDownloadEvent(event => {
     const type = String(event.type || '');
+    if (type === 'download-progress') {
+      setProgress(event.message || 'MP4 wird im Hintergrund geladen …');
+      return;
+    }
+    if (type === 'cancelled') {
+      setYoutDownloadId('');
+      autoLinkPipelineRef.current = false;
+      autoExportRef.current = false;
+      setLinkPrepared(false);
+      setBusy(false);
+      setProgress('Download abgebrochen.');
+      return;
+    }
     if (type === 'waiting') {
       setProgress('Warte auf den Video-Download im Windows-Downloads-Ordner …');
     }
@@ -243,9 +319,11 @@ export default function ClipStudioView({ health }) {
       setProgress('Kein fertiger Download erkannt. Du kannst die Datei über „Falls nicht erkannt“ manuell auswählen.');
     }
     if (type === 'error') {
+      setYoutDownloadId('');
       setWarning(event.message || 'Der Download-Ordner kann nicht überwacht werden. Nutze die manuelle Dateiauswahl.');
     }
     if (type === 'complete' && autoLinkPipelineRef.current && event.video?.path) {
+      setYoutDownloadId('');
       setBusy(true);
       setLinkPrepared(false);
       setProgress('Download abgeschlossen und geprüft. Die lokale Highlight-Analyse startet …');
@@ -402,8 +480,39 @@ export default function ClipStudioView({ health }) {
           </label>
           <div className="clip-url-actions">
             <button className="primary-button" onClick={startLinkPipeline} disabled={busy || !sourceUrl.trim() || !rightsConfirmed || !tools?.ready || !modelReady}>
-              <ExternalLink size={14}/> Link prüfen & Download-Seite öffnen
+              <ExternalLink size={14}/> Link prüfen & Download starten
             </button>
+          </div>
+          <div className="clip-yout-api">
+            <div className="clip-yout-api-heading">
+              <strong>Hintergrund-Download ohne Browser</strong>
+              <span className={tools?.youtApi?.enabled ? 'enabled' : ''}>{tools?.youtApi?.enabled ? 'Aktiviert' : 'Optional'}</span>
+            </div>
+            <div className="clip-yout-api-key-row">
+              <input
+                type="password"
+                autoComplete="new-password"
+                maxLength={1024}
+                placeholder={tools?.youtApi?.configured ? 'API-Schlüssel ist verschlüsselt gespeichert' : 'Yout-API-Schlüssel (optional)'}
+                value={youtApiKeyDraft}
+                onChange={event => setYoutApiKeyDraft(event.target.value)}
+                disabled={youtApiBusy || busy}
+              />
+              <button className="secondary-button" onClick={saveYoutApiKey} disabled={youtApiBusy || busy || !youtApiKeyDraft.trim()}>
+                {youtApiBusy ? 'Speichert …' : 'Schlüssel sicher speichern'}
+              </button>
+              {tools?.youtApi?.configured && <button className="quiet-button" onClick={removeYoutApiKey} disabled={youtApiBusy || busy}>Entfernen</button>}
+            </div>
+            <label className="clip-yout-api-consent">
+              <input
+                type="checkbox"
+                checked={youtUsageConfirmed}
+                onChange={event => { void setYoutUsageConsent(event.target.checked); }}
+                disabled={!tools?.youtApi?.configured || youtApiBusy || busy}
+              />
+              <span>Der Yout-Kontoinhaber hat Yout die konkrete Nutzung (Streamer-Clips, Ingame-Belohnung und Veröffentlichung mit Creator-Erlaubnis) geschildert und die Nutzung als nicht-kommerziell bestätigen lassen. Der Kontoinhaber stimmt außerdem möglichen API-Credits zu.</span>
+            </label>
+            <small>Yout beschränkt die Nutzung auf private, nicht-kommerzielle Zwecke; die API verbraucht Credits. Nur der Kontoinhaber bzw. ein Erziehungsberechtigter sollte den Schlüssel und mögliche Kosten einrichten. Ohne bestätigte Freigabe bleibt der normale Browser-Download aktiv. <a href="https://yout.com/terms/" target="_blank" rel="noreferrer">Yout-Bedingungen</a> · <a href="https://yout.com/api/" target="_blank" rel="noreferrer">API-Doku</a> · <a href="https://yout.com/pricing/api/" target="_blank" rel="noreferrer">API-Preise</a></small>
           </div>
           <small className="clip-footnote">Yout.com öffnet den YouTube-Link vorausgefüllt; wähle MP4 und starte den Download. Bei Twitch liegt der Link nach dem Öffnen von Clipsey in deiner Zwischenablage. Füge ihn dort ein, starte den Download und wähle den Windows-Downloads-Ordner als Ziel. Sobald die MP4 fertig ist, startet Tasse AI automatisch Analyse, Schnitt und Export von bis zu fünf vertikalen TikTok-Clips mit Untertiteln. Clipsey unterstützt nur öffentliche VODs und Clips. Kein Login-, DRM- oder Bezahlschranken-Umgehen. Die Veröffentlichung bei TikTok bleibt manuell.</small>
           {(linkPrepared || busy) && <div className="clip-pipeline-progress" role="status" aria-live="polite">
@@ -421,6 +530,7 @@ export default function ClipStudioView({ health }) {
                 </div>;
               })}
             </div>
+            {youtDownloadId && <button className="secondary-button" onClick={cancelSourceDownload} disabled={busy}>Hintergrunddownload abbrechen</button>}
             {linkPrepared && !busy && <button className="secondary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> Falls nicht erkannt: Datei manuell auswählen</button>}
           </div>}
         </div>
