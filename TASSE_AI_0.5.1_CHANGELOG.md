@@ -20,6 +20,23 @@
 - Bestehende Backup- und Undo-Mechanik bleibt aktiv.
 - Lokaler Projekt-Verlauf mit Aufgaben, Dateiänderungen, Rücknahmen und Vorlagen. Aufgaben können erneut verwendet werden.
 
+## YouTube-/Twitch-Link zu TikTok-Clips
+- Clip Studio akzeptiert direkte YouTube-Videos, Shorts, Twitch-VODs und Twitch-Clips. Kanal-, Playlist-, Livestream- und private Links werden abgewiesen.
+- Vor dem vollständigen Download liest yt-dlp Metadaten aus, prüft die Videolänge (5 Sekunden bis 8 Stunden), schätzt die Dateigröße und kontrolliert verfügbaren Speicherplatz.
+- Download-Limit: maximal 40 GB, höchstens 1080p. yt-dlp nutzt das bereits installierte lokale FFmpeg zum Zusammenführen der Streams.
+- Der vollständige Download startet automatisch die lokale Whisper-/Ollama-Analyse und exportiert bis zu fünf Hochformat-Clips inklusive Untertiteln, Titeln, Hashtags und TikTok-Postpaket nach `Videos\\TasseAI-Clips`.
+- yt-dlp wird über das offizielle GitHub-Release geladen und gegen `SHA2-256SUMS` geprüft. Für die YouTube-Extraktion wird Node.js als JavaScript-Laufzeit verwendet.
+- Die Quelldatei bleibt lokal unter `%LOCALAPPDATA%\\TasseAI\\downloads`, damit Bearbeitungen und erneute Exporte möglich bleiben. Unvollständige oder abgebrochene Downloads werden entfernt.
+- Die Oberfläche verlangt die Bestätigung eigener Rechte/Erlaubnis und der Plattformzulässigkeit. Es gibt keinen Login-, DRM- oder Paywall-Bypass; TikTok wird nicht automatisch veröffentlicht.
+
+## Coding-Agent: längere Aufgaben und echte Abschlussprüfung
+- Arbeitslimit auf bis zu 48 einzelne Agentenaktionen erhöht; der Plan enthält 3 bis 8 konkrete, überprüfbare Punkte.
+- Der Agent soll mehrteilige Funktionen Ende-zu-Ende umsetzen, statt nach einer einzelnen sichtbaren Änderung aufzuhören.
+- Vor einer Fertigmeldung führt ein unabhängiger lokaler Prüfschritt einen Soll-Ist-Abgleich der ursprünglichen Nutzeranforderung, aller Planpunkte und der tatsächlichen Dateiänderungsvorschläge aus.
+- Jeder Planpunkt benötigt einen Beleg und einen tatsächlich gelesenen oder geänderten Dateipfad. Bei Implementierungsaufgaben müssen Änderungsvorschläge vorliegen und alle unabhängigen Datei-Reviews bestanden sein.
+- Bei offenen Anforderungen, unsicheren Belegen, nicht bestandenen Reviews oder erreichtem Aktionslimit meldet der Agent `needs_attention` statt `complete`. Der Nutzer sieht, was noch fehlt.
+- Test-/Build-Befehle bleiben Vorschläge und benötigen weiter die ausdrückliche Nutzerfreigabe. Der Abschlussprüfer darf vorgeschlagene Tests nicht als ausgeführt darstellen.
+
 ## Nicht enthalten
 - Kein „Erklär mir das“-Knopf.
 - Keine automatische TikTok-Veröffentlichung.
@@ -36,7 +53,7 @@
 
 ## Tests und noch offene Prüfungen
 - Neue Tests prüfen Clip-Metadaten, Schnittzeit-Grenzen, Setup-Assistent, Vorlagen und lokalen Verlauf.
-- Windows-11-Desktopstart, GPU-Verhalten sowie reale FFmpeg-/Whisper-Verarbeitung müssen auf dem Ziel-PC ausgeführt werden.
+- Windows-11-Desktopstart, GPU-Verhalten, yt-dlp-Download und reale FFmpeg-/Whisper-Verarbeitung müssen auf dem Ziel-PC ausgeführt werden.
 
 ## Neu: Videoinhalt und Streamer-Kamera
 - Das Transkript wird über zeitlich verteilte Abschnitte lokal zusammengefasst und grob kategorisiert (Gaming, Podcast/Stream, Reaction, Tutorial, Vlog oder allgemein).
@@ -63,7 +80,7 @@
 
 
 ## Automatische Clip-Einrichtung
-- Beim Start über `Start-TasseAI.cmd` werden FFmpeg, FFprobe, whisper.cpp und das mehrsprachige Whisper-Modell automatisch geprüft und bei Bedarf installiert.
+- Beim Start über `Start-TasseAI.cmd` werden FFmpeg, FFprobe, whisper.cpp, das mehrsprachige Whisper-Modell und yt-dlp automatisch geprüft und bei Bedarf installiert.
 - FFmpeg wird aus dem FFmpeg-Builds-GitHub-Release mit der dort veröffentlichten Prüfsummenliste bezogen.
 - whisper.cpp wird aus dem festgelegten Windows-x64-Release bezogen und gegen eine hinterlegte SHA-256-Prüfsumme geprüft.
 - Das Whisper-Modell wird aus dem versionierten Hugging-Face-Repository bezogen und ebenfalls per SHA-256 geprüft.
