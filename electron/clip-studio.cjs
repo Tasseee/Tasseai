@@ -357,7 +357,6 @@ function snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, duration)
     [startChoices[0], endChoices[0]],
     [startChoices[0], endChoices[1]],
     [startChoices[1], endChoices[0]],
-    [originalStart, originalEnd],
   ];
   let chosen = null;
   for (const [start, end] of combinations) {
