@@ -58,6 +58,7 @@ export default function ClipStudioView({ health }) {
   const [exports, setExports] = useState([]);
   const [outputDirectory, setOutputDirectory] = useState('');
   const [progress, setProgress] = useState('');
+  const [transcriptionProgress, setTranscriptionProgress] = useState(null);
   const [busy, setBusy] = useState(false);
   const [analysisRunning, setAnalysisRunning] = useState(false);
   const [error, setError] = useState('');
@@ -196,6 +197,7 @@ export default function ClipStudioView({ health }) {
     if (!modelReady) throw new Error('Ollama oder das lokale Textmodell ist noch nicht bereit.');
     setVideo(nextVideo);
     setError(''); setWarning(''); setCandidates([]); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setExports([]);
+    setTranscriptionProgress(null);
     setJobId('');
     setAnalysisRunning(true);
     setProgress(automatic ? 'Video geladen. Die lokale Highlight-Analyse startet …' : 'Analyse wird gestartet …');
@@ -204,7 +206,7 @@ export default function ClipStudioView({ health }) {
       videoPath: nextVideo.path,
       model,
       profile,
-      clipCount: automatic ? 5 : Number(clipCount),
+      clipCount: Number(clipCount),
       minDuration: automatic ? 20 : Number(minDuration),
       maxDuration: automatic ? 60 : Number(maxDuration),
       contextLength: 4096,
@@ -352,9 +354,19 @@ export default function ClipStudioView({ health }) {
   useEffect(() => window.tasse.onClipEvent(event => {
     const type = String(event.type || '');
     if (jobId && event.jobId && event.jobId !== jobId) return;
-    if (type === 'progress' || type === 'export-progress') setProgress(event.message || 'Verarbeitung läuft …');
+    if (type === 'transcription-progress') {
+      setTranscriptionProgress({ percent: event.percent, currentSeconds: event.currentSeconds, duration: event.duration });
+      setProgress(event.message || 'Whisper transkribiert das Video lokal …');
+      return;
+    }
+    if (type === 'progress' || type === 'export-progress') {
+      if (type === 'progress' && event.stage === 'transcription') setTranscriptionProgress({ percent: 0, currentSeconds: 0, duration: event.duration || 0 });
+      else if (type === 'progress') setTranscriptionProgress(null);
+      setProgress(event.message || 'Verarbeitung läuft …');
+    }
     if (type === 'warning') setWarning(event.message || 'Ein Teil der Analyse war nicht verfügbar.');
     if (type === 'complete') {
+      setTranscriptionProgress(null);
       const nextCandidates = Array.isArray(event.candidates) ? event.candidates : [];
       setVideoAnalysis({ ...(event.videoAnalysis || {}), cameraInset: event.cameraInset || null });
       setCandidates(nextCandidates);
@@ -396,11 +408,13 @@ export default function ClipStudioView({ health }) {
       }
     }
     if (type === 'error') {
+      setTranscriptionProgress(null);
       autoLinkPipelineRef.current = false; autoExportRef.current = false;
       setError(event.message || 'Clip-Analyse fehlgeschlagen.');
       setBusy(false); setAnalysisRunning(false); setProgress('');
     }
     if (type === 'cancelled') {
+      setTranscriptionProgress(null);
       autoLinkPipelineRef.current = false; autoExportRef.current = false;
       setBusy(false); setAnalysisRunning(false); setProgress('Analyse abgebrochen.');
     }
@@ -585,10 +599,15 @@ export default function ClipStudioView({ health }) {
 
       <section className="clip-card">
         <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>Schritt 2 · Highlights finden</h2><p>Die KI sucht automatisch spannende Momente. Du kannst die Ergebnisse danach selbst auswählen.</p></div></div>
-        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>5 Clips · Hochformat für TikTok und Shorts · Untertitel eingeschaltet · passende Bild-Effekte</span><span>Streamer-Kamera wird erkannt und bei sicherer Erkennung extra im Hochformat platziert.</span></div>}
+        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>{clipCount} Clips · Hochformat für TikTok und Shorts · Untertitel eingeschaltet · passende Bild-Effekte</span><span>Streamer-Kamera wird erkannt und bei sicherer Erkennung extra im Hochformat platziert.</span></div>}
+        <div className="clip-count-control">
+          <label htmlFor="clip-count"><strong>Wie viele TikTok-Clips möchtest du?</strong><small>Es werden höchstens so viele starke Highlights erstellt. Bei weniger passenden Momenten können es auch weniger werden.</small></label>
+          <select id="clip-count" value={clipCount} onChange={event => setClipCount(event.target.value)} disabled={busy}>
+            {[1, 3, 5, 8, 12, 20].map(value => <option key={value} value={String(value)}>{value} {value === 1 ? 'Clip' : 'Clips'}</option>)}
+          </select>
+        </div>
         {!simpleMode && <div className="clip-options">
           <label><span>Profil</span><select value={profile} onChange={e => setProfile(e.target.value)}>{PROFILE_OPTIONS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-          <label><span>Anzahl der Clips</span><select value={clipCount} onChange={e => setClipCount(e.target.value)}>{['3', '5', '8', '12', '20'].map(x => <option key={x} value={x}>{x} Highlights</option>)}</select></label>
           <label><span>Minimale Länge</span><select value={minDuration} onChange={e => setMinDuration(e.target.value)}>{['15', '20', '30'].map(x => <option key={x} value={x}>{x} Sekunden</option>)}</select></label>
           <label><span>Maximale Länge</span><select value={maxDuration} onChange={e => setMaxDuration(e.target.value)}>{['45', '60', '75', '90'].map(x => <option key={x} value={x}>{x} Sekunden</option>)}</select></label>
           <label><span>Exportformat</span><select value={format} onChange={e => setFormat(e.target.value)}><option value="vertical">9:16 · 1080 × 1920</option><option value="original">Originalformat</option></select></label>
@@ -642,6 +661,11 @@ export default function ClipStudioView({ health }) {
             : <button className="primary-button clip-main-action" disabled={!video || !tools?.ready || !modelReady || (visualEnabled && !visionModelReady) || busy} onClick={startAnalysis}><Play size={14}/> {busy ? 'Bitte kurz warten …' : 'Highlights für mich finden'}</button>}
         </div>
         {progress && <div className="clip-progress clip-generating"><Generating label={progress} /></div>}
+        {transcriptionProgress && analysisRunning && <div className="clip-transcription-progress" role="status" aria-live="polite">
+          <div className="clip-transcription-heading"><strong>Whisper-Transkription</strong><span>{Math.round(Number(transcriptionProgress.percent) || 0)}%</span></div>
+          <div className="clip-transcription-track" role="progressbar" aria-label="Transkriptionsfortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(Number(transcriptionProgress.percent) || 0)}><i style={{ width: Math.max(0, Math.min(100, Number(transcriptionProgress.percent) || 0)) + '%' }}/></div>
+          <p>Aktuelle Stelle: <strong>{formatDuration(transcriptionProgress.currentSeconds)} / {formatDuration(transcriptionProgress.duration)}</strong>. Die Zeitposition wird aus dem echten Whisper-Fortschritt abgeleitet.</p>
+        </div>}
         {videoAnalysis && <div className="clip-context-card">
           <div><strong>Worum geht es in deinem Video?</strong><p>{videoAnalysis.summary || 'Der Inhalt wurde grob analysiert.'}</p>
           {videoAnalysis.category && <small>Erkanntes Thema: {videoAnalysis.category === 'gaming' ? 'Gaming' : videoAnalysis.category === 'podcast' ? 'Podcast / Stream' : videoAnalysis.category === 'reaction' ? 'Reaction' : videoAnalysis.category === 'tutorial' ? 'Tutorial' : videoAnalysis.category === 'vlog' ? 'Vlog' : 'Allgemein'}</small>}

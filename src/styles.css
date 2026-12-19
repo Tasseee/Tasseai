@@ -1262,3 +1262,41 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .clip-yout-api-key-row { grid-template-columns: 1fr; }
   .clip-yout-api-key-row button { justify-self: start; }
 }
+
+
+/* Visible clip-count control and real Whisper transcription progress */
+.clip-count-control {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 11px 0 13px; padding: 11px 12px;
+  border: 1px solid #30384a; border-radius: 9px; background: rgba(17, 22, 33, .72);
+}
+.clip-count-control label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.clip-count-control label strong { color: #e0e4ef; font-size: 10px; }
+.clip-count-control label small { color: #8d98ac; font-size: 8px; line-height: 1.45; }
+.clip-count-control select,
+.chat-clip-count select {
+  border: 1px solid #3a4155; border-radius: 7px; background: #171d2a;
+  color: #e4e8f2; padding: 7px 10px; font-size: 10px; outline: 0;
+}
+.clip-count-control select:focus,
+.chat-clip-count select:focus { border-color: #8375df; }
+.clip-transcription-progress {
+  display: flex; flex-direction: column; gap: 7px; margin-top: 10px; padding: 11px 12px;
+  border: 1px solid rgba(112, 145, 211, .3); border-radius: 8px; background: rgba(22, 34, 52, .66);
+}
+.clip-transcription-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.clip-transcription-heading strong { color: #dce8ff; font-size: 9px; }
+.clip-transcription-heading span { color: #a7b6d2; font-size: 9px; font-variant-numeric: tabular-nums; }
+.clip-transcription-track { height: 7px; overflow: hidden; border-radius: 10px; background: #252e40; }
+.clip-transcription-track i {
+  display: block; height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg, #6e80d8, #a18bfa); transition: width .22s ease;
+}
+.clip-transcription-progress p { margin: 0; color: #9eacc2; font-size: 8px; line-height: 1.5; }
+.clip-transcription-progress p strong { color: #d9e3f6; font-variant-numeric: tabular-nums; }
+.chat-clip-count { display: inline-flex; align-items: center; gap: 5px; color: #9ba6ba; font-size: 9px; }
+.chat-clip-count select { padding: 5px 7px; min-width: 44px; }
+@media (max-width: 720px) {
+  .clip-count-control { align-items: flex-start; }
+  .clip-count-control select { flex: 0 0 auto; }
+}

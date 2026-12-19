@@ -21,6 +21,9 @@ test('Clip Studio and chat expose live clipping status and four visible work sta
   assert.match(clipStudio, /aria-live="polite"/);
   assert.match(chat, /Was Tasse AI gerade macht/);
   assert.match(chat, /chat-clip-workflow-steps/);
+  assert.match(clipStudio, /clip-transcription-progress/);
+  assert.match(chat, /chat-clip-count/);
+  assert.match(chat, /ANTWORTQUALITÄT/);
   assert.match(css, /\.clip-pipeline-progress/);
   assert.match(css, /\.chat-clip-workflow/);
 });

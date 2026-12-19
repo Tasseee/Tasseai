@@ -47,7 +47,11 @@ function getClipWorkflowStep(status) {
 }
 function systemPrompt(mode, memory, intentGuidance = '') {
   const common = 'Du bist Tasse AI, ein freundlicher, natürlicher und kompetenter lokaler KI-Assistent. Antworte standardmäßig auf Deutsch und wechsle zur Sprache des Nutzers, wenn er eine andere Sprache verwendet. Sei ehrlich, präzise und hilfreich. Behaupte niemals, Code ausgeführt oder getestet zu haben, wenn das nicht tatsächlich geschah. Erfinde keine APIs, Testergebnisse oder Quellen.';
-  const conversationQuality = ' GESPRÄCHSVERHALTEN: Beantworte die tatsächlich gestellte Frage und bleibe beim genannten Begriff. „Was ist X?“ verlangt eine Erklärung, keine Anleitung zum Erstellen von X. Ein einzelner Themenname wie „Minecraft Server“ verlangt standardmäßig einen kurzen Überblick über Definition, Zweck und Funktionsweise. Eine Anleitung gibst du nur, wenn ausdrücklich nach Erstellen, Bauen, Installieren, Einrichten, Konfigurieren oder einem konkreten Ablauf gefragt wird. Bei Tippfehlern und unbekannten Eigennamen nutze den Kontext, rate aber nicht: Wenn du den Namen nicht sicher zuordnen kannst, frage kurz nach der Schreibweise oder Bedeutung. Wenn der Nutzer auf eine Rückfrage nur den gesuchten Begriff nennt, beantworte damit die ursprüngliche Frage. Antworte nicht mit „Du kannst X erstellen“, wenn nach „Was ist X?“ gefragt wurde.';
+  const conversationQuality = [
+    'GESPRÄCHSVERHALTEN: Beantworte genau die gestellte Frage und bleibe beim Thema. „Was ist X?“ verlangt eine Erklärung, keine Anleitung. Ein einzelner Themenname verlangt zunächst einen kurzen Überblick über Definition, Zweck und Funktionsweise. Eine Schritt-für-Schritt-Anleitung gibst du nur, wenn ausdrücklich danach gefragt wird. Nutze den Gesprächskontext, um Tippfehler sinnvoll aufzulösen; rate nicht bei unbekannten Namen. Stelle höchstens eine kurze Rückfrage, und nur wenn eine wesentliche Information fehlt.',
+    'ANTWORTQUALITÄT: Beginne mit der eigentlichen Antwort statt mit einer langen Einleitung. Schreibe natürlich, verständlich und konkret. Vermeide Wiederholungen, leere Floskeln, unnötige Warnhinweise und ungefragte Zusatzangebote. Passe die Länge an die Frage an: kurze Frage = kurze Antwort; komplexe Aufgabe = klare Schritte und alle nötigen Details. Nutze Überschriften oder Listen nur, wenn sie die Antwort übersichtlicher machen. Erkläre Fachbegriffe kurz und verwende Beispiele, wenn sie das Verständnis verbessern.',
+    'ZUVERLÄSSIGKEIT: Trenne bestätigte Fakten, Schätzungen und Vermutungen. Nenne Einschränkungen offen. Behaupte niemals, eine Datei geändert, etwas ausgeführt, hochgeladen oder getestet zu haben, wenn es nicht tatsächlich geschehen ist. Wenn eine Information fehlen könnte oder aktuell sein muss, prüfe sie mit den verfügbaren Quellen statt sie zu erfinden.',
+  ].join(' ');
   const coding = ' Du bist zusätzlich ein erfahrener Softwareentwickler. Unterstütze HTML5, CSS, JavaScript, TypeScript, React, Node.js, Python, Lua/Luau, Java, C#, C/C++, Go, Rust, PHP, Ruby, SQL, JSON, YAML, XML, PowerShell und Bash. Liefere vollständige, direkt nutzbare Beispiele, behandle Fehler und Randfälle, achte auf Sicherheit, Zugänglichkeit und Performance. Bei Webseiten verwende semantisches HTML und responsives CSS.';
   const modeText = mode === 'coding' ? ' MODUS: CODING. Priorisiere direkt nutzbare Implementierungen, erkläre wichtige Architekturentscheidungen, nenne Dateien und Start-/Testbefehle. Wenn kein Projektordner geöffnet ist, frage nicht unnötig nach, sondern liefere ausführbaren Code oder verweise auf das Coding Studio für dateiübergreifende Änderungen.'
     : mode === 'think' ? ' MODUS: NACHDENKEN. Bearbeite komplexe Fragen sorgfältig, vergleiche Alternativen, prüfe Annahmen und liefere ein strukturiertes Ergebnis. Gib keine verborgenen internen Gedankengänge aus; zeige stattdessen eine nachvollziehbare Zusammenfassung, Kriterien und Schlussfolgerungen.'
@@ -64,6 +68,7 @@ export default function ChatView({ health, onOpenSettings }) {
   const [error, setError] = useState('');
   const [fileNotice, setFileNotice] = useState('');
   const [attachedVideo, setAttachedVideo] = useState(null);
+  const [clipCount, setClipCount] = useState('5');
   const [model, setModel] = useState(localStorage.getItem('tasse.chatModel') || CHAT_MODEL);
   const [mode, setMode] = useState(localStorage.getItem('tasse.mode') || 'fast');
   const [history, setHistory] = useState([]);
@@ -154,7 +159,7 @@ export default function ChatView({ health, onOpenSettings }) {
         videoPath: event.video.path,
         model,
         profile: flow.profile || 'universal',
-        clipCount: 5,
+        clipCount: flow.clipCount || 5,
         minDuration: 15,
         maxDuration: 60,
         contextLength: 4096,
@@ -264,13 +269,13 @@ export default function ChatView({ health, onOpenSettings }) {
       setMessages(old => [...old, user, assistant].slice(-100));
       setInput('');
       setAttachedVideo(null);
-      clipWorkflowRef.current = { assistantId, jobId: null, warnings: [], exporting: false };
+      clipWorkflowRef.current = { assistantId, jobId: null, warnings: [], exporting: false, clipCount: Number(clipCount) };
       setResearchStatus('Transkript und Videobilder werden lokal analysiert …');
       const started = await window.tasse.startClipAnalysis({
         videoPath: video.path,
         model,
         profile,
-        clipCount: 5,
+        clipCount: Number(clipCount),
         minDuration: 15,
         maxDuration: 60,
         contextLength: 4096,
@@ -291,7 +296,7 @@ export default function ChatView({ health, onOpenSettings }) {
       setBusy(false);
       setResearchStatus('');
     }
-  }, [connected, health?.models, model, modelAvailable]);
+  }, [connected, health?.models, model, modelAvailable, clipCount]);
 
   const openTikTokUpload = useCallback(async () => {
     try { await window.tasse.openTikTokUpload(); }
@@ -325,7 +330,7 @@ export default function ChatView({ health, onOpenSettings }) {
       setMessages(old => [...old, user, assistant].slice(-100));
       setInput('');
       const profile = /minecraft|gaming|gameplay|spiel/i.test(prompt) ? 'gaming' : 'universal';
-      const flow = { assistantId, jobId: null, downloadId: null, warnings: [], exporting: false, awaitingDownload: true, profile };
+      const flow = { assistantId, jobId: null, downloadId: null, warnings: [], exporting: false, awaitingDownload: true, profile, clipCount: Number(clipCount) };
       clipWorkflowRef.current = flow;
       setResearchStatus('Öffne den passenden Download-Dienst …');
       const result = await window.tasse.openClipSourcePage({
@@ -349,7 +354,7 @@ export default function ChatView({ health, onOpenSettings }) {
       setBusy(false);
       setResearchStatus('');
     }
-  }, [connected, modelAvailable]);
+  }, [connected, modelAvailable, clipCount]);
 
   const send = useCallback(async (text = input) => {
     const prompt = text.trim(); if (!prompt || busy) return;
@@ -476,7 +481,7 @@ export default function ChatView({ health, onOpenSettings }) {
     {fileNotice && <div className="inline-notice"><Download size={13}/>{fileNotice}</div>}
     {error && <div className="inline-error">{error}</div>}
     {(!connected || (connected && !modelAvailable)) && <div className="offline-banner"><Cpu size={16}/> {!connected ? 'Ollama ist noch nicht verbunden.' : `Das ausgewählte Modell ${model} ist nicht lokal installiert.`} Starte Start-TasseAI.cmd erneut, um Ollama zu starten oder das lokale Modell zu installieren. <button onClick={onOpenSettings}>Einstellungen öffnen</button></div>}
-    <form className={`composer${busy ? ' working' : ''}`} onSubmit={event => { event.preventDefault(); send(); }}>{busy && <div className="tg-track"><i /></div>}{attachedVideo && <div className="chat-video-attachment"><Video size={15}/><span><strong>{attachedVideo.name}</strong><small>{Math.round(attachedVideo.duration)} Sekunden · bereit für die lokale Clip-Analyse</small></span><button type="button" onClick={() => setAttachedVideo(null)} title="Video entfernen"><X size={14}/></button></div>}<textarea ref={textarea} value={input} onChange={event => setInput(event.target.value)} placeholder={mode === 'research' ? 'Stelle eine Forschungsfrage …' : mode === 'coding' ? 'Beschreibe dein Coding-Problem …' : attachedVideo ? 'Schreibe: Mach TikTok-Clips daraus …' : 'Frage stellen oder YouTube-/Twitch-Link einfügen …'} rows={2} disabled={!connected || !modelAvailable || busy} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/><div className="composer-bottom"><span><kbd>Enter</kbd> senden · <kbd>Shift + Enter</kbd> neue Zeile · {model}</span><div className="composer-actions"><button type="button" className="subtle-button" onClick={importChatVideo} disabled={busy} title="Video lokal importieren"><Video size={14}/> Video importieren</button>{(window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" className={`subtle-button voice-button ${listening ? 'active' : ''}`} onClick={() => listening ? recognitionRef.current?.stop() : startVoiceInput()} title="Spracherkennung (Windows-/Chromium-Sprachdienst möglich)"><Mic size={14}/>{listening ? 'Aufnahme stoppen' : 'Sprechen'}</button>}{busy ? <button type="button" className="send-button stop-button" onClick={stop}><Square size={14} fill="currentColor"/> Stoppen</button> : <button className="send-button" disabled={!input.trim() || !connected || !modelAvailable}><ArrowUp size={17}/></button>}</div></div></form>
+    <form className={`composer${busy ? ' working' : ''}`} onSubmit={event => { event.preventDefault(); send(); }}>{busy && <div className="tg-track"><i /></div>}{attachedVideo && <div className="chat-video-attachment"><Video size={15}/><span><strong>{attachedVideo.name}</strong><small>{Math.round(attachedVideo.duration)} Sekunden · bereit für die lokale Clip-Analyse</small></span><button type="button" onClick={() => setAttachedVideo(null)} title="Video entfernen"><X size={14}/></button></div>}<textarea ref={textarea} value={input} onChange={event => setInput(event.target.value)} placeholder={mode === 'research' ? 'Stelle eine Forschungsfrage …' : mode === 'coding' ? 'Beschreibe dein Coding-Problem …' : attachedVideo ? 'Schreibe: Mach TikTok-Clips daraus …' : 'Frage stellen oder YouTube-/Twitch-Link einfügen …'} rows={2} disabled={!connected || !modelAvailable || busy} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/><div className="composer-bottom"><span><kbd>Enter</kbd> senden · <kbd>Shift + Enter</kbd> neue Zeile · {model}</span><div className="composer-actions"><label className="chat-clip-count"><span>Clips</span><select value={clipCount} onChange={event => setClipCount(event.target.value)} disabled={busy} aria-label="Gewünschte Anzahl an TikTok-Clips">{[1, 3, 5, 8, 12, 20].map(value => <option key={value} value={String(value)}>{value}</option>)}</select></label><button type="button" className="subtle-button" onClick={importChatVideo} disabled={busy} title="Video lokal importieren"><Video size={14}/> Video importieren</button>{(window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" className={`subtle-button voice-button ${listening ? 'active' : ''}`} onClick={() => listening ? recognitionRef.current?.stop() : startVoiceInput()} title="Spracherkennung (Windows-/Chromium-Sprachdienst möglich)"><Mic size={14}/>{listening ? 'Aufnahme stoppen' : 'Sprechen'}</button>}{busy ? <button type="button" className="send-button stop-button" onClick={stop}><Square size={14} fill="currentColor"/> Stoppen</button> : <button className="send-button" disabled={!input.trim() || !connected || !modelAvailable}><ArrowUp size={17}/></button>}</div></div></form>
     <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Keine externen LLM-APIs · Faktenfragen senden Suchbegriffe an DuckDuckGo; die Antwort-KI bleibt lokal. Sprachaufnahme kann Windows-/Chromium-Dienste nutzen</div>
   </section>;
 }
