@@ -48,5 +48,5 @@ test('TikTok post package includes the recommended cover frame timestamp', () =>
     coverAtSeconds: 12.4,
     burnedInSubtitles: true,
   }]);
-  assert.match(guide, /Cover-Frame im fertigen Clip: 12\\.4 Sekunden/);
+  assert.ok(guide.includes('Cover-Frame im fertigen Clip: 12.4 Sekunden'));
 });
