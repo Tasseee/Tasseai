@@ -113,19 +113,35 @@ test('workspace rejects symlinked project files and root links', async (t) => {
   } finally { await fs.rm(f.base,{recursive:true,force:true}); await fs.rm(outside,{recursive:true,force:true}); }
 });
 
+function completionReviewResponse(file) {
+  return JSON.stringify({
+    ready: true,
+    planChecks: [
+      { step: 0, status: 'complete', evidence: 'Die Projektdatei wurde tatsächlich gelesen und geprüft.', files: [file] },
+      { step: 1, status: 'complete', evidence: 'Der gewünschte Code wurde als vollständiger Änderungsvorschlag erstellt.', files: [file] },
+      { step: 2, status: 'complete', evidence: 'Die Änderung wurde durch einen unabhängigen Review kontrolliert.', files: [file] },
+    ],
+    missingRequirements: [],
+    nextActions: [],
+    verificationPending: ['npm test wurde vorgeschlagen, aber noch nicht ausgeführt.'],
+    summary: 'Alle Planpunkte sind durch die gelesene Datei und den Änderungsvorschlag belegt.',
+  });
+}
+
 test('agent creates proposal only after reading an existing file and never applies it automatically', async () => {
   const { AgentService } = require('../electron/agent.cjs');
   const f=await fixture();
   try {
     const file=path.join(f.root,'main.js');await fs.writeFile(file,'const number = 1;\n');
     const responses=[
-      JSON.stringify({kind:'plan',steps:['Datei lesen','Änderung vorschlagen']}),
+      JSON.stringify({kind:'plan',steps:['Datei lesen','Änderung vorschlagen','Änderung prüfen']}),
       JSON.stringify({tool:'read_file',path:'main.js'}),
       JSON.stringify({tool:'propose_write',path:'main.js',content:'const number = 2;\n'}),
       JSON.stringify({decision:'pass',summary:'Diff geprüft; keine konkreten blocker/major Befunde.',issues:[]}),
       JSON.stringify({tool:'finish',summary:'Vorschlag erstellt; Testvorschlag folgt.'}),
       JSON.stringify({tool:'propose_terminal',command:'npm test',cwd:'.'}),
       JSON.stringify({tool:'finish',summary:'Code-Review bestanden. npm test wurde als freizugebender Vorschlag erstellt, aber noch nicht ausgeführt.'}),
+      completionReviewResponse('main.js'),
     ];
     const fakeOllama={completeJson:async()=>responses.shift()};
     const agent=new AgentService(f.workspaceService,f.proposals,fakeOllama);
@@ -199,6 +215,7 @@ test('agent can search the project and create an exact patch proposal for a larg
       JSON.stringify({ tool: 'finish', summary: 'Patch-Vorschlag erstellt; Testvorschlag folgt.' }),
       JSON.stringify({ tool: 'propose_terminal', command: 'npm test', cwd: '.' }),
       JSON.stringify({ tool: 'finish', summary: 'Patch-Review bestanden. npm test wartet auf Nutzerfreigabe.' }),
+      completionReviewResponse('large-module.js'),
     ];
     const fakeOllama = { completeJson: async () => responses.shift() };
     const agent = new AgentService(f.workspaceService, f.proposals, fakeOllama);
@@ -239,6 +256,7 @@ test('independent self-review rejects a concrete bug and asks the coding agent t
       JSON.stringify({ tool: 'finish', summary: 'Korrigierter Vorschlag erstellt.' }),
       JSON.stringify({ tool: 'propose_terminal', command: 'npm test', cwd: '.' }),
       JSON.stringify({ tool: 'finish', summary: 'Review bestanden; Tests warten auf Freigabe.' }),
+      completionReviewResponse('review.js'),
     ];
     const fakeOllama = { completeJson: async () => responses.shift() };
     const agent = new AgentService(f.workspaceService, f.proposals, fakeOllama);
