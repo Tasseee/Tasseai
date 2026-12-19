@@ -59,6 +59,6 @@ test('desktop automation uses risk-aware confirmation for unknown and sensitive 
 
 test('desktop window automation clearly refuses non-Windows platforms', async () => {
   if (process.platform !== 'win32') {
-    await assert.rejects(executeDesktopAutomation('list_windows'), /nur unter Windows/i);
+    assert.throws(() => executeDesktopAutomation('list_windows'), /nur unter Windows/i);
   }
 });
