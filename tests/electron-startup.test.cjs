@@ -9,7 +9,7 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 const ensure = fs.readFileSync(path.join(root, 'scripts', 'ensure-electron.mjs'), 'utf8');
 
 test('Electron binary is explicitly preinstalled and verified before app start', () => {
-  assert.equal(packageJson.version, '0.4.0-alpha.2');
+  assert.equal(packageJson.version, '0.5.0-alpha.1');
   assert.equal(packageJson.scripts.prestart, 'node scripts/ensure-electron.mjs');
   assert.match(setup, /scripts\\ensure-electron\.mjs/);
   assert.match(ensure, /install\.js/);
