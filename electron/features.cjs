@@ -513,15 +513,34 @@ class MultiAgentService {
         diff: proposal.diff.filter(line => line.kind !== 'equal').slice(0, 40).map(line => `${line.kind === 'insert' ? '+' : '-'} ${line.line}`).join('\n'),
       }));
       send({ type: 'multiagent_progress', role: 'Reviewer', status: 'started', message: `${candidates.length} Änderungsvorschläge werden unabhängig geprüft.` });
-      const reviewSchema = { type: 'object', properties: { summary: { type: 'string', maxLength: 1000 }, risks: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 } }, followUps: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 } } }, required: ['summary', 'risks', 'followUps'], additionalProperties: false };
+      const reviewSchema = { type: 'object', properties: {
+        ready: { type: 'boolean' },
+        summary: { type: 'string', maxLength: 1000 },
+        risks: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 } },
+        followUps: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 } },
+      }, required: ['ready', 'summary', 'risks', 'followUps'], additionalProperties: false };
       const reviewRaw = await this.ollama.completeJson(input.model, [
-        { role: 'system', content: 'Du bist ein unabhängiger Code-Reviewer. Prüfe nur die vorliegenden Änderungsauszüge. Behaupte nicht, du hättest Quellcode ausgeführt. Nenne konkrete Risiken und sinnvolle Folgeprüfungen. Gib ausschließlich JSON zurück.' },
-        { role: 'user', content: `Aufgabe: ${input.task}\nÄnderungsvorschläge:\n${JSON.stringify(candidates).slice(0, 24000)}` },
+        { role: 'system', content: 'Du bist ein strenger unabhängiger Senior-Code-Reviewer. Vergleiche die ursprüngliche Nutzeraufgabe mit allen vorliegenden Änderungsauszügen. Prüfe, ob die verlangten Funktionen wirklich verbunden sind (Oberfläche, Zustände, Datenfluss, Backend, Fehlerbehandlung), ob wichtige Randfälle fehlen und ob passende Tests ergänzt wurden. Eine Schaltfläche, ein Platzhalter oder ein reiner Build-Vorschlag erfüllt keine Funktionsanforderung. Setze ready nur dann auf true, wenn die Änderungen die Aufgabe nachvollziehbar umsetzen und keine kritischen oder wesentlichen Lücken erkennbar sind. Bei fehlendem Kontext, offenen Anforderungen oder unsicheren Belegen muss ready false sein und risks/followUps müssen die konkreten offenen Punkte nennen. Behaupte nicht, du hättest Code ausgeführt. Gib ausschließlich JSON zurück.' },
+        { role: 'user', content: `Ursprüngliche Nutzeraufgabe: ${input.task}\nAnzahl Änderungsvorschläge: ${candidates.length}\nÄnderungsvorschläge:\n${JSON.stringify(candidates).slice(0, 24000)}\n\nGib ready=false zurück, wenn eine verlangte Kernfunktion nicht aus den Diffs hervorgeht, wenn eine Integration fehlt oder wenn keine sinnvollen Änderungsvorschläge vorhanden sind.` },
       ], input.contextLength || 4096, state.controller.signal, reviewSchema);
       const review = JSON.parse(reviewRaw);
+      if (typeof review.ready !== 'boolean' || typeof review.summary !== 'string'
+        || !Array.isArray(review.risks) || !Array.isArray(review.followUps)) {
+        throw new Error('Der unabhängige Multi-Agent-Reviewer lieferte kein gültiges Abnahmeergebnis.');
+      }
       send({ type: 'multiagent_review', review, proposalCount: candidates.length });
       send({ type: 'multiagent_progress', role: 'Reviewer', status: 'completed', message: review.summary });
-      send({ type: 'complete', runId: id, summary: `Multi-Agent abgeschlossen: Planner, Implementer und Reviewer haben gearbeitet. ${candidates.length} Änderungsvorschläge warten auf deine Freigabe. Prüfe die Risiken und teste vor dem Commit.` });
+      if (!review.ready || candidates.length === 0) {
+        send({
+          type: 'needs_attention',
+          runId: id,
+          summary: review.summary || 'Der Reviewer konnte die Aufgabe noch nicht als vollständig bestätigen.',
+          missingRequirements: (review.risks || []).slice(0, 8),
+          nextActions: (review.followUps || []).slice(0, 8),
+        });
+        return;
+      }
+      send({ type: 'complete', runId: id, summary: `Multi-Agent abgeschlossen: Planner, Implementer und Reviewer haben die Änderungsvorschläge geprüft. ${candidates.length} Vorschläge warten auf deine ausdrückliche Freigabe. Teste vor dem Commit.` });
     } catch (error) {
       if (state.controller.signal.aborted || error.message === 'Abgebrochen.') send({ type: 'cancelled', runId: id });
       else if (error.message === 'IMPLEMENTER_NEEDS_ATTENTION') return;
