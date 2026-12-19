@@ -14,7 +14,6 @@ const TOOL_OPTIONS = [
   { id: 'ffprobe', label: 'FFprobe', help: 'Video prüfen und Zeitlänge lesen' },
   { id: 'whisperCli', label: 'whisper-cli.exe', help: 'Lokale Spracherkennung von whisper.cpp' },
   { id: 'whisperModel', label: 'Whisper-Modell', help: 'Mehrsprachige lokale Transkription' },
-  { id: 'ytDlp', label: 'yt-dlp', help: 'YouTube- und Twitch-Videolinks herunterladen' },
 ];
 
 function formatDuration(seconds) {
@@ -59,11 +58,9 @@ export default function ClipStudioView({ health }) {
   const [knownModels, setKnownModels] = useState(() => (health?.models || []).map(item => item.name));
   const [sourceUrl, setSourceUrl] = useState('');
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
-  const [downloadId, setDownloadId] = useState('');
-  const [downloadInfo, setDownloadInfo] = useState(null);
+  const [linkPrepared, setLinkPrepared] = useState(false);
   const autoLinkPipelineRef = useRef(false);
   const autoExportRef = useRef(false);
-  const downloadIdRef = useRef('');
   const visionModels = useMemo(() => knownModels.filter(name => /vision|qwen.*vl|\bvl\b|moondream|llava|gemma4/i.test(name)), [knownModels]);
   const visionModelReady = knownModels.includes(visionModel);
   const model = useMemo(() => {
@@ -150,13 +147,29 @@ export default function ClipStudioView({ health }) {
     setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setJobId('');
     try {
       const result = await window.tasse.pickClipVideo();
-      if (result) setVideo(result);
+      if (!result) return;
+      if (autoLinkPipelineRef.current && linkPrepared) {
+        setBusy(true);
+        setLinkPrepared(false);
+        setProgress('Datei ausgewählt. Die lokale Highlight-Analyse startet …');
+        try {
+          await startAnalysisForVideo(result, true);
+        } catch (error) {
+          autoLinkPipelineRef.current = false;
+          autoExportRef.current = false;
+          setError(error.message || 'Automatische Analyse konnte nicht gestartet werden.');
+          setBusy(false); setAnalysisRunning(false); setProgress('');
+        }
+      } else {
+        setVideo(result);
+      }
     } catch (e) { setError(e.message || 'Video konnte nicht geöffnet werden.'); }
   };
 
   const startAnalysis = async () => {
     if (!video || !tools?.ready || busy) return;
     setBusy(true);
+    setLinkPrepared(false);
     autoLinkPipelineRef.current = false;
     autoExportRef.current = false;
     try { await startAnalysisForVideo(video, false); }
@@ -166,45 +179,35 @@ export default function ClipStudioView({ health }) {
   const startLinkPipeline = async () => {
     if (busy || !sourceUrl.trim()) return;
     if (!rightsConfirmed) {
-      setError('Bestätige bitte, dass du das Video selbst erstellt hast oder die erforderlichen Nutzungsrechte besitzt.');
+      setError('Bestätige bitte, dass du die nötigen Rechte besitzt und die Plattform für dieses Video eine offizielle Downloadfunktion anbietet.');
       return;
     }
     if (!tools?.ready) {
-      setError('Die Clip-Werkzeuge einschließlich yt-dlp sind noch nicht vollständig eingerichtet. Starte Start-TasseAI.cmd erneut und prüfe danach den Werkzeugstatus.');
+      setError('Die lokalen Clip-Werkzeuge sind noch nicht vollständig eingerichtet. Starte Start-TasseAI.cmd erneut und prüfe danach den Werkzeugstatus.');
       return;
     }
     if (!modelReady) {
       setError('Ollama oder das lokale Textmodell ist noch nicht bereit.');
       return;
     }
-    setError(''); setWarning(''); setDownloadInfo(null); setCandidates([]); setExports([]); setOutputDirectory('');
-    setVideo(null); setJobId(''); setDownloadId(''); downloadIdRef.current = '';
-    autoLinkPipelineRef.current = true;
+    setError(''); setWarning(''); setCandidates([]); setExports([]); setOutputDirectory('');
+    setVideo(null); setJobId(''); setLinkPrepared(false);
+    autoLinkPipelineRef.current = false;
     autoExportRef.current = false;
-    setBusy(true); setAnalysisRunning(false);
-    setProgress('Videolink und verfügbare Qualität werden geprüft …');
+    setProgress('Videolink wird geprüft und die offizielle Creator-Seite wird geöffnet …');
     try {
-      const result = await window.tasse.downloadClipUrl({ url: sourceUrl.trim(), rightsConfirmed: true });
-      if (autoLinkPipelineRef.current && result?.downloadId) {
-        downloadIdRef.current = result.downloadId;
-        setDownloadId(result.downloadId);
-      }
+      const result = await window.tasse.openClipSourcePage({ url: sourceUrl.trim(), rightsConfirmed: true });
+      autoLinkPipelineRef.current = true;
+      autoExportRef.current = false;
+      setLinkPrepared(true);
+      setProgress(result?.message || 'Nutze die offizielle Downloadfunktion der Plattform. Wähle die gespeicherte Datei anschließend hier aus.');
     } catch (e) {
       autoLinkPipelineRef.current = false;
       autoExportRef.current = false;
-      downloadIdRef.current = '';
-      setDownloadId('');
-      setBusy(false);
+      setLinkPrepared(false);
       setProgress('');
-      setError(e.message || 'Video-Download konnte nicht gestartet werden.');
+      setError(e.message || 'Offizielle Download-Seite konnte nicht geöffnet werden.');
     }
-  };
-
-  const cancelDownload = async () => {
-    const id = downloadIdRef.current;
-    if (!id) return;
-    try { await window.tasse.cancelClipDownload(id); }
-    catch (e) { setError(e.message || 'Download konnte nicht abgebrochen werden.'); }
   };
 
   const cancelAnalysis = async () => {
@@ -215,44 +218,6 @@ export default function ClipStudioView({ health }) {
 
   useEffect(() => window.tasse.onClipEvent(event => {
     const type = String(event.type || '');
-    if (type.startsWith('download-')) {
-      if (!autoLinkPipelineRef.current) return;
-      if (downloadIdRef.current && event.jobId && event.jobId !== downloadIdRef.current) return;
-      if (!downloadIdRef.current && event.jobId) {
-        downloadIdRef.current = event.jobId;
-        setDownloadId(event.jobId);
-      }
-      if (type === 'download-progress') setProgress(event.message || 'Video wird heruntergeladen …');
-      if (type === 'download-info') {
-        setDownloadInfo(event);
-        setProgress(event.message || 'Video gefunden. Download wird vorbereitet …');
-      }
-      if (type === 'download-complete') {
-        downloadIdRef.current = '';
-        setDownloadId('');
-        setDownloadInfo(event);
-        setVideo(event.video || null);
-        setProgress('Download abgeschlossen. Jetzt werden automatisch TikTok-Clips erstellt …');
-        void startAnalysisForVideo(event.video, true).catch(error => {
-          autoLinkPipelineRef.current = false;
-          autoExportRef.current = false;
-          setError(error.message || 'Automatische Analyse konnte nicht gestartet werden.');
-          setBusy(false); setAnalysisRunning(false); setProgress('');
-        });
-      }
-      if (type === 'download-error' || type === 'download-cancelled') {
-        autoLinkPipelineRef.current = false;
-        autoExportRef.current = false;
-        downloadIdRef.current = '';
-        setDownloadId('');
-        setBusy(false); setAnalysisRunning(false);
-        setProgress('');
-        if (type === 'download-error') setError(event.message || 'Video-Download fehlgeschlagen.');
-        else setProgress(event.message || 'Download abgebrochen.');
-      }
-      return;
-    }
-
     if (jobId && event.jobId && event.jobId !== jobId) return;
     if (type === 'progress' || type === 'export-progress') setProgress(event.message || 'Verarbeitung läuft …');
     if (type === 'warning') setWarning(event.message || 'Ein Teil der Analyse war nicht verfügbar.');
@@ -266,7 +231,7 @@ export default function ClipStudioView({ health }) {
       if (autoLinkPipelineRef.current && autoExportRef.current) {
         if (!nextCandidates.length) {
           autoLinkPipelineRef.current = false; autoExportRef.current = false;
-          setBusy(false); setError('Es wurden keine passenden Highlights gefunden. Das Video ist heruntergeladen, aber es konnten keine Clips erstellt werden.');
+          setBusy(false); setError('Es wurden keine passenden Highlights gefunden. Die ausgewählte Datei ist bereit, aber es konnten keine Clips erstellt werden.');
           setProgress('');
           return;
         }
@@ -361,10 +326,10 @@ export default function ClipStudioView({ health }) {
         <div className="clip-card-heading"><div className="clip-heading-icon"><Clapperboard size={18}/></div><div><h2>Schritt 1 · Video auswählen</h2><p>Du brauchst nur dein Video. Den Rest erledigt Tasse AI.</p></div></div>
         <div className="clip-source-row">
           <div className="clip-source-info"><Video size={20}/><div><strong>{video ? video.name : 'Welches Video sollen wir bearbeiten?'}</strong><small>{video ? formatDuration(video.duration) + ' · ' + video.width + ' × ' + video.height : 'Unterstützt MP4, MOV, MKV, WebM und weitere Formate.'}</small></div></div>
-          <button className="primary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> {video ? 'Anderes Video wählen' : 'Video auswählen'}</button>
+          <button className="primary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> {linkPrepared ? 'Heruntergeladenes Video auswählen' : video ? 'Anderes Video wählen' : 'Video auswählen'}</button>
         </div>
         <div className="clip-url-import">
-          <div className="clip-card-heading"><div className="clip-heading-icon"><Upload size={17}/></div><div><h3>Oder einen YouTube- / Twitch-Link einfügen</h3><p>Tasse AI lädt das Video herunter, findet Highlights und exportiert daraus automatisch bis zu 5 TikTok-Clips.</p></div></div>
+          <div className="clip-card-heading"><div className="clip-heading-icon"><Upload size={17}/></div><div><h3>YouTube- oder Twitch-Link verwenden</h3><p>Tasse AI öffnet die offizielle Creator-Seite. Nach dem erlaubten Download startet die Clip-Erstellung automatisch, sobald du die Datei hier auswählst.</p></div></div>
           <label className="clip-url-label" htmlFor="clip-source-url">Videolink</label>
           <input
             id="clip-source-url"
@@ -375,25 +340,20 @@ export default function ClipStudioView({ health }) {
             maxLength={2048}
             placeholder="https://www.youtube.com/watch?v=… oder https://www.twitch.tv/videos/…"
             value={sourceUrl}
-            onChange={event => { setSourceUrl(event.target.value); setRightsConfirmed(false); }}
+            onChange={event => { setSourceUrl(event.target.value); setRightsConfirmed(false); setLinkPrepared(false); autoLinkPipelineRef.current = false; autoExportRef.current = false; }}
             disabled={busy}
           />
           <label className="clip-rights-confirm">
             <input type="checkbox" checked={rightsConfirmed} onChange={event => setRightsConfirmed(event.target.checked)} disabled={busy}/>
-            <span>Ich habe das Video selbst erstellt oder eine ausdrückliche Erlaubnis, und der Download ist nach den Regeln der Plattform zulässig.</span>
+            <span>Ich habe die nötigen Rechte und die Plattform bietet mir für dieses Video eine offizielle Downloadfunktion.</span>
           </label>
           <div className="clip-url-actions">
             <button className="primary-button" onClick={startLinkPipeline} disabled={busy || !sourceUrl.trim() || !rightsConfirmed || !tools?.ready || !modelReady}>
-              <Scissors size={14}/>{busy && autoLinkPipelineRef.current ? 'Video wird verarbeitet …' : 'Link laden & TikTok-Clips erstellen'}
+              <ExternalLink size={14}/> Offizielle Download-Seite öffnen
             </button>
-            {downloadId && <button className="secondary-button" onClick={cancelDownload}><Square size={13}/> Download abbrechen</button>}
           </div>
-          {downloadInfo && <small className="clip-download-info">
-            {downloadInfo.title || downloadInfo.sourceTitle || 'Video'}{downloadInfo.duration ? ' · ' + formatDuration(downloadInfo.duration) : ''}
-            {Number.isFinite(Number(downloadInfo.estimatedSize)) ? ' · ca. ' + Number(downloadInfo.estimatedSize).toFixed(2) + ' GB' : ''}
-            {downloadInfo.estimateExact === false ? ' · geschätzt' : ''}
-          </small>}
-          <small className="clip-footnote">Unterstützt öffentliche Einzelvideos, Twitch-VODs und Twitch-Clips, soweit der Download nach Plattformregeln zulässig ist. Keine Livestreams, Playlists, privaten Videos oder Umgehung von Login, DRM oder Bezahlschranken. Die Analyse läuft lokal ohne Cloud-KI. TikTok veröffentlicht nichts automatisch. Ergebnisse landen unter Videos\\TasseAI-Clips. Die heruntergeladene Quelle bleibt in %LOCALAPPDATA%\\TasseAI\\downloads, damit du später erneut exportieren kannst; lösche sie bei Bedarf manuell.</small>
+          <small className="clip-footnote">Tasse AI lädt keine Plattformvideos automatisch herunter und umgeht weder Login noch DRM oder Bezahlschranken. Nutze ausschließlich die offizielle Downloadfunktion der Plattform. Nachdem du die Datei gespeichert und hier ausgewählt hast, laufen lokale Analyse und Clip-Export automatisch. TikTok wird nicht automatisch veröffentlicht.</small>
+          {linkPrepared && <div className="clip-url-progress" role="status"><p>{progress}</p><button className="primary-button" onClick={chooseVideo} disabled={busy}><FolderOpen size={14}/> Heruntergeladene Datei auswählen & Clips erstellen</button></div>}
           {busy && autoLinkPipelineRef.current && <div className="clip-url-progress" role="status"><Generating label={progress || 'Video wird verarbeitet …'}/></div>}
         </div>
         <div className={`clip-ready-line ${tools?.ready ? 'ready' : 'needs-setup'}`}>
