@@ -7,6 +7,7 @@ const {
   taskNeedsImplementation,
   PLAN_SCHEMA,
   COMPLETION_SCHEMA,
+  buildReviewDiff,
 } = require('../electron/agent.cjs');
 
 const plan = ['Projekt untersuchen', 'Funktionen implementieren', 'Integration und Tests prüfen'];
@@ -59,6 +60,23 @@ test('completion evidence must point to files that the agent actually read or ch
   const bad = review();
   bad.planChecks[0] = { ...bad.planChecks[0], files: ['src/not-real.jsx'] };
   assert.throws(() => validateCompletionReview(bad, plan, readPaths, proposedPaths, true, ['pass']), /dateibasierten Nachweis/);
+});
+
+
+test('independent code review receives surrounding unchanged context around changed lines', () => {
+  const diff = [
+    { kind: 'equal', line: 'import { saveData } from "./data.js";' },
+    { kind: 'equal', line: 'function submit(form) {' },
+    { kind: 'insert', line: '  if (!form.name.trim()) return false;' },
+    { kind: 'equal', line: '  return saveData(form);' },
+    { kind: 'equal', line: '}' },
+    { kind: 'equal', line: 'export default submit;' },
+  ];
+  const context = buildReviewDiff(diff);
+  assert.match(context, /  import \{ saveData \}/);
+  assert.match(context, /\+   if \(!form\.name/);
+  assert.match(context, /  return saveData\(form\)/);
+  assert.match(context, /  export default submit/);
 });
 
 test('agent recognizes implementation requests but not general questions', () => {
