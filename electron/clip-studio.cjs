@@ -543,6 +543,7 @@ class ClipStudioService {
     let visualCandidates = [];
     let visualWarning = null;
     if (input.visual !== false) {
+      job.videoAnalysis.cameraChecked = true;
       try {
         visualCandidates = await this.detectVisualHighlights(job, input, tools, profile, emit);
         job.cameraInset = aggregateCameraInset(job.cameraObservations, job.sampledFrameCount);
@@ -553,6 +554,8 @@ class ClipStudioService {
         if (!visualCandidates.length) visualWarning = 'Die Bildanalyse hat keine ausreichend klaren visuellen Highlights gefunden.';
       } catch (error) {
         if (job.controller.signal.aborted) throw error;
+        job.videoAnalysis.cameraDetected = false;
+        job.videoAnalysis.cameraWarning = 'Die Kamera-Erkennung war nicht vollständig verfügbar.';
         visualWarning = 'Visuelle Analyse war nicht vollständig verfügbar: ' + error.message;
         emit({ type: 'warning', message: visualWarning });
       }
