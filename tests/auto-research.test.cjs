@@ -222,11 +222,10 @@ test('native web tools reject private credentials in search terms and private pa
   const { OllamaService } = require('../electron/services.cjs');
   const originalFetch = global.fetch;
   const originalSearch = features.searchDuckDuckGo;
-  const originalPage = features.fetchPublicResearchPage;
   let searchCalls = 0;
-  let pageCalls = 0;
   let round = 0;
-  global.fetch = async (_url, options) => {
+  global.fetch = async (url, options) => {
+    assert.equal(url, 'http://127.0.0.1:11434/api/chat', 'private page URLs must never reach fetch');
     const body = JSON.parse(options.body);
     if (round++ === 0) {
       return new Response(JSON.stringify({ message: { tool_calls: [{ id: 'private-search', function: { name: 'web_search', arguments: { query: 'my password: abc123' } } }] }, done: true }) + '\n');
@@ -237,12 +236,11 @@ test('native web tools reject private credentials in search terms and private pa
     return new Response(JSON.stringify({ message: { content: 'Private Suchanfragen und lokale URLs wurden blockiert.' }, done: true }) + '\n');
   };
   features.searchDuckDuckGo = async () => { searchCalls += 1; return []; };
-  features.fetchPublicResearchPage = async () => { pageCalls += 1; throw new Error('should not fetch a private URL'); };
   try {
     const ollama = new OllamaService();
     await ollama.chatWithTools([{ role: 'user', content: 'Bitte suche ein geheimes Passwort.' }], { model: 'qwen3:4b', mode: 'think', thinking: true });
     assert.equal(searchCalls, 0);
-    assert.equal(pageCalls, 0);
+    assert.equal(round, 3, 'beide abgewiesenen Werkzeugaufrufe müssen in einer finalen Antwort enden');
   } finally {
     global.fetch = originalFetch;
     features.searchDuckDuckGo = originalSearch;
