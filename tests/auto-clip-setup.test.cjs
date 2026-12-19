@@ -21,6 +21,8 @@ test('one-click Windows setup automatically runs the clip tools installer before
   assert.match(installer, /FFmpeg-Builds\/FFmpeg-Builds/);
   assert.match(installer, /ggml-org\/whisper\.cpp/);
   assert.match(installer, /huggingface\.co\/ggerganov\/whisper\.cpp/);
+  assert.match(installer, /api\.github\.com\/repos\/yt-dlp\/yt-dlp\/releases\/latest/);
+  assert.match(installer, /SHA2-256SUMS/);
 });
 
 test('clip dependencies are integrity-checked and installed in a stable local user folder', () => {
