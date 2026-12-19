@@ -76,7 +76,7 @@ function Invoke-NativeVersionCheck([string]$Executable, [string[]]$Arguments, [s
     throw ("{0} konnte nicht erfolgreich ausgeführt werden (Exit-Code {1}). Ausgabe: {2}" -f $Label, $exitCode, $detail)
   }
 
-  $lines = @($outputText -split "`r?`n" | Where-Object { $_.Trim() })
+  $lines = @($outputText -split '\r?\n' | Where-Object { $_.Trim() })
   $firstLine = if ($lines.Count -gt 0) { [string]$lines[0] } else { $Label + ' wurde gestartet.' }
   return [pscustomobject]@{ ExitCode = $exitCode; Output = $outputText; FirstLine = $firstLine }
 }
