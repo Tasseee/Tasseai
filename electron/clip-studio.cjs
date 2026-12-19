@@ -332,40 +332,52 @@ function snapClipToSpeech(candidate, segments, minSeconds, maxSeconds, duration)
   const originalStart = Number(candidate.start), originalEnd = Number(candidate.end);
   if (!Number.isFinite(originalStart) || !Number.isFinite(originalEnd) || originalEnd <= originalStart) return candidate;
 
-  const startOptions = [{ time: originalStart, adjustment: 1.8, snapped: false }];
-  for (const segment of segments) {
-    if (!Number.isFinite(segment.start)) continue;
-    const delta = segment.start - originalStart;
-    if (delta >= -2.6 && delta <= 0.55) startOptions.push({ time: segment.start, adjustment: Math.abs(delta), snapped: true });
-  }
-  const endOptions = [{ time: originalEnd, adjustment: 1.8, sentenceEnd: false, snapped: false }];
-  for (const segment of segments) {
-    if (!Number.isFinite(segment.end)) continue;
-    const delta = segment.end - originalEnd;
-    if (delta >= -0.55 && delta <= 3.4) {
-      const sentenceEnd = /[.!?…][)"'»”’\]]*$/.test(String(segment.text || '').trim());
-      endOptions.push({ time: segment.end, adjustment: Math.abs(delta), sentenceEnd, snapped: true });
-    }
-  }
+  const startOptions = segments
+    .filter(segment => Number.isFinite(segment.start))
+    .map(segment => ({ time: Number(segment.start), delta: Number(segment.start) - originalStart }))
+    .filter(item => item.delta >= -2.6 && item.delta <= 0.55)
+    .sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta));
+  const endOptions = segments
+    .filter(segment => Number.isFinite(segment.end))
+    .map(segment => ({
+      time: Number(segment.end),
+      delta: Number(segment.end) - originalEnd,
+      sentenceEnd: /[.!?…][)"'»”’\\]]*$/.test(String(segment.text || '').trim()),
+    }))
+    .filter(item => item.delta >= -0.55 && item.delta <= 3.4);
+  const sentenceEnds = endOptions.filter(item => item.sentenceEnd)
+    .sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta));
+  const nearestEnds = endOptions.sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta));
+  const preferredEnd = sentenceEnds[0] || nearestEnds[0] || null;
+  const preferredStart = startOptions[0] || null;
+  const startChoices = [preferredStart?.time ?? originalStart, originalStart];
+  const endChoices = [preferredEnd?.time ?? originalEnd, originalEnd];
 
-  let best = null;
-  for (const start of startOptions) {
-    for (const end of endOptions) {
-      const length = end.time - start.time;
-      if (start.time < 0 || end.time > duration || length < minSeconds || length > maxSeconds) continue;
-      const adjustment = start.adjustment + end.adjustment - (end.sentenceEnd ? 0.45 : 0);
-      if (!best || adjustment < best.adjustment) best = { start: start.time, end: end.time, adjustment, snapped: start.snapped || end.snapped };
+  const combinations = [
+    [startChoices[0], endChoices[0]],
+    [startChoices[0], endChoices[1]],
+    [startChoices[1], endChoices[0]],
+    [originalStart, originalEnd],
+  ];
+  let chosen = null;
+  for (const [start, end] of combinations) {
+    const length = end - start;
+    if (start < 0 || end > duration || length < minSeconds || length > maxSeconds) continue;
+    const adjustment = Math.abs(start - originalStart) + Math.abs(end - originalEnd);
+    if (!chosen || adjustment < chosen.adjustment) chosen = { start, end, adjustment };
+    if (start === startChoices[0] && end === endChoices[0] && adjustment > 0) {
+      chosen = { start, end, adjustment };
+      break;
     }
   }
-  if (!best || (Math.abs(best.start - originalStart) + Math.abs(best.end - originalEnd)) > 4.5) return candidate;
+  if (!chosen || chosen.adjustment === 0 || chosen.adjustment > 4.5) return candidate;
   return {
     ...candidate,
-    start: Math.round(best.start * 1000) / 1000,
-    end: Math.round(best.end * 1000) / 1000,
-    speechAligned: best.snapped,
+    start: Math.round(chosen.start * 1000) / 1000,
+    end: Math.round(chosen.end * 1000) / 1000,
+    speechAligned: true,
   };
 }
-
 function selectDiverseCandidates(rows, limit, duration) {
   const maxItems = Math.floor(clamp(limit, 1, 30, 5));
   const safeDuration = clamp(duration, 1, 60 * 60 * 24, 1);
