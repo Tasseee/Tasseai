@@ -1,0 +1,25 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { extractSupportedClipLink, shouldStartClipWorkflow } = require('../src/utils/video-link.mjs');
+
+test('extracts direct YouTube, Shorts, Twitch VOD and Twitch clip links', () => {
+  assert.equal(extractSupportedClipLink('https://www.youtube.com/watch?v=AbC123_defG'), 'https://www.youtube.com/watch?v=AbC123_defG');
+  assert.equal(extractSupportedClipLink('Mach TikToks aus https://youtu.be/AbC123_defG.'), 'https://youtu.be/AbC123_defG');
+  assert.equal(extractSupportedClipLink('https://www.twitch.tv/videos/1234567890'), 'https://www.twitch.tv/videos/1234567890');
+  assert.equal(extractSupportedClipLink('https://clips.twitch.tv/SomeClipSlug_123'), 'https://clips.twitch.tv/SomeClipSlug_123');
+});
+
+test('rejects unsupported domains, insecure links and plain channel links without a clip intent', () => {
+  assert.equal(extractSupportedClipLink('https://example.com/video'), null);
+  assert.equal(extractSupportedClipLink('http://youtube.com/watch?v=AbC123_defG'), null);
+  assert.equal(shouldStartClipWorkflow('https://www.twitch.tv/streamername', null), false);
+});
+
+test('a pasted direct link starts the workflow; a contextual question needs clip intent', () => {
+  const link = 'https://www.youtube.com/watch?v=AbC123_defG';
+  assert.equal(shouldStartClipWorkflow(link, link), true);
+  assert.equal(shouldStartClipWorkflow('Kannst du diesen Link erklären? ' + link, link), false);
+  assert.equal(shouldStartClipWorkflow('Mach bitte TikTok-Clips aus ' + link, link), true);
+});
