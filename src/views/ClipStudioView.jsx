@@ -686,6 +686,7 @@ export default function ClipStudioView({ health }) {
         <div className="clip-export-grid">
           {exports.map(item => <article className="clip-export-item" key={item.id}>
             <div className="clip-export-cover">{item.coverUrl ? <img src={item.coverUrl} alt={'Cover für ' + item.title} loading="lazy"/> : <><Film size={24}/><span>Cover gespeichert</span></>}</div>
+            {Number.isFinite(item.coverAtSeconds) && <small className="clip-cover-time">Cover-Frame: {formatDuration(item.coverAtSeconds)}</small>}
             <strong>{item.title}</strong>
             <p>{item.caption}</p>
             <small>{item.hashtags.map(tag => '#' + tag).join(' ')}</small>
