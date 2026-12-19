@@ -5,7 +5,7 @@ const fsSync = require('node:fs');
 const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS } = require('./services.cjs');
 const { AgentService } = require('./agent.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
-const { ClipStudioService } = require('./clip-studio.cjs');
+const { ClipStudioService, VIDEO_EXT } = require('./clip-studio.cjs');
 const { ClipDownloadWatcher } = require('./download-watcher.cjs');
 const { saveAssistantArtifact } = require('./artifacts.cjs');
 
@@ -279,8 +279,12 @@ function registerIpc() {
     clipDownloadWatcher.stop();
     const result = await dialog.showOpenDialog(mainWindow, {
       title: 'Video für Clip Studio auswählen',
+      defaultPath: app.getPath('videos'),
       properties: ['openFile'],
-      filters: [{ name: 'Videos', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v'] }],
+      filters: [
+        { name: 'Videodateien', extensions: [...VIDEO_EXT].map(extension => extension.slice(1)) },
+        { name: 'Alle Dateien', extensions: ['*'] },
+      ],
     });
     if (result.canceled || !result.filePaths[0]) return null;
     return clipStudio.inspectVideo(result.filePaths[0]);
