@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCandidateEdit, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildTikTokPostGuide } = require('../electron/clip-studio.cjs');
+const { applyCandidateEdit, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildTikTokPostGuide, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile } = require('../electron/clip-studio.cjs');
 
 const candidate = {
   id: 'clip-1', start: 10, end: 35, title: 'Alter Titel',
@@ -103,4 +103,53 @@ test('TikTok post package contains video context, camera placement and effects',
   assert.match(guide, /Erkanntes Profil: gaming/);
   assert.match(guide, /Streamer-Kamera: als separates Kamerafeld eingeblendet/);
   assert.match(guide, /Bild-Effekte: gaming/);
+});
+
+
+test('editor cover frame can be moved but must stay inside the final cut', () => {
+  const withCover = { ...candidate, coverTime: 18 };
+  const edited = applyCandidateEdit(withCover, { start: 12, end: 30, coverTime: 24.5 }, 90);
+  assert.equal(edited.coverTime, 24.5);
+  assert.throws(() => applyCandidateEdit(withCover, { start: 12, end: 30, coverTime: 31 }, 90), /Cover-Zeitpunkt/);
+});
+
+test('export profiles define real platform dimensions and reject unknown profiles', () => {
+  assert.deepEqual(resolveOutputProfile('vertical'), {
+    id: 'vertical', label: '9:16 · TikTok / Reels / Shorts', width: 1080, height: 1920,
+  });
+  assert.equal(resolveOutputProfile('square').width, 1080);
+  assert.equal(resolveOutputProfile('square').height, 1080);
+  assert.equal(resolveOutputProfile('landscape').width, 1920);
+  assert.equal(resolveOutputProfile('landscape').height, 1080);
+  assert.equal(resolveOutputProfile('original'), null);
+  assert.equal(resolveOutputProfile('unknown'), null);
+});
+
+test('canvas layouts render crop, fit and blur modes at the exact requested dimensions', () => {
+  const crop = buildCanvasFilter(1080, 1920, 'crop', 'eq=contrast=1.1', 'subtitles=filename=captions.srt');
+  assert.match(crop, /scale=1080:1920:force_original_aspect_ratio=increase/);
+  assert.match(crop, /crop=1080:1920/);
+  assert.match(crop, /eq=contrast=1\\.1/);
+  assert.match(crop, /subtitles=filename=captions\\.srt/);
+
+  const fit = buildCanvasFilter(1080, 1080, 'fit');
+  assert.match(fit, /scale=1080:1080:force_original_aspect_ratio=decrease/);
+  assert.match(fit, /pad=1080:1080/);
+
+  const blur = buildCanvasFilter(1920, 1080, 'blur');
+  assert.match(blur, /boxblur=22:12/);
+  assert.match(blur, /overlay=\\(W-w\\)\\/2:\\(H-h\\)\\/2/);
+  assert.match(blur, /setsar=1/);
+});
+
+test('subtitle presets are whitelisted and produce distinct mobile caption designs', () => {
+  const tiktok = buildSubtitleFilter('captions.srt', 'tiktok');
+  const clean = buildSubtitleFilter('captions.srt', 'clean');
+  const boxed = buildSubtitleFilter('captions.srt', 'boxed');
+  assert.match(tiktok, /FontSize=52/);
+  assert.match(clean, /FontSize=46/);
+  assert.match(boxed, /BorderStyle=3/);
+  assert.notEqual(tiktok, clean);
+  assert.notEqual(clean, boxed);
+  assert.equal(buildSubtitleFilter('captions.srt', 'invalid'), tiktok);
 });
