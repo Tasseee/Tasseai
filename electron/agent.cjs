@@ -284,7 +284,7 @@ class AgentService {
               ].join('\n') },
             ];
             const rawReview = await this.ollama.completeJson(req.model, reviewMessages, Math.min(req.contextLength, 8192), signal, COMPLETION_SCHEMA, { maxTokens: 1800, keepAlive: '4m' });
-            completion = validateCompletionReview(parseObject(rawReview), plan.steps, readPaths, proposalEvidence.map(item => item.relativePath), taskNeedsImplementation(req.task));
+            completion = validateCompletionReview(parseObject(rawReview), plan.steps, readPaths, proposalEvidence.map(item => item.relativePath), taskNeedsImplementation(req.task), proposalEvidence.map(item => item.reviewStatus));
           } catch (error) {
             if (signal.aborted || error.name === 'AbortError') throw error;
             completion = {
@@ -539,7 +539,7 @@ function taskNeedsImplementation(task) {
   return /\b(?:baue?n?|erstelle?n?|entwickle?n?|programmiere?n?|implementiere?n?|füge\s+.+\s+hinzu|einbauen|hinzufügen|ändere?n?|repariere?n?|behebe?n?|überarbeite?n?|verbessere?n?|mache?n?|schreibe?n?)\b/i.test(String(task || ''));
 }
 
-function validateCompletionReview(value, planSteps, readPaths, proposalPaths, requiresImplementation = false) {
+function validateCompletionReview(value, planSteps, readPaths, proposalPaths, requiresImplementation = false, proposalReviewStatuses = []) {
   const validStrings = list => Array.isArray(list) && list.length <= 12
     && list.every(item => typeof item === 'string' && item.trim() && item.length <= 500);
   if (!value || typeof value !== 'object' || Array.isArray(value) || typeof value.ready !== 'boolean'
@@ -566,13 +566,19 @@ function validateCompletionReview(value, planSteps, readPaths, proposalPaths, re
     && checks.every(check => check.status === 'complete')
     && seen.size === planSteps.length;
   const hasImplementationEvidence = !requiresImplementation || (Array.isArray(proposalPaths) && proposalPaths.length > 0);
-  const ready = value.ready === true && allPlanStepsVerified && hasImplementationEvidence
-    && value.missingRequirements.length === 0 && value.nextActions.length === 0;
+  const reviewsPassed = !requiresImplementation || (
+    Array.isArray(proposalReviewStatuses) && proposalReviewStatuses.length === proposalPaths.length
+    && proposalReviewStatuses.every(status => status === 'pass')
+  );
+  const missingRequirements = [...value.missingRequirements];
+  if (!reviewsPassed) missingRequirements.push('Nicht alle Änderungsvorschläge haben einen bestandenen unabhängigen Self-Review.');
+  const ready = value.ready === true && allPlanStepsVerified && hasImplementationEvidence && reviewsPassed
+    && missingRequirements.length === 0 && value.nextActions.length === 0;
   return {
     ready,
     summary: value.summary.trim(),
     checks,
-    missingRequirements: value.missingRequirements.slice(0, 12),
+    missingRequirements: missingRequirements.slice(0, 12),
     nextActions: value.nextActions.slice(0, 12),
     verificationPending: value.verificationPending.slice(0, 12),
   };
