@@ -82,3 +82,13 @@ test('effect presets are selected from the detected video category', () => {
   assert.equal(resolveEffectFilter('none', 'gaming'), '');
   assert.match(resolveEffectFilter('auto', 'unknown'), /contrast=1\.04/);
 });
+
+
+test('camera consensus counts distinct frames only', () => {
+  const duplicateFrame = [
+    { x: 0.7, y: 0.7, width: 0.2, height: 0.2, confidence: 0.9, frameIndex: 1 },
+    { x: 0.701, y: 0.701, width: 0.2, height: 0.2, confidence: 0.92, frameIndex: 1 },
+    { x: 0.699, y: 0.699, width: 0.2, height: 0.2, confidence: 0.95, frameIndex: 1 },
+  ];
+  assert.equal(aggregateCameraInset(duplicateFrame, 50), null);
+});
