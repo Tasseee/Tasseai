@@ -2,12 +2,12 @@
 
 ## Geprüfter Branch-Stand
 - Branch: `feat/0.5.1-setup-clip-editor-templates-history`
-- Geprüfter Code-Commit: `7905349c2d23e000eb70e14b80b6d03d75b01d5d`
+- Geprüfter Branch-Head: `7b00a4cc2f28063619b1e855a7a161ecaf2248b5`
 - GitHub Actions Push-CI: **erfolgreich**
 - Automatisierte Tests: **90/90 bestanden, 0 fehlgeschlagen**
 - Vite-Renderer-Produktionsbuild: **erfolgreich**
 - Node-Syntaxchecks für Electron-, Script- und Testdateien: **erfolgreich**
-- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50487307390
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50488784910
 - Draft-PR 0.5.1: https://github.com/Tasseee/Tasseai/pull/3
 - Basis ist der bestehende 0.5.0-Branch `feat/0.5.0-verified-coding-chat-video`; PR #2 bleibt davon getrennt.
 - `main` wurde nicht verändert und nichts wurde gemergt.
@@ -52,6 +52,13 @@
 - Separater Debug-Kontext für Stacktraces/Konsolenausgaben; Coding-Agent prüft Ursache, Aufrufkette und reproduzierbare Tests.
 - Die vollständige Chatantwort kann weiterhin unabhängig als Datei gespeichert werden.
 
+## Automatische Web- und Kontextrecherche
+- Faktenfragen, kurze Themenangaben und konkrete Einrichtungsfragen lösen im normalen Chat automatisch eine öffentliche Websuche aus; Deep Research bleibt für ausführlichere Recherche verfügbar.
+- Ein lokaler Modellschritt erstellt bis zu drei Suchanfragen anhand der letzten Gesprächsnachrichten. Die Original-Schreibweise wird immer separat gesucht; plausible Tippfehler-Varianten werden nur zusätzlich geprüft.
+- Treffer werden mit dem Gesprächskontext verglichen. Bei mehrdeutigen Namen oder fehlenden Belegen soll Tasse AI nachfragen, statt willkürlich zu raten.
+- Nur Suchbegriffe werden an DuckDuckGo gesendet. Kontextauswertung und Antwort erfolgen lokal über Ollama; keine externe LLM-API.
+- Regressionstests decken Faktenfragen, kurze Themenbegriffe, Einrichtungsfragen, kreative Aufgaben, Gesprächskontext, Original-Schreibweise und fehlende Suchtreffer ab.
+
 ## Aktuelle CI
-- **90/90 Tests bestanden**, Vite-Build erfolgreich, Node-Syntaxchecks erfolgreich.
+- **99/99 Tests bestanden**, Vite-Renderer-Build erfolgreich, Node-Syntaxchecks erfolgreich.
 - Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50487307390
