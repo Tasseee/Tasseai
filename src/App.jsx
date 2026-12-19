@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, Code2, Coffee, Film, MessageSquare, Settings, Sparkles } from 'lucide-react';
+import { Activity, Code2, Coffee, Film, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
 import ChatView from './views/ChatView.jsx';
 import CodingView from './views/CodingView.jsx';
 import ClipStudioView from './views/ClipStudioView.jsx';
 import SettingsView from './views/SettingsView.jsx';
 import FirstRunWizard from './components/FirstRunWizard.jsx';
+import CommandPalette from './components/CommandPalette.jsx';
 
 const NAV_ITEMS = [
   { id: 'chat', label: 'Chat', description: 'Gespräche & Ideen', icon: MessageSquare },
@@ -17,6 +18,7 @@ export default function App() {
   const [page, setPage] = useState('chat');
   const [health, setHealth] = useState({ ok: false, models: [] });
   const [showSetup, setShowSetup] = useState(() => localStorage.getItem('tasse.setup.v051') !== 'done');
+  const [commandOpen, setCommandOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try { setHealth(await window.tasse.health()); }
@@ -39,6 +41,19 @@ export default function App() {
     return () => clearInterval(timer);
   }, [refresh]);
 
+  useEffect(() => {
+    const handleShortcut = event => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'p') {
+        event.preventDefault();
+        setCommandOpen(true);
+      } else if (event.key === 'Escape') {
+        setCommandOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, []);
+
   return (
     <div className="app-shell">
       <aside className="app-sidebar">
@@ -48,7 +63,7 @@ export default function App() {
           <span className="brand-sparkle"><Sparkles size={14}/></span>
         </div>
 
-        <div className="sidebar-label">DEIN ARBEITSBEREICH</div>
+        <div className="sidebar-nav-heading"><div className="sidebar-label">DEIN ARBEITSBEREICH</div><button className="command-trigger" type="button" onClick={() => setCommandOpen(true)} title="Schnellnavigation · Strg+Umschalt+P" aria-label="Schnellnavigation öffnen"><Search size={14}/></button></div>
         <nav className="main-nav" aria-label="Hauptnavigation">
           {NAV_ITEMS.map(item => {
             const Icon = item.icon;
@@ -85,6 +100,7 @@ export default function App() {
         {page === 'coding' ? <CodingView health={health}/> : page === 'clips' ? <ClipStudioView health={health}/> : page === 'settings' ? <SettingsView health={health} onRefresh={refresh} onOpenSetup={() => setShowSetup(true)}/> : null}
       </main>
       <div className="app-version">TASSE AI <span>•</span> PRIVATE LOCAL WORKSPACE</div>
+      {commandOpen && <CommandPalette items={NAV_ITEMS} onClose={() => setCommandOpen(false)} onNavigate={setPage}/>}
       {showSetup && <FirstRunWizard health={health} onDismiss={dismissSetup} onOpenSettings={() => openSetupPage('settings')} onOpenClips={() => openSetupPage('clips')}/>}
     </div>
   );
