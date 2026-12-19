@@ -443,6 +443,7 @@ class ClipStudioService {
     this.jobs = new Map();
     this.active = new Map();
     this.downloadJobs = new Map();
+    this.completedDownloads = new Map();
     this.starting = false;
   }
   async settings() {
@@ -533,6 +534,7 @@ class ClipStudioService {
           send({ type: 'download-cancelled', message: 'Video-Download abgebrochen.' });
           await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
         } else {
+          await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
           send({ type: 'download-error', message: error.message || 'Video konnte nicht heruntergeladen werden.' });
         }
       })
@@ -624,6 +626,7 @@ class ClipStudioService {
       finalPath = sized[0]?.file;
     }
     const video = await this.inspectVideo(finalPath);
+    this.completedDownloads.set(path.resolve(video.path), directory);
     emit({
       type: 'download-complete',
       video,
@@ -638,6 +641,25 @@ class ClipStudioService {
     if (!job) throw new Error('Kein laufender Video-Download gefunden.');
     job.controller.abort();
     return { cancelled: true };
+  }
+  async cleanupDownloadedSource(filePath) {
+    if (typeof filePath !== 'string' || !filePath) return { removed: false };
+    const sourcePath = path.resolve(filePath);
+    const directory = this.completedDownloads.get(sourcePath);
+    if (!directory) return { removed: false };
+    const downloadsRoot = path.resolve(this.root, 'downloads');
+    const resolvedDirectory = path.resolve(directory);
+    const relativeDirectory = path.relative(downloadsRoot, resolvedDirectory);
+    if (!relativeDirectory || relativeDirectory.startsWith('..') || path.isAbsolute(relativeDirectory)) {
+      throw new Error('Temporärer Videoordner liegt außerhalb des Download-Verzeichnisses.');
+    }
+    const sourceRelative = path.relative(resolvedDirectory, sourcePath);
+    if (!sourceRelative || sourceRelative.startsWith('..') || path.isAbsolute(sourceRelative)) {
+      throw new Error('Quelldatei liegt außerhalb ihres temporären Videoordners.');
+    }
+    await fs.rm(resolvedDirectory, { recursive: true, force: true });
+    this.completedDownloads.delete(sourcePath);
+    return { removed: true };
   }
   async startAnalysis(input, emit) {
     if (this.starting || this.active.size > 0) throw new Error('Es läuft bereits eine Clip-Analyse. Warte, bis sie fertig ist oder stoppe sie zuerst.');
