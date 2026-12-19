@@ -127,7 +127,7 @@ export default function ChatView({ health, onOpenSettings }) {
     if (event.type === 'complete' && event.video?.path) {
       flow.awaitingDownload = false;
       setResearchStatus('MP4 erkannt. Die lokale Highlight-Analyse startet …');
-      const availableVision = (health?.models || []).find(item => /vision|qwen.*vl|\\bvl\\b|moondream|llava|gemma4/i.test(item.name));
+      const availableVision = (health?.models || []).find(item => /vision|qwen.*vl|vl|moondream|llava|gemma4/i.test(item.name));
       void window.tasse.startClipAnalysis({
         videoPath: event.video.path,
         model,
