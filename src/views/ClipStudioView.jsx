@@ -287,7 +287,7 @@ export default function ClipStudioView({ health }) {
               <div className="clip-candidate-title"><strong>{index + 1}. {candidateValue(item, 'title')}</strong><span>{simpleMode ? (item.source === 'visual' ? 'Im Bild erkannt' : 'Im Ton erkannt') : item.score + '/100 · ' + (item.source === 'visual' ? 'Bild' : 'Sprache')}</span></div>
               <small>{formatDuration(Number(candidateValue(item, 'start')))} – {formatDuration(Number(candidateValue(item, 'end')))} · {formatDuration(Number(candidateValue(item, 'end')) - Number(candidateValue(item, 'start')))}</small>
               <p>{item.reason}</p>{item.source === 'visual' && <small className="clip-visual-label">{simpleMode ? 'Auch anhand des Bildes erkannt' : 'Visuell erkannt' + (item.eventType ? ' · ' + item.eventType : '')}</small>}
-              <div className="clip-caption-preview">{candidateValue(item, 'caption')} {String(candidateValue(item, 'hashtags')).split(/[\\s,]+/).filter(Boolean).map(tag => '#' + tag.replace(/^#+/, '')).join(' ')}</div>
+              <div className="clip-caption-preview">{candidateValue(item, 'caption')} {String(candidateValue(item, 'hashtags')).split(/[\s,]+/).filter(Boolean).map(tag => '#' + tag.replace(/^#+/, '')).join(' ')}</div>
               <details className="clip-candidate-editor">
                 <summary>Clip bearbeiten</summary>
                 <div className="clip-editor-fields">
