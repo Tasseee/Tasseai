@@ -1,27 +1,34 @@
-# Build-Status Tasse AI 0.5.0 Alpha 1 Preview
+# Build-Status Tasse AI 0.5.1 Alpha 1
 
-## GitHub Actions – geprüfter Stand
-- Pull-Request-CI für Commit `37a6e99f36d731979a2b21584d14f3ca7378a4fc`: **erfolgreich**.
-- Automatisierte Tests: **60/60 bestanden**.
-- Vite-Renderer-Produktionsbuild: **erfolgreich**.
-- Node-Syntaxchecks für Electron-, Script- und Testdateien: **erfolgreich**.
-- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50480527499
-- Draft-PR: https://github.com/Tasseee/Tasseai/pull/2
-- Alle Änderungen liegen auf `feat/0.5.0-verified-coding-chat-video`; `main` wurde nicht verändert und nichts wurde gemergt.
+## Geprüfter Branch-Stand
+- Branch: `feat/0.5.1-setup-clip-editor-templates-history`
+- Commit: `bf22be347f88e61d7c50b6155896086b9609701a`
+- GitHub Actions Push-CI: **erfolgreich**
+- Automatisierte Tests: **79/79 bestanden, 0 fehlgeschlagen**
+- Vite-Renderer-Produktionsbuild: **erfolgreich**
+- Node-Syntaxchecks für Electron-, Script- und Testdateien: **erfolgreich**
+- Lauf: https://github.com/Tasseee/Tasseai/actions/runs/50482882142
+- Draft-PR 0.5.1: https://github.com/Tasseee/Tasseai/pull/3
+- Basis ist der bestehende 0.5.0-Branch `feat/0.5.0-verified-coding-chat-video`; PR #2 bleibt davon getrennt.
+- `main` wurde nicht verändert und nichts wurde gemergt.
 
-## Neue Funktionen
-- Coding-Agent mit unabhängigem lokalem Diff-Review vor jedem Änderungsvorschlag.
-- Konkrete blocker-/major-Befunde führen zum Verwerfen und Korrekturschleifen; Restunsicherheit wird angezeigt.
-- Test-/Build-Befehle werden vorgeschlagen und müssen vom Nutzer einzeln freigegeben werden.
-- Videoimport direkt im normalen Chat und lokaler Video-/Clipworkflow.
-- Lokale Transcript-/optionale Vision-Analyse und vertikaler MP4-Export.
-- TikTok-Postpaket mit MP4, Cover, Beschreibung/Hashtags und manueller Upload-Checkliste.
-- Offizielle TikTok-Uploadseite wird geöffnet; keine automatische Veröffentlichung und keine gespeicherten TikTok-Logins.
-- Animierte Live-Statusanzeige im Chat, Coding Studio und Clip Studio, basierend auf tatsächlichen Ereignissen; reduzierte Bewegung wird respektiert.
+## Neue Funktionen 0.5.1
+- First-run Setup-Assistent prüft Ollama, lokale Modelle, Video-Werkzeuge und Hardware; in den Einstellungen erneut erreichbar.
+- Clip-Inhaltszusammenfassung aus zeitlich verteilten lokalen Transkript-Stichproben.
+- Optionale lokale Vision-Stichproben für visuelle Highlights und stabile Streamer-Webcam-/Facecam-Einblendungen.
+- Erkannte Streamer-Kamera wird im 9:16-Export als eigenes größeres Feld platziert; der ursprüngliche Bereich wird mit FFmpeg-Delogo geglättet.
+- Automatische, themenabhängige Bild-Effekte (Kontrast, Sättigung, Schärfe und teilweise Vignette), Expert-Auswahl für feste Profile oder keine Farb-Effekte.
+- Clip-Editor für Start/Ende, Titel, Beschreibung und Hashtags vor dem Export.
+- TikTok-Postpaket enthält Video-Thema, erkannte Kategorie, Kamera-/Effekt-Metadaten und manuelle Upload-Checkliste.
+- Code-Vorlagen für Website, Mini-Spiel, Portfolio und Dashboard werden nur als einzelne Vorschläge erstellt.
+- Explizite Bestätigung vor Dateiübernahme, bestehende Backup-/Undo-Mechanik und lokaler Projekt-Verlauf.
+- Kein eigener „Erklär mir das“-Knopf; die vierte Beispielaufgabe fügt nun eine Funktion hinzu.
 
-## Noch nicht auf Windows 11 ausgeführt
-- Echter Electron-Desktopstart und PowerShell-Ersteinrichtung.
-- Echtes lokales Ollama-Review und GPU-/VRAM-Verhalten auf der GTX 1660 SUPER.
-- End-to-End-Test mit FFmpeg, FFprobe, whisper.cpp, Vision-Modell und realer Videodatei.
-- TikTok-Upload und Plattformprüfung erfolgen manuell durch den Nutzer.
-- Self-Review ist eine zusätzliche Modellkontrolle, keine Garantie für Fehlerfreiheit.
+## Verbleibende Prüfungen
+- Noch kein echter Windows-11-Electron-Desktopstart oder PowerShell-Setup-Smoke-Test auf dem Ziel-PC.
+- Noch kein echter lokaler Ollama-/Vision-Modelllauf und keine GPU-/VRAM-Messung mit der GTX 1660 SUPER.
+- Noch kein Ende-zu-Ende-Lauf mit einer echten Videodatei, Whisper und dem Windows-FFmpeg-Build.
+- Kamera-Erkennung ist approximativ und stichprobenbasiert; kleine, bewegliche oder verdeckte Facecams können übersehen werden.
+- Die Kamera-Neuplatzierung hängt vom FFmpeg-Delogo-Filter ab. Bei einem inkompatiblen Filter fällt Tasse AI auf das normale Hochformat zurück.
+- Die Effekte sind subtile FFmpeg-Bildfilter, kein vollständiges Auto-Editing mit Motion-Tracking oder animierten Übergängen.
+- TikTok-Veröffentlichung bleibt manuell.
