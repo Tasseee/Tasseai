@@ -2,7 +2,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { extractSupportedClipLink, shouldStartClipWorkflow } = require('../src/utils/video-link.mjs');
+let extractSupportedClipLink;
+let shouldStartClipWorkflow;
+test.before(async () => {
+  ({ extractSupportedClipLink, shouldStartClipWorkflow } = await import('../src/utils/video-link.mjs'));
+});
 
 test('extracts direct YouTube, Shorts, Twitch VOD and Twitch clip links', () => {
   assert.equal(extractSupportedClipLink('https://www.youtube.com/watch?v=AbC123_defG'), 'https://www.youtube.com/watch?v=AbC123_defG');
