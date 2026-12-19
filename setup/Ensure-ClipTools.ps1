@@ -37,18 +37,38 @@ function Get-ExpectedChecksum([string]$ChecksumFile, [string]$FileName) {
   return $Matches[1].ToUpperInvariant()
 }
 function Invoke-NativeVersionCheck([string]$Executable, [string[]]$Arguments, [string]$Label) {
-  $captured = @()
-  try {
-    # Capture the COMPLETE process output. Piping native FFmpeg output into
-    # Select-Object -First 1 can close its stdout early and cause a false
-    # non-zero exit code on Windows PowerShell 5.1.
-    $captured = @(& $Executable @Arguments 2>&1)
-    $exitCode = $LASTEXITCODE
-  } catch {
-    throw ("{0} konnte nicht gestartet werden: {1}" -f $Label, $_.Exception.Message)
-  }
+  $process = New-Object System.Diagnostics.Process
+  $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+  $startInfo.FileName = $Executable
+  $startInfo.Arguments = ($Arguments -join ' ')
+  $startInfo.UseShellExecute = $false
+  $startInfo.CreateNoWindow = $true
+  $startInfo.RedirectStandardOutput = $true
+  $startInfo.RedirectStandardError = $true
+  $process.StartInfo = $startInfo
 
-  $outputText = ($captured | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+  try {
+    # Drain both redirected streams asynchronously. This avoids closing the
+    # native process output early and works with Windows PowerShell 5.1.
+    if (!$process.Start()) { throw 'Der Prozessstart wurde vom Betriebssystem nicht bestätigt.' }
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    $process.WaitForExit()
+    $stdoutText = $stdoutTask.GetAwaiter().GetResult()
+    $stderrText = $stderrTask.GetAwaiter().GetResult()
+    $exitCode = $process.ExitCode
+  } catch {
+    $detail = $_.Exception.Message
+    try { $process.Dispose() } catch { }
+    throw ("{0} konnte nicht gestartet oder ausgelesen werden: {1}" -f $Label, $detail)
+  }
+  $process.Dispose()
+
+  $outputText = [string]$stdoutText
+  if ($stderrText) {
+    if ($outputText) { $outputText += [Environment]::NewLine }
+    $outputText += [string]$stderrText
+  }
   if ($exitCode -ne 0) {
     $detail = $outputText.Trim()
     if ($detail.Length -gt 1800) { $detail = $detail.Substring(0, 1800) + ' …' }
