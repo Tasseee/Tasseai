@@ -352,7 +352,7 @@ export default function ClipStudioView({ health }) {
         setError(error.message || 'Das heruntergeladene Video konnte nicht analysiert werden.');
       });
     }
-  }), [startAnalysisForVideo]);
+  }), [startAnalysisForVideo, sourceUrl]);
 
   useEffect(() => window.tasse.onClipEvent(event => {
     const type = String(event.type || '');

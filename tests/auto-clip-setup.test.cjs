@@ -60,7 +60,8 @@ test('source links route to Yout and Clipsey and saved files start the local cli
   assert.ok(view.includes('onClipDownloadEvent'));
   assert.ok(view.includes('stopClipDownloadWatch'));
   assert.ok(view.includes('openClipSourcePage'));
-  assert.ok(view.includes('startAnalysisForVideo(result, true)'));
+  assert.ok(view.includes('startAnalysisForVideo(result, true, sourceUrl.trim())'));
+  assert.ok(view.includes('sourceUrl: sourceUrlForCaptions || undefined'));
   assert.ok(view.includes('autoExportClips'));
   assert.ok(installer.includes('FFmpeg-Builds/FFmpeg-Builds'));
   assert.doesNotMatch(installer, /yt-dlp/i);
