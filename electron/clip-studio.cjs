@@ -180,6 +180,10 @@ function resolveEffectFilter(requested, category) {
     tutorial: 'eq=contrast=1.07:saturation=1.07:brightness=0.003,unsharp=5:5:0.36:5:5:0.0',
     reaction: 'eq=contrast=1.10:saturation=1.17:brightness=0.003,unsharp=5:5:0.42:5:5:0.0,vignette=PI/6',
     vlog: 'eq=contrast=1.06:saturation=1.10:brightness=0.004,unsharp=3:3:0.30:3:3:0.0',
+    cinematic: 'eq=contrast=1.12:saturation=0.92:brightness=-0.006,vignette=PI/5',
+    warm: 'colorbalance=rs=0.04:gs=0.01:bs=-0.04,eq=contrast=1.06:saturation=1.12',
+    mono: 'hue=s=0,eq=contrast=1.12:brightness=0.002',
+    vintage: 'colorbalance=rs=0.06:gs=0.02:bs=-0.05,eq=saturation=0.82:contrast=1.05,vignette=PI/4',
     other: 'eq=contrast=1.04:saturation=1.06:brightness=0.002,unsharp=3:3:0.25:3:3:0.0',
   };
   return presets[key] ?? presets.other;
@@ -208,11 +212,31 @@ const OUTPUT_PROFILES = Object.freeze({
 function resolveOutputProfile(format) {
   return OUTPUT_PROFILES[String(format || '')] || null;
 }
-function buildCanvasFilter(width, height, framing = 'blur', effects = '', subtitleFilter = '') {
+function parseFrameRate(value) {
+  const parts = String(value || '').split('/').map(Number);
+  const rate = parts.length === 2 ? parts[0] / parts[1] : Number(parts[0]);
+  return Number.isFinite(rate) && rate >= 12 && rate <= 120 ? Math.round(rate) : 30;
+}
+function buildMotionFilter(width, height, preset = 'none', frameRate = 30) {
+  const key = ['none', 'slow-in', 'slow-out', 'punch-in'].includes(preset) ? preset : 'none';
+  if (key === 'none') return '';
+  const w = Math.round(clamp(width, 2, 7680, 1080) / 2) * 2;
+  const h = Math.round(clamp(height, 2, 7680, 1920) / 2) * 2;
+  const fps = Math.round(clamp(frameRate, 12, 120, 30));
+  const durationFrames = Math.max(1, Math.round(fps * 0.22));
+  const expressions = {
+    'slow-in': "min(1+on*0.00004,1.10)",
+    'slow-out': "max(1.0,1.10-on*0.00004)",
+    'punch-in': `if(lt(on,${durationFrames}),1+0.12*on/${durationFrames},1.12)`,
+  };
+  return `zoompan=z='${expressions[key]}':d=1:s=${w}x${h}:fps=${fps}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'`;
+}
+function buildCanvasFilter(width, height, framing = 'blur', effects = '', subtitleFilter = '', motionPreset = 'none', frameRate = 30) {
   const w = Math.round(clamp(width, 2, 3840, 1080) / 2) * 2;
   const h = Math.round(clamp(height, 2, 3840, 1920) / 2) * 2;
   const layout = ['blur', 'crop', 'fit'].includes(framing) ? framing : 'blur';
-  const finish = [effects, subtitleFilter].filter(Boolean).join(',');
+  const motionFilter = buildMotionFilter(w, h, motionPreset, frameRate);
+  const finish = [motionFilter, effects, subtitleFilter].filter(Boolean).join(',');
   const suffix = (finish ? ',' + finish : '') + '[v]';
   if (layout === 'crop') {
     return '[0:v]scale=' + w + ':' + h + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h + ',setsar=1' + suffix;
@@ -224,16 +248,17 @@ function buildCanvasFilter(width, height, framing = 'blur', effects = '', subtit
     '[0:v]scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2[fg];' +
     '[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1' + (finish ? ',' + finish : '') + '[v]';
 }
-function buildStreamerLayoutFilter(video, inset, effects = '', subtitleFilter = '') {
+function buildStreamerLayoutFilter(video, inset, effects = '', subtitleFilter = '', motionPreset = 'none', frameRate = 30) {
   const rect = cameraCropPixels(video, inset);
   if (!rect) return null;
   const { x, y, width, height } = rect;
+  const motionFilter = buildMotionFilter(1080, 1920, motionPreset, frameRate);
   const filters = [
     '[0:v]scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=20:10[bg]',
     '[0:v]delogo=x=' + x + ':y=' + y + ':w=' + width + ':h=' + height + ':show=0,scale=1080:1200:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1200:(ow-iw)/2:(oh-ih)/2:color=black[main]',
     '[0:v]crop=w=' + width + ':h=' + height + ':x=' + x + ':y=' + y + ',scale=920:560:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=920:560:(ow-iw)/2:(oh-ih)/2:color=black[cam]',
     '[bg][main]overlay=0:100[base]',
-    '[base][cam]overlay=80:1320,drawbox=x=78:y=1318:w=924:h=564:color=white@0.92:t=4' + (effects ? ',' + effects : '') + (subtitleFilter ? ',' + subtitleFilter : '') + '[v]',
+    '[base][cam]overlay=80:1320,drawbox=x=78:y=1318:w=924:h=564:color=white@0.92:t=4' + (motionFilter ? ',' + motionFilter : '') + (effects ? ',' + effects : '') + (subtitleFilter ? ',' + subtitleFilter : '') + '[v]',
   ];
   return filters.join(';');
 }
@@ -381,8 +406,8 @@ function removeOverlaps(rows) {
 }
 function visualSampleInterval(duration, requestedInterval = 5, maxFrames = 360) {
   const safeDuration = clamp(duration, 0.1, 60 * 60 * 24, 1);
-  const preferred = clamp(requestedInterval, 2, 20, 5);
-  const cap = Math.floor(clamp(maxFrames, 24, 480, 360));
+  const preferred = clamp(requestedInterval, 1, 20, 5);
+  const cap = Math.floor(clamp(maxFrames, 24, 960, 720));
   return Math.max(preferred, safeDuration / cap);
 }
 function createVisualCandidates(events, frames, duration, minSeconds, maxSeconds, profile = 'universal') {
@@ -516,7 +541,7 @@ function applyAudioAndFeedback(candidate, dynamics, feedbackBucket) {
   const audio = scoreAudioWindow(dynamics, candidate.start, candidate.end);
   const baseScore = Math.round(Math.max(0, Math.min(100, Number(candidate.score) || 0)));
   const preferenceAdjustment = calculateFeedbackAdjustment(feedbackBucket);
-  const audioScore = audio ? Math.round(baseScore * 0.88 + audio.score * 0.12) : baseScore;
+  const audioScore = audio ? Math.round(baseScore * 0.82 + audio.score * 0.18) : baseScore;
   const score = Math.max(0, Math.min(100, Math.round(audioScore + preferenceAdjustment)));
   const output = { ...candidate, editorialScore: baseScore, score,
     scoreSignals: { editorial: baseScore, ...(audio ? { audio: audio.score } : {}), ...(preferenceAdjustment ? { feedbackAdjustment: preferenceAdjustment } : {}) } };
@@ -935,7 +960,7 @@ class ClipStudioService {
     const tools = await this.status();
     if (!tools.tools.ffprobe.available) throw new Error('FFprobe fehlt. Bitte FFmpeg installieren oder ffprobe auswählen.');
     const data = await run(tools.tools.ffprobe.path, ['-v', 'error', '-show_entries',
-      'format=duration:stream=codec_type,width,height', '-of', 'json', path.resolve(file)], { timeout: 30000 });
+      'format=duration:stream=codec_type,width,height,avg_frame_rate,r_frame_rate', '-of', 'json', path.resolve(file)], { timeout: 30000 });
     const parsed = JSON.parse(data.stdout);
     const video = (parsed.streams || []).find(x => x.codec_type === 'video');
     const audio = (parsed.streams || []).some(x => x.codec_type === 'audio');
@@ -943,8 +968,9 @@ class ClipStudioService {
     if (!video || !Number.isFinite(duration) || duration <= 0) throw new Error('Kein lesbarer Videostream gefunden.');
     if (!audio) throw new Error('Das Video hat keinen Audiostream; Transkription ist nicht möglich.');
     const absolutePath = path.resolve(file);
+    const frameRate = parseFrameRate(video.avg_frame_rate || video.r_frame_rate);
     return { path: absolutePath, previewUrl: pathToFileURL(absolutePath).href, name: path.basename(file), duration,
-      width: Number(video.width) || 0, height: Number(video.height) || 0 };
+      width: Number(video.width) || 0, height: Number(video.height) || 0, frameRate };
   }
   defaultOutputDirectory() {
     return path.join(os.homedir(), 'Videos', 'TasseAI-Clips');
@@ -1002,6 +1028,7 @@ class ClipStudioService {
     }
     const id = crypto.randomUUID(), controller = new AbortController();
     const job = { id, video, status: 'running', segments: [], candidates: [], subtitleSource: null, controller, createdAt: Date.now(), visionModel, model,
+      contextLength: clamp(input.contextLength, 4096, 65536, 4096), maxTokens: clamp(input.maxTokens, 256, 16384, 4096),
       cameraObservations: [], cameraInset: null, sampledFrameCount: 0, visualSummaries: [], videoAnalysis: null,
       directory: path.join(this.root, 'jobs', id) };
     this.jobs.set(id, job); this.active.set(id, controller);
@@ -1153,7 +1180,7 @@ class ClipStudioService {
             ' Sekunden. Video: ' + job.video.name + '. Gesamtthema: ' + (job.videoAnalysis?.summary || 'nicht sicher bestimmt') +
             '. Kategorie: ' + (job.videoAnalysis?.category || profile) + '. Abschnitt ' + c.start.toFixed(1) + '–' + c.end.toFixed(1) +
             ' Sekunden. Wähle nur die stärksten eigenständigen Momente dieses Abschnitts.\nTRANSKRIPT:\n' + transcript }
-        ], clamp(input.contextLength, 4096, 16384, 4096), job.controller.signal, SCHEMA);
+        ], job.contextLength, job.controller.signal, SCHEMA, { maxTokens: job.maxTokens });
         const parsed = JSON.parse(String(raw).replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''));
         found.push(...normaliseRows(parsed.highlights, c, job.video.duration,
           clamp(input.minDuration, 15, 90, 20), clamp(input.maxDuration, 15, 90, 60)));
@@ -1206,14 +1233,14 @@ class ClipStudioService {
     return warnings.join(' ') || null;
   }
   async refineCandidateRanking(candidates, segments, requestedCount, job, emit) {
-    const poolLimit = Math.min(36, Math.max(12, Math.floor(requestedCount * 3)));
+    const poolLimit = Math.min(60, Math.max(12, Math.floor(requestedCount * 4)));
     const pool = selectDiverseCandidates(candidates, poolLimit, job.video.duration);
     if (!pool.length) return { candidates, reranked: 0, warning: null };
 
     const allowed = new Map(pool.map(candidate => [candidate.id, candidate]));
     const updates = new Map();
     const failures = [];
-    const batchSize = 8;
+    const batchSize = 6;
 
     for (let offset = 0; offset < pool.length; offset += batchSize) {
       if (job.controller.signal.aborted) throw new Error('Abgebrochen.');
@@ -1222,10 +1249,10 @@ class ClipStudioService {
         const context = segments
           .filter(segment => segment.end >= Math.max(0, candidate.start - 3)
             && segment.start <= Math.min(job.video.duration, candidate.end + 3))
-          .slice(0, 24)
+          .slice(0, 32)
           .map(segment => '[' + timestamp(segment.start).slice(0, 8) + '] ' + segment.text)
           .join('\n')
-          .slice(0, 900);
+          .slice(0, 1300);
         return {
           id: candidate.id,
           start: Number(candidate.start.toFixed(1)),
@@ -1259,7 +1286,7 @@ class ClipStudioService {
             'Antworte ausschließlich gemäß JSON-Schema.',
           ].join(' ') },
           { role: 'user', content: 'Vergleiche diese Kandidaten für das Video "' + job.video.name + '":\n' + JSON.stringify(payload) },
-        ], 4096, job.controller.signal, RANKING_SCHEMA, { keepAlive: '4m', maxTokens: 1100 });
+        ], job.contextLength, job.controller.signal, RANKING_SCHEMA, { keepAlive: '4m', maxTokens: Math.min(job.maxTokens, 4096) });
 
         const parsed = JSON.parse(String(raw).replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''));
         for (const row of Array.isArray(parsed.rankings) ? parsed.rankings : []) {
@@ -1286,12 +1313,11 @@ class ClipStudioService {
     return { candidates: rankedCandidates, reranked: updates.size, warning };
   }
   async describeVideoContext(segments, profile, job) {
-    const stride = Math.max(1, Math.ceil(segments.length / 70));
-    const sampled = sampleTranscriptForContext(segments, 70);
+    const sampled = sampleTranscriptForContext(segments, 90);
     const transcript = sampled
       .map(item => '[' + timestamp(item.start) + '] ' + item.text)
       .join('\n')
-      .slice(0, 9000);
+      .slice(0, 12000);
     const fallbackCategories = {
       gaming: 'gaming', podcast: 'podcast', reaction: 'reaction',
       tutorial: 'tutorial', universal: 'other',
@@ -1305,7 +1331,7 @@ class ClipStudioService {
           'Antworte ausschließlich nach JSON-Schema.',
         ].join(' ') },
         { role: 'user', content: 'Videodatei: ' + job.video.name + '\nAusgewählte Stellen aus dem zeitlich verteilten Transkript:\n' + transcript }
-      ], 4096, job.controller.signal, VIDEO_CONTEXT_SCHEMA, { keepAlive: '4m', maxTokens: 500 });
+      ], job.contextLength, job.controller.signal, VIDEO_CONTEXT_SCHEMA, { keepAlive: '4m', maxTokens: Math.min(job.maxTokens, 2048) });
       const parsed = JSON.parse(String(raw).replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''));
       const allowed = ['gaming', 'podcast', 'reaction', 'tutorial', 'vlog', 'other'];
       return {
@@ -1334,15 +1360,15 @@ class ClipStudioService {
     if (!model) return [];
     const frameDirectory = path.join(job.directory, 'visual-frames');
     await fs.mkdir(frameDirectory, { recursive: true });
-    const requestedInterval = clamp(input.frameInterval, 2, 20, 5);
-    const maxFrames = 360;
+    const requestedInterval = clamp(input.frameInterval, 1, 20, 5);
+    const maxFrames = 720;
     const interval = visualSampleInterval(job.video.duration, requestedInterval, maxFrames);
     const pattern = path.join(frameDirectory, 'frame-%04d.jpg');
     emit({ type: 'progress', stage: 'vision', message: 'Visuelle Analyse: bis zu ' + maxFrames + ' Schlüsselbilder, ungefähr alle ' + interval.toFixed(1) + ' Sekunden …' });
     try {
       await run(tools.tools.ffmpeg.path, [
         '-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
-        '-vf', 'fps=1/' + interval.toFixed(3) + ',scale=640:-2:force_divisible_by=2',
+        '-vf', 'fps=1/' + interval.toFixed(3) + ',scale=720:-2:force_divisible_by=2',
         '-frames:v', String(maxFrames), '-q:v', '5', pattern,
       ], { signal: job.controller.signal, timeout: 90 * 60 * 1000 });
       const names = (await fs.readdir(frameDirectory))
@@ -1374,7 +1400,7 @@ class ClipStudioService {
           const raw = await this.ollama.completeJson(model, [
             { role: 'system', content: system },
             { role: 'user', content: user, images },
-          ], 4096, job.controller.signal, VISUAL_SCHEMA, { keepAlive: '4m', maxTokens: 1200 });
+          ], job.contextLength, job.controller.signal, VISUAL_SCHEMA, { keepAlive: '4m', maxTokens: Math.min(job.maxTokens, 4096) });
           const parsed = JSON.parse(String(raw).replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''));
           if (parsed.summary) job.visualSummaries.push(String(parsed.summary).replace(/[\r\n]+/g, ' ').trim().slice(0, 260));
           for (const row of Array.isArray(parsed.camera_insets) ? parsed.camera_insets : []) {
@@ -1418,12 +1444,13 @@ class ClipStudioService {
     const st = await fs.lstat(output);
     if (!st.isDirectory() || st.isSymbolicLink()) throw new Error('Exportordner ungültig.');
     const tools = await this.status();
-    const allowedEffects = ['auto', 'none', 'gaming', 'podcast', 'tutorial', 'reaction', 'vlog'];
+    const allowedEffects = ['auto', 'none', 'gaming', 'podcast', 'tutorial', 'reaction', 'vlog', 'cinematic', 'warm', 'mono', 'vintage'];
     const effectPreset = allowedEffects.includes(input.effectPreset) ? input.effectPreset : 'auto';
     const effectFilter = resolveEffectFilter(effectPreset, job.videoAnalysis?.category || 'other');
     const format = input.format === 'original' ? 'original' : (resolveOutputProfile(input.format)?.id || 'vertical');
     const outputProfile = resolveOutputProfile(format);
     const framing = ['blur', 'crop', 'fit'].includes(input.framing) ? input.framing : 'blur';
+    const zoomPreset = ['none', 'slow-in', 'slow-out', 'punch-in'].includes(input.zoomPreset) ? input.zoomPreset : 'none';
     const subtitleStyle = ['tiktok', 'clean', 'boxed'].includes(input.subtitleStyle) ? input.subtitleStyle : 'tiktok';
     const renderQuality = ['draft', 'balanced', 'high'].includes(input.renderQuality) ? input.renderQuality : 'balanced';
     const qualityPresets = {
@@ -1433,6 +1460,7 @@ class ClipStudioService {
     };
     const quality = qualityPresets[renderQuality];
     const frameRate = ['30', '60'].includes(String(input.frameRate)) ? String(input.frameRate) : 'source';
+    const effectiveFrameRate = frameRate === 'source' ? (job.video.frameRate || 30) : Number(frameRate);
     const normalizeAudio = input.normalizeAudio !== false;
     const cameraInset = format === 'vertical' && framing === 'blur' && input.includeStreamerCam !== false ? job.cameraInset : null;
     const folder = path.join(output, 'TasseAI-Clips-' + new Date().toISOString().replace(/[:.]/g, '-'));
@@ -1472,16 +1500,16 @@ class ClipStudioService {
       for (let attempt = 0; attempt < 3 && !rendered; attempt += 1) {
         const subtitleFilter = useBurnedSubtitles ? requestedSubtitleFilter : '';
         const smartCameraFilter = useCameraLayout
-          ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, subtitleFilter)
+          ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, subtitleFilter, zoomPreset, effectiveFrameRate)
           : null;
         const regularOutputFilter = outputProfile
-          ? buildCanvasFilter(outputProfile.width, outputProfile.height, framing, effectFilter, subtitleFilter)
+          ? buildCanvasFilter(outputProfile.width, outputProfile.height, framing, effectFilter, subtitleFilter, zoomPreset, effectiveFrameRate)
           : '';
         const renderArgs = [...baseArgs];
         if (outputProfile) {
           renderArgs.push('-filter_complex', smartCameraFilter || regularOutputFilter, '-map', '[v]');
         } else {
-          const filters = [effectFilter, subtitleFilter].filter(Boolean).join(',');
+          const filters = [buildMotionFilter(job.video.width, job.video.height, zoomPreset, effectiveFrameRate), effectFilter, subtitleFilter].filter(Boolean).join(',');
           if (filters) renderArgs.push('-vf', filters);
           renderArgs.push('-map', '0:v:0');
         }
@@ -1534,7 +1562,7 @@ class ClipStudioService {
       await fs.writeFile(txtPath, description, 'utf8');
       result.push({ id: item.id, title: item.title, caption: item.caption, hashtags: item.hashtags, score: item.score,
         start: item.start, end: item.end, source: item.source || 'transcript', eventType: item.eventType || null,
-        effectPreset, effectCategory: job.videoAnalysis?.category || 'other',
+        effectPreset, zoomPreset, effectCategory: job.videoAnalysis?.category || 'other',
         outputFormat: outputProfile?.id || 'original', outputLabel: outputProfile?.label || 'Originalformat',
         framing: outputProfile ? framing : 'original', renderQuality, frameRate, normalizeAudio, subtitleStyle,
         cameraOverlayApplied, cameraOverlayWarning, cameraLocation: cameraOverlayApplied ? cameraInset?.location || null : null,
@@ -1550,7 +1578,7 @@ class ClipStudioService {
     await fs.writeFile(path.join(folder, 'TIKTOK-POSTPAKET.txt'), buildTikTokPostGuide(result, job.videoAnalysis), 'utf8');
     await fs.writeFile(path.join(folder, 'export.json'), JSON.stringify({
       source: job.video.name, format: outputProfile ? outputProfile.width + 'x' + outputProfile.height : 'original',
-      outputFormat: format, framing: outputProfile ? framing : 'original', renderQuality, frameRate, normalizeAudio, subtitleStyle,
+      outputFormat: format, framing: outputProfile ? framing : 'original', renderQuality, frameRate, normalizeAudio, subtitleStyle, zoomPreset,
       exportedAt: new Date().toISOString(), clips: result, videoAnalysis: job.videoAnalysis, subtitleSource: job.subtitleSource || null,
       cameraInsetDetected: Boolean(job.cameraInset), cameraOverlayRequested: input.includeStreamerCam !== false,
       effectPreset, resolvedEffectCategory: job.videoAnalysis?.category || 'other',
@@ -1560,4 +1588,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, subtitleCuesForRange, VIDEO_EXT };
+module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, subtitleCuesForRange, VIDEO_EXT };

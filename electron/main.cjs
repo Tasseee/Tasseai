@@ -346,7 +346,7 @@ function registerIpc() {
     const pcActionsRequested = input.pcActionsRequested === true;
     const autoResearch = !pcActionsRequested && mode !== 'research' && input.autoResearch === true;
     const id = cryptoId(); const controller = new AbortController(); activeChats.set(id, controller);
-    const opts = { model, mode, contextLength: Number(input.contextLength) || 4096, thinking: mode !== 'fast' || input.thinking === true, maxTokens: Number(input.maxTokens) || (mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
+    const opts = { model, mode, contextLength: Number(input.contextLength) || 4096, thinking: mode !== 'fast' || input.thinking === true, maxTokens: Math.max(256, Math.min(16384, Number(input.maxTokens) || (mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536))), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
     const onDelta = delta => send('tasse:chat:event', { type: 'delta', id, delta });
     if (mode === 'think') send('tasse:chat:event', { type: 'progress', id, progress: { stage: 'thinking', message: 'Tasse AI denkt über die Frage nach …' } });
     const onProgress = progress => send('tasse:chat:event', { type: 'progress', id, progress });
@@ -412,7 +412,8 @@ function registerIpc() {
       projectMemory: savedMemory,
       model,
       contextLength: Number(input.contextLength) || 4096,
-      maxSteps: Number(input.maxSteps) || 64,
+      maxTokens: Number(input.maxTokens) || 4096,
+      maxSteps: Number(input.maxSteps) || 248,
     }, event => send('tasse:agent:event', event)) };
   });
   handle('tasse:agent:cancel', async id => agent.cancel(requireText(id,'Agent-Lauf-ID',100)));
@@ -508,7 +509,8 @@ function registerIpc() {
     return multiAgent.start({
       workspaceId, task: requireText(input.task, 'Aufgabe', 20000), projectMemory: savedMemory,
       model, contextLength: Number(input.contextLength) || 4096,
-      maxSteps: Number(input.maxSteps) || 64,
+      maxTokens: Number(input.maxTokens) || 4096,
+      maxSteps: Number(input.maxSteps) || 248,
     }, event => send('tasse:agent:event', event));
   });
   handle('tasse:multiagent:cancel', async id => multiAgent.cancel(requireText(id, 'Multi-Agent-ID', 100)));

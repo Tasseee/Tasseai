@@ -731,7 +731,7 @@ class OllamaService {
         temperature: Number.isFinite(requestOptions.temperature) ? requestOptions.temperature : 0.12,
         top_p: 0.9,
         repeat_penalty: 1.03,
-        num_predict: clamp(requestOptions.maxTokens, 256, 4096, 4096),
+        num_predict: clamp(requestOptions.maxTokens, 256, 16384, 4096),
       },
     }, signal);
     const payload = await response.json();
@@ -1002,7 +1002,7 @@ function buildChatOptions(opts = {}) {
     temperature,
     top_p: profile.topP,
     repeat_penalty: 1.05,
-    num_predict: clamp(opts.maxTokens, 256, 8192, profile.maxTokens),
+    num_predict: clamp(opts.maxTokens, 256, 16384, profile.maxTokens),
   };
 }
 

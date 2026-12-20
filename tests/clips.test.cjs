@@ -100,6 +100,8 @@ test('cleanName entfernt ungültige Dateinamenzeichen', () => {
 
 
 test('visualSampleInterval respects the requested cadence and caps long recordings', () => {
+  assert.equal(visualSampleInterval(60, 1, 720), 1);
+  assert.equal(visualSampleInterval(3600, 1, 720), 5);
   assert.equal(visualSampleInterval(60, 2, 180), 2);
   assert.equal(visualSampleInterval(3600, 2, 180), 20);
   assert.equal(visualSampleInterval(3000, 2, 360), 3000 / 360, '50-minute videos get a denser frame sample than the old 180-frame cap');
@@ -275,7 +277,7 @@ test('Lokales Feedback bleibt klein, benötigt mehrere Entscheidungen und wirkt 
   assert.ok(Math.abs(calculateFeedbackAdjustment({ kept: 10, rejected: 0 })) <= 8);
 });
 
-test('Audio erhält nur 12 Prozent Gewicht und kann die redaktionelle Bewertung nicht ersetzen', () => {
+test('Audio erhält 18 Prozent Gewicht und kann die redaktionelle Bewertung nicht ersetzen', () => {
   const candidate = { start: 5, end: 9, score: 60, title: 'Ruhige Erklärung' };
   const dynamics = [
     { second: 5, rmsDb: -18, peakDb: -12, score: 0 },
@@ -285,7 +287,7 @@ test('Audio erhält nur 12 Prozent Gewicht und kann die redaktionelle Bewertung 
   ];
   const result = applyAudioAndFeedback(candidate, dynamics, null);
   assert.equal(result.editorialScore, 60);
-  assert.ok(result.score >= 60 && result.score <= 72);
+  assert.ok(result.score >= 60 && result.score <= 78);
   assert.equal(result.scoreSignals.editorial, 60);
   assert.ok(result.scoreSignals.audio >= 0 && result.scoreSignals.audio <= 100);
 });

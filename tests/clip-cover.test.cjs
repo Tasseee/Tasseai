@@ -40,8 +40,11 @@ test('Clip Studio previews the actual cover image and can copy the post text', (
   assert.match(view, /src=\{video\.previewUrl\}/);
   assert.match(view, /clip-edit-workspace/);
   assert.match(view, /Schnittstart feinjustieren/);
+  assert.match(view, /previewZoom/);
   assert.match(view, /9:16 · TikTok \/ Reels \/ Shorts/);
   assert.match(view, /Renderqualität/);
+  assert.match(view, /Sanfter Zoom-in/);
+  assert.match(view, /Cinematic/);
   assert.match(view, /Cover-Bildzeitpunkt/);
   assert.match(view, /Caption \+ Hashtags kopieren/);
   assert.ok(view.includes('const prepareTikTokUpload'));

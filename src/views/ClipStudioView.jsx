@@ -64,6 +64,7 @@ export default function ClipStudioView({ health }) {
   const [videoAnalysis, setVideoAnalysis] = useState(null);
   const [includeStreamerCam, setIncludeStreamerCam] = useState(true);
   const [effectPreset, setEffectPreset] = useState('auto');
+  const [zoomPreset, setZoomPreset] = useState('slow-in');
   const [selected, setSelected] = useState([]);
   const [exports, setExports] = useState([]);
   const [outputDirectory, setOutputDirectory] = useState('');
@@ -220,7 +221,8 @@ export default function ClipStudioView({ health }) {
       clipCount: Number(clipCount),
       minDuration: automatic ? 20 : Number(minDuration),
       maxDuration: automatic ? 60 : Number(maxDuration),
-      contextLength: 4096,
+      contextLength: Number(localStorage.getItem('tasse.context') || 4096),
+      maxTokens: Number(localStorage.getItem('tasse.maxTokens') || 4096),
       visual: visualEnabled && (!automatic || visionModelReady),
       visionModel,
       frameInterval: Number(frameInterval),
@@ -408,6 +410,7 @@ export default function ClipStudioView({ health }) {
           edits: {},
           includeStreamerCam: true,
           effectPreset: 'auto',
+          zoomPreset: 'slow-in',
         }).then(result => {
           setExports(result?.clips || []);
           setOutputDirectory(result?.outputDirectory || '');
@@ -473,6 +476,10 @@ export default function ClipStudioView({ health }) {
     previewPosition >= cue.start && previewPosition < cue.end
   );
   const editorClipLength = Math.max(0.1, editorEnd - editorStart);
+  const editorProgress = Math.max(0, Math.min(1, (previewPosition - editorStart) / editorClipLength));
+  const previewZoom = zoomPreset === 'slow-in' ? 1 + 0.10 * editorProgress
+    : zoomPreset === 'slow-out' ? 1.10 - 0.10 * editorProgress
+      : zoomPreset === 'punch-in' ? (editorProgress < 0.22 ? 1 + 0.12 * editorProgress / 0.22 : 1.12) : 1;
 
   useEffect(() => {
     const element = previewRef.current;
@@ -542,7 +549,7 @@ export default function ClipStudioView({ health }) {
     if (!jobId || !selected.length || busy) return;
     setBusy(true); setError(''); setProgress('Export wird vorbereitet …'); setOutputDirectory('');
     try {
-      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, framing, subtitleStyle, renderQuality, frameRate: exportFps, normalizeAudio, burnSubtitles, edits: candidateEdits, includeStreamerCam, effectPreset });
+      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, framing, subtitleStyle, renderQuality, frameRate: exportFps, normalizeAudio, burnSubtitles, edits: candidateEdits, includeStreamerCam, effectPreset, zoomPreset });
       if (result) {
         setExports(result.clips || []);
         setOutputDirectory(result.outputDirectory || '');
@@ -740,6 +747,8 @@ export default function ClipStudioView({ health }) {
               <option value="reaction">Reaction</option>
               <option value="tutorial">Tutorial</option>
               <option value="vlog">Vlog</option>
+              <option value="cinematic">Cinematic</option><option value="warm">Warm</option>
+              <option value="mono">Schwarz-Weiß</option><option value="vintage">Vintage</option>
               <option value="none">Ohne Farb-Effekte</option>
             </select>
           </label>
@@ -748,6 +757,7 @@ export default function ClipStudioView({ health }) {
               {[...new Set([visionModel, ...visionModels, 'qwen2.5vl:3b'])].map(name => <option key={name} value={name}>{name}{knownModels.includes(name) ? ' · installiert' : ' · nicht installiert'}</option>)}
             </select></label>
             <label><span>Bildabstand</span><select value={frameInterval} onChange={e => setFrameInterval(e.target.value)}>
+              <option value="1">1 Sekunde · sehr genau, rechenintensiv</option>
               <option value="2">2 Sekunden · genauer, langsamer</option>
               <option value="5">5 Sekunden · empfohlen</option>
               <option value="8">8 Sekunden · schneller</option>
@@ -809,11 +819,12 @@ export default function ClipStudioView({ health }) {
                   <video ref={previewRef} src={video.previewUrl} controls preload="metadata"
                     onLoadedMetadata={() => seekPreview(editorStart)}
                     onTimeUpdate={handlePreviewTime}
+                    style={{ transform: `scale(${previewZoom.toFixed(3)})`, transformOrigin: 'center center' }}
                     aria-label="Lokale Videovorschau"/>
                   {burnSubtitles && previewSubtitleCue && <div className={'clip-preview-caption-overlay clip-caption-' + subtitleStyle} aria-live="off">{previewSubtitleCue.text}</div>}
                 </div>
                 <div className="clip-preview-meta"><span>Originalvorschau</span><strong>{formatDuration(previewPosition)} / {formatDuration(video.duration)}</strong></div>
-                <small className="clip-preview-note">Die Vorschau zeigt das Quellvideo. Hochformat, Effekte und eingebrannte Untertitel werden beim Export in voller Qualität angewendet.</small>
+                <small className="clip-preview-note">Die Vorschau zeigt den gewählten Zoom-Verlauf live. Farblook, Zielformat und eingebrannte Untertitel werden beim Export gerendert.</small>
               </div>
               <div className="clip-trim-panel">
                 <div className="clip-trim-title"><strong>{candidateValue(editorCandidate, 'title')}</strong><span>{formatDuration(Math.max(0, editorEnd - editorStart))} Schnittlänge</span></div>
@@ -858,6 +869,12 @@ export default function ClipStudioView({ health }) {
                 <option value="crop">Bild formatfüllend beschneiden</option>
                 <option value="fit">Ganzes Bild mit Balken zeigen</option>
               </select></label>
+              <label><span>Bewegung / Zoom</span><select value={zoomPreset} onChange={event => setZoomPreset(event.target.value)}>
+                <option value="none">Kein Zoom</option>
+                <option value="slow-in">Sanfter Zoom-in</option>
+                <option value="slow-out">Sanfter Zoom-out</option>
+                <option value="punch-in">Kurzer Punch-in</option>
+              </select></label>
               <label><span>Untertitel-Design</span><select value={subtitleStyle} onChange={event => setSubtitleStyle(event.target.value)} disabled={!burnSubtitles}>
                 <option value="tiktok">Creator Bold · groß & deutlich</option>
                 <option value="clean">Clean · dezent und klar</option>
@@ -877,7 +894,9 @@ export default function ClipStudioView({ health }) {
                 <option value="auto">Automatisch passend</option>
                 <option value="gaming">Gaming</option><option value="podcast">Podcast / Stream</option>
                 <option value="reaction">Reaction</option><option value="tutorial">Tutorial</option>
-                <option value="vlog">Vlog</option><option value="none">Ohne Farb-Effekte</option>
+                <option value="vlog">Vlog</option><option value="cinematic">Cinematic</option>
+                <option value="warm">Warm</option><option value="mono">Schwarz-Weiß</option><option value="vintage">Vintage</option>
+                <option value="none">Ohne Farb-Effekte</option>
               </select></label>
               <label className="clip-export-toggle"><input type="checkbox" checked={burnSubtitles} onChange={event => setBurnSubtitles(event.target.checked)}/><span><strong>Untertitel einbrennen</strong><small>Immer sichtbar, zusätzlich als SRT exportiert</small></span></label>
               <label className="clip-export-toggle"><input type="checkbox" checked={normalizeAudio} onChange={event => setNormalizeAudio(event.target.checked)}/><span><strong>Sprachlautstärke angleichen</strong><small>Verhindert starke Lautstärkesprünge zwischen Clips</small></span></label>
@@ -903,7 +922,7 @@ export default function ClipStudioView({ health }) {
                     ['Tempo', 'pacing'],
                     ['Eigenständig', 'standalone'],
                   ].map(([label, key]) => <span key={key}><small>{label}</small><strong>{item.scoreFactors[key]}/100</strong></span>)}
-                  {Number.isFinite(item.scoreSignals?.audio) && <span><small>Audio-Dynamik · 12 % Gewichtung</small><strong>{item.scoreSignals.audio}/100</strong></span>}
+                  {Number.isFinite(item.scoreSignals?.audio) && <span><small>Audio-Dynamik · 18 % Gewichtung</small><strong>{item.scoreSignals.audio}/100</strong></span>}
                 </div>
                 {item.scoreNote && <p>{item.scoreNote}</p>}
               </details>}

@@ -160,7 +160,7 @@ test('coding agent supports bounded multi-file proposal batches', () => {
   assert.equal(batchSchema.properties.actions.minItems, 2);
   assert.equal(batchSchema.properties.actions.maxItems, MAX_BATCH_PROPOSALS);
   assert.equal(MAX_BATCH_PROPOSALS, 4);
-  assert.equal(MAX_STEPS, 64);
+  assert.equal(MAX_STEPS, 248);
   const parsed = parseAction(JSON.stringify({
     tool: 'propose_batch',
     actions: [

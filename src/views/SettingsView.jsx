@@ -12,6 +12,7 @@ const MODEL_CATALOG = [
 
 export default function SettingsView({ health, onRefresh, onOpenSetup }) {
   const [context, setContext] = useState(localStorage.getItem('tasse.context') || '4096');
+  const [maxTokens, setMaxTokens] = useState(localStorage.getItem('tasse.maxTokens') || '4096');
   const [pulling, setPulling] = useState(null);
   const [pullStatus, setPullStatus] = useState('');
   const [pullPercent, setPullPercent] = useState(0);
@@ -29,6 +30,10 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
   const setContextValue = value => {
     setContext(value);
     localStorage.setItem('tasse.context', value);
+  };
+  const setMaxTokensValue = value => {
+    setMaxTokens(value);
+    localStorage.setItem('tasse.maxTokens', value);
   };
 
   const handlePullEvent = useCallback(event => {
@@ -149,6 +154,15 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
               <option value="16384">16.384 Tokens – stärkere Hardware</option>
               <option value="32768">32.768 Tokens – viel RAM/VRAM erforderlich</option>
               <option value="65536">65.536 Tokens – High-End-Hardware</option>
+            </select>
+          </div>
+          <div className="setting-row">
+            <div><strong>Maximale Antwort-Tokens</strong><small>Begrenzt, wie lang Chat, Recherche, Coding und Videoanalyse antworten dürfen. Mehr Tokens benötigen mehr Arbeitsspeicher.</small></div>
+            <select value={maxTokens} onChange={event => setMaxTokensValue(event.target.value)}>
+              <option value="2048">2.048 Tokens</option>
+              <option value="4096">4.096 Tokens</option>
+              <option value="8192">8.192 Tokens · mehr Speicher</option>
+              <option value="16384">16.384 Tokens · sehr hoher Speicherbedarf</option>
             </select>
           </div>
           <div className="privacy-card"><ShieldCheck size={17}/><div><strong>Keine externen LLM-APIs</strong><p>Chat, Coding und Agenten laufen über Ollama auf 127.0.0.1. Deep Research nutzt öffentliche Websuche; es wird kein Cloud-KI-Modell aufgerufen.</p></div></div>

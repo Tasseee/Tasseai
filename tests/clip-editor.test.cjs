@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCandidateEdit, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildStreamerLayoutFilter, buildTikTokPostGuide, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, subtitleCuesForRange } = require('../electron/clip-studio.cjs');
+const { applyCandidateEdit, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildTikTokPostGuide, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, subtitleCuesForRange } = require('../electron/clip-studio.cjs');
 
 const candidate = {
   id: 'clip-1', start: 10, end: 35, title: 'Alter Titel',
@@ -80,6 +80,10 @@ test('effect presets are selected from the detected video category', () => {
   assert.match(resolveEffectFilter('auto', 'gaming'), /saturation=1\.16/);
   assert.match(resolveEffectFilter('auto', 'podcast'), /saturation=1\.04/);
   assert.equal(resolveEffectFilter('none', 'gaming'), '');
+  assert.match(resolveEffectFilter('cinematic', 'gaming'), /vignette/);
+  assert.match(resolveEffectFilter('warm', 'gaming'), /colorbalance/);
+  assert.match(resolveEffectFilter('mono', 'gaming'), /hue=s=0/);
+  assert.match(resolveEffectFilter('vintage', 'gaming'), /saturation=0\.82/);
   assert.match(resolveEffectFilter('auto', 'unknown'), /contrast=1\.04/);
 });
 
@@ -125,12 +129,25 @@ test('export profiles define real platform dimensions and reject unknown profile
   assert.equal(resolveOutputProfile('unknown'), null);
 });
 
+test('motion presets generate real centered FFmpeg zoompan filters with source-aware FPS', () => {
+  assert.equal(buildMotionFilter(1080, 1920, 'none', 30), '');
+  assert.match(buildMotionFilter(1080, 1920, 'slow-in', 30), /zoompan=z='min\(1\+on\*0\.00004,1\.10\)'/);
+  assert.match(buildMotionFilter(1080, 1920, 'slow-out', 60), /fps=60/);
+  assert.match(buildMotionFilter(1920, 1080, 'punch-in', 30), /if\(lt\(on,7\),1\+0\.12\*on\/7,1\.12\)/);
+  assert.equal(parseFrameRate('60000/1001'), 60);
+  assert.equal(parseFrameRate('0/0'), 30);
+});
+
 test('canvas layouts render crop, fit and blur modes at the exact requested dimensions', () => {
   const crop = buildCanvasFilter(1080, 1920, 'crop', 'eq=contrast=1.1', 'subtitles=filename=captions.srt');
   assert.match(crop, /scale=1080:1920:force_original_aspect_ratio=increase/);
   assert.match(crop, /crop=1080:1920/);
   assert.ok(crop.includes('eq=contrast=1.1'));
   assert.ok(crop.includes('subtitles=filename=captions.srt'));
+
+  const zoom = buildCanvasFilter(1080, 1920, 'crop', '', '', 'punch-in', 60);
+  assert.match(zoom, /zoompan=/);
+  assert.match(zoom, /fps=60/);
 
   const fit = buildCanvasFilter(1080, 1080, 'fit');
   assert.match(fit, /scale=1080:1080:force_original_aspect_ratio=decrease/);
