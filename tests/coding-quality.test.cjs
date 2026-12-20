@@ -289,3 +289,109 @@ test('one multi-file response creates separately reviewed proposals for every re
   assert.ok(emitted.some(event => event.type === 'complete'));
   assert.equal(outputs.length, 0);
 });
+
+
+test('explicit auto-check mode runs only allow-listed tests and feeds real results back into the agent', async () => {
+  const planSteps = ['Projektkonfiguration prüfen', 'Tests ausführen', 'Testergebnis bewerten'];
+  const outputs = [
+    { kind: 'plan', steps: planSteps },
+    { tool: 'propose_terminal', command: 'npm test', cwd: '.' },
+    { tool: 'finish', summary: 'Die vorhandenen Projekttests wurden erfolgreich ausgeführt.' },
+    {
+      ready: true,
+      planChecks: planSteps.map((_, step) => ({
+        step,
+        status: 'complete',
+        evidence: 'Die Projekttests wurden ausgeführt und ihr Exit-Code wurde geprüft.',
+        files: ['package.json'],
+      })),
+      missingRequirements: [],
+      nextActions: [],
+      verificationPending: [],
+      summary: 'Die Tests wurden erfolgreich ausgeführt und ausgewertet.',
+    },
+  ];
+  const calls = [];
+  const executions = [];
+  const emitted = [];
+  const workspaces = {
+    get: () => ({ id: 'workspace-test' }),
+    tree: async () => [{ kind: 'file', relativePath: 'package.json', size: 38 }],
+    read: async () => ({
+      relativePath: 'package.json',
+      content: '{"scripts":{"test":"node --test"}}',
+      size: 38,
+      revision: 'package-revision',
+    }),
+    resolveDirectory: async () => ({ relativePath: '.', absolutePath: '/workspace-test' }),
+  };
+  const ollama = {
+    completeJson: async (_model, messages) => {
+      calls.push(messages);
+      const next = outputs.shift();
+      if (!next) throw new Error('Unerwarteter zusätzlicher Modellaufruf.');
+      return JSON.stringify(next);
+    },
+  };
+  const runner = async (command, cwd, timeout) => {
+    executions.push({ command, cwd, timeout });
+    return { exitCode: 0, stdout: '237 Tests bestanden.', stderr: '', timedOut: false };
+  };
+  const agent = new AgentService(workspaces, {}, ollama, runner);
+  await agent.execute('auto-test-run', {
+    workspaceId: 'workspace-test',
+    task: 'Prüfe die vorhandenen Tests im Projekt und berichte den Status.',
+    model: 'test-model',
+    contextLength: 4096,
+    maxTokens: 4096,
+    maxSteps: 12,
+    autoRunChecks: true,
+  }, event => emitted.push(event), new AbortController().signal);
+
+  assert.deepEqual(executions, [{ command: 'npm test', cwd: '/workspace-test', timeout: 300000 }]);
+  assert.ok(emitted.some(event => event.type === 'terminal_started' && event.automatic));
+  assert.ok(emitted.some(event => event.type === 'terminal_result' && event.exitCode === 0 && event.automatic));
+  const reviewMessages = calls.at(-1);
+  assert.ok(reviewMessages.some(message => String(message.content).includes('"passed":true')));
+  assert.ok(emitted.some(event => event.type === 'complete'));
+  assert.equal(outputs.length, 0);
+});
+
+test('auto-check mode does not execute commands outside the fixed npm test/build allow-list', async () => {
+  const emitted = [];
+  const executions = [];
+  const outputs = [
+    { kind: 'plan', steps: ['Projekt prüfen', 'Erlaubte Befehle prüfen', 'Status berichten'] },
+    { tool: 'propose_terminal', command: 'node --version', cwd: '.' },
+    { tool: 'finish', summary: 'Der erlaubte Vorschlag wurde vorbereitet.' },
+    {
+      ready: true,
+      planChecks: [
+        { step: 0, status: 'complete', evidence: 'Projektkonfiguration wurde gelesen.', files: ['package.json'] },
+        { step: 1, status: 'complete', evidence: 'Nur freigegebene Befehle wurden geprüft.', files: ['package.json'] },
+        { step: 2, status: 'complete', evidence: 'Der Vorschlag blieb bis zur Nutzerfreigabe offen.', files: ['package.json'] },
+      ],
+      missingRequirements: [], nextActions: [],
+      verificationPending: ['node --version ist nur vorgeschlagen und wurde nicht ausgeführt.'],
+      summary: 'Der nicht freigegebene automatische Befehl wurde als Vorschlag belassen.',
+    },
+  ];
+  const agent = new AgentService({
+    get: () => ({ id: 'workspace-test' }),
+    tree: async () => [{ kind: 'file', relativePath: 'package.json', size: 38 }],
+    read: async () => ({ relativePath: 'package.json', content: '{"scripts":{"test":"node --test"}}', size: 38, revision: 'package-revision' }),
+    resolveDirectory: async () => ({ relativePath: '.', absolutePath: '/workspace-test' }),
+  }, {}, {
+    completeJson: async () => JSON.stringify(outputs.shift()),
+  }, async (...args) => { executions.push(args); return { exitCode: 0 }; });
+
+  await agent.execute('auto-test-allow-list', {
+    workspaceId: 'workspace-test',
+    task: 'Prüfe die erlaubten Projektbefehle und berichte den Status.',
+    model: 'test-model', contextLength: 4096, maxTokens: 4096, maxSteps: 12, autoRunChecks: true,
+  }, event => emitted.push(event), new AbortController().signal);
+
+  assert.equal(executions.length, 0);
+  assert.ok(emitted.some(event => event.type === 'terminal_proposal' && event.proposal.command === 'node --version'));
+  assert.ok(!emitted.some(event => event.type === 'terminal_result'));
+});
