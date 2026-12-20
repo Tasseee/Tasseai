@@ -133,7 +133,9 @@ export default function CodingView({ health }) {
   const [agentModel, setAgentModel] = useState(localStorage.getItem('tasse.codingModel') || 'auto');
   const [showAgentDetails, setShowAgentDetails] = useState(true);
   const [multiAgentMode, setMultiAgentMode] = useState(false);
-  const [agentSteps, setAgentSteps] = useState(localStorage.getItem('tasse.codingSteps') || '248');
+  const [agentSteps, setAgentSteps] = useState(localStorage.getItem('tasse.codingSteps') || '1000');
+  const [agentDuration, setAgentDuration] = useState(localStorage.getItem('tasse.codingDuration') || '7200000');
+  const [autoRunChecks, setAutoRunChecks] = useState(localStorage.getItem('tasse.autoRunChecks') === 'true');
   const [activeRunType, setActiveRunType] = useState('single');
   const [projectMemory, setProjectMemory] = useState([]);
   const [memoryDraft, setMemoryDraft] = useState('');
@@ -318,7 +320,7 @@ export default function CodingView({ health }) {
     setError(''); setNotice(''); setEvents([]); setBusy(true); pendingRun.current = true; activeRunRef.current = null;
     recordProjectActivity({ type: 'Aufgabe gestartet', detail: task.slice(0, 160), task });
     try {
-      const payload = { workspaceId: workspace.id, task, model: resolvedAgentModel, contextLength: Number(localStorage.getItem('tasse.context') || 4096), maxTokens: Number(localStorage.getItem('tasse.maxTokens') || 4096), maxSteps: Number(agentSteps) || 248, workspaceName: workspace.displayName };
+      const payload = { workspaceId: workspace.id, task, model: resolvedAgentModel, contextLength: Number(localStorage.getItem('tasse.context') || 4096), maxTokens: Number(localStorage.getItem('tasse.maxTokens') || 4096), maxSteps: Number(agentSteps) || 1000, maxDurationMs: Number(agentDuration) || 7200000, autoRunChecks, workspaceName: workspace.displayName };
       const result = multiAgentMode ? await window.tasse.startMultiAgent(payload) : await window.tasse.startAgent(payload);
       setActiveRunType(multiAgentMode ? 'multi' : 'single');
       if (runEndedEarly.current.has(result.id)) {
@@ -331,7 +333,7 @@ export default function CodingView({ health }) {
       }
     } catch (e) { pendingRun.current = false; setError(e.message || 'Coding-Agent konnte nicht gestartet werden.'); }
     finally { setBusy(false); }
-  }, [activeRun, agentTask, debugDetails, busy, health?.ok, multiAgentMode, agentSteps, recordProjectActivity, resolvedAgentModel, workspace]);
+  }, [activeRun, agentTask, debugDetails, busy, health?.ok, multiAgentMode, agentSteps, agentDuration, autoRunChecks, recordProjectActivity, resolvedAgentModel, workspace]);
 
   const createTemplate = useCallback(async (template) => {
     if (!workspace || busy || activeRun) return;
@@ -638,11 +640,19 @@ export default function CodingView({ health }) {
               </select></div>}
               <label className="multi-agent-toggle"><input type="checkbox" checked={multiAgentMode} onChange={event => setMultiAgentMode(event.target.checked)} disabled={Boolean(activeRun)}/> <Users size={13}/> Multi-Agent (Planner → Implementer → Reviewer)</label>
               <div className="agent-model-row"><label htmlFor="agent-steps">Maximale Arbeitsschritte</label><select id="agent-steps" value={agentSteps} onChange={event => { setAgentSteps(event.target.value); localStorage.setItem('tasse.codingSteps', event.target.value); }} disabled={Boolean(activeRun)}>
-                <option value="48">48 · kürzere Aufgaben</option>
-                <option value="96">96 · größere Aufgaben</option>
-                <option value="160">160 · sehr große Aufgaben</option>
-                <option value="248">248 · Maximum</option>
+                <option value="248">248 · normale große Aufgaben</option>
+                <option value="500">500 · sehr große Projekte</option>
+                <option value="750">750 · lange Aufgaben</option>
+                <option value="1000">1.000 · Maximum</option>
               </select></div>
+              <div className="agent-model-row"><label htmlFor="agent-duration">Maximale Laufzeit</label><select id="agent-duration" value={agentDuration} onChange={event => { setAgentDuration(event.target.value); localStorage.setItem('tasse.codingDuration', event.target.value); }} disabled={Boolean(activeRun)}>
+                <option value="900000">15 Minuten</option>
+                <option value="1800000">30 Minuten</option>
+                <option value="3600000">1 Stunde</option>
+                <option value="7200000">2 Stunden · Maximum</option>
+              </select></div>
+              <label className="multi-agent-toggle auto-check-toggle"><input type="checkbox" checked={autoRunChecks} onChange={event => { setAutoRunChecks(event.target.checked); localStorage.setItem('tasse.autoRunChecks', String(event.target.checked)); }} disabled={Boolean(activeRun)}/> <ShieldCheck size={13}/> Tests und Builds automatisch ausführen</label>
+              <small className="agent-batch-hint auto-check-hint">Nur die festen Befehle <code>npm test</code> und <code>npm run build</code> werden automatisch gestartet. Sie führen Projekt-Scripts mit deinen normalen Windows-Rechten aus und sind keine Sandbox. Alle anderen PC-/Terminal-Aktionen benötigen weiterhin deine Freigabe. Standardmäßig aus.</small>
               <textarea value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Was soll Tasse AI in deinem Projekt erledigen? Zum Beispiel: Analysiere den Fehler, finde alle betroffenen Stellen, repariere ihn und schlage passende Tests vor …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
               <small className="agent-batch-hint">Größere Aufgaben dürfen mehrere Dateien enthalten. Jede Änderung bleibt ein eigener Vorschlag mit separater Prüfung.</small>
               <div className="agent-compose-footer"><span><ShieldCheck size={12}/> Änderungen werden erst nach deiner Freigabe übernommen.</span><button className="run-agent" disabled={!workspace || !agentTask.trim() || Boolean(activeRun) || busy || !health?.ok || !agentModelAvailable} onClick={runAgent}><Sparkles size={14}/>{activeRun ? 'Agent arbeitet …' : !agentModelAvailable ? 'Coding-Modell fehlt' : 'Aufgabe starten'}</button></div>
