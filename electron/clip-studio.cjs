@@ -273,7 +273,7 @@ function buildCanvasFilter(width, height, framing = 'blur', effects = '', subtit
   const motionFilter = buildMotionFilter(w, h, motionPreset, frameRate);
   const finish = [motionFilter, effects, subtitleFilter].filter(Boolean).join(',');
   const suffix = (finish ? ',' + finish : '') + '[v]';
-  if (layout === 'crop') {
+  if (layout === 'crop' || (layout === 'blur' && reframeCenter)) {
     const cx = clamp(reframeCenter?.x, 0.08, 0.92, 0.5).toFixed(5);
     const cy = clamp(reframeCenter?.y, 0.08, 0.92, 0.5).toFixed(5);
     const cropX = "x='max(0,min(iw-" + w + "," + cx + "*iw-" + w / 2 + "))'";
@@ -729,6 +729,9 @@ function createPacingEditList(segments, start, end, options = {}) {
     const cutStart = gapStart + keepPause / 2;
     const cutEnd = gapEnd - keepPause / 2;
     if (cutEnd - cutStart >= 0.65) gaps.push({ start: cutStart - start, end: cutEnd - start });
+  }
+  if (gaps.length > 39) {
+    return { ranges: [{ start: 0, end: duration }], cutCount: 0, removedSeconds: 0 };
   }
   const ranges = [];
   let cursor = 0;
@@ -1721,7 +1724,7 @@ class ClipStudioService {
         const subtitleFilter = useBurnedSubtitles ? requestedSubtitleFilter : '';
         const filterInput = pacingFilter ? '[vbase]' : '[0:v]';
         const cameraInputs = pacingFilter ? '[vbase]' : '[0:v]';
-        const subjectCenter = format !== 'original' && framing === 'crop'
+        const subjectCenter = format !== 'original'
           ? aggregateSubjectCenter(job.subjectObservations, item.start, item.end) : null;
         const smartCameraFilter = useCameraLayout
           ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, subtitleFilter, zoomPreset, effectiveFrameRate, cameraInputs)
@@ -1798,7 +1801,7 @@ class ClipStudioService {
         cameraOverlayApplied, cameraOverlayWarning, cameraLocation: cameraOverlayApplied ? cameraInset?.location || null : null,
         burnedInSubtitles, subtitleWarning, assFileName: assCaptions ? path.basename(assPath) : null,
         jumpCutsApplied: Boolean(pacing.cutCount), jumpCutCount: pacing.cutCount, removedSilenceSeconds: pacing.removedSeconds,
-        smartReframeApplied: Boolean(subjectCenter && format !== 'original' && framing === 'crop' && !smartCameraFilter),
+        smartReframeApplied: Boolean(subjectCenter && format !== 'original' && !smartCameraFilter),
         fileName: path.basename(videoPath), coverFileName: path.basename(coverPath),
         coverSource: typeof item.coverTime === 'number' && Number.isFinite(item.coverTime) ? 'visual-highlight' : 'clip-still',
         coverAtSeconds: coverAt,
