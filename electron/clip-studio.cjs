@@ -1111,6 +1111,188 @@ function buildKaraokeAss(segments, start, end, ranges, style = 'tiktok') {
   }
   return lines.join('\n') + '\n';
 }
+function buildKaraokeAssFromWords(wordSegments, start, end, ranges, style = 'tiktok') {
+  const list = Array.isArray(ranges) && ranges.length ? ranges : [{ start: 0, end: end - start }];
+  const styles = {
+    tiktok: 'Style: Default,Arial,64,&H00FFFFFF,&H0000FFFF,&H00101018,&H80000000,-1,0,0,0,100,100,0,0,1,5,1,2,110,110,390,1',
+    clean: 'Style: Default,Arial,56,&H00FFFFFF,&H0000E8FF,&H00101018,&H80000000,-1,0,0,0,100,100,0,0,1,3,1,2,100,100,320,1',
+    boxed: 'Style: Default,Arial,60,&H00FFFFFF,&H0000AAFF,&H00101018,&H900B0D14,-1,0,0,0,100,100,0,0,3,8,0,2,120,120,340,1',
+  };
+  const safeStyle = Object.prototype.hasOwnProperty.call(styles, style) ? style : 'tiktok';
+  const lines = [
+    '[Script Info]', 'ScriptType: v4.00+', 'WrapStyle: 2', 'ScaledBorderAndShadow: yes', 'PlayResX: 1080', 'PlayResY: 1920', '',
+    '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    styles[safeStyle], '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  ];
+  const escape = value => String(value).replace(/\\/g, '\\\\').replace(/[{}]/g, '').replace(/\r?\n/g, ' ');
+  let offset = 0;
+  for (const range of list) {
+    const absoluteStart = start + range.start, absoluteEnd = start + range.end;
+    const tokens = (Array.isArray(wordSegments) ? wordSegments : [])
+      .filter(row => Number.isFinite(Number(row?.start)) && Number.isFinite(Number(row?.end))
+        && Number(row.end) > absoluteStart && Number(row.start) < absoluteEnd && String(row.text || '').trim())
+      .map(row => ({
+        start: Math.max(absoluteStart, Number(row.start)),
+        end: Math.min(absoluteEnd, Number(row.end)),
+        text: String(row.text || '').trim(),
+      }))
+      .sort((a, b) => a.start - b.start);
+    const phrases = [];
+    let phrase = [], phraseChars = 0;
+    const flush = () => { if (phrase.length) phrases.push(phrase); phrase = []; phraseChars = 0; };
+    for (const token of tokens) {
+      const punctuationOnly = /^[,.;:!?…)\]}]+$/u.test(token.text);
+      const previous = phrase[phrase.length - 1];
+      if (punctuationOnly && previous) {
+        previous.text += token.text;
+        previous.end = Math.max(previous.end, token.end);
+        continue;
+      }
+      const gap = previous ? token.start - previous.end : 0;
+      const endsSentence = previous && /[.!?…]$/u.test(previous.text);
+      if (previous && (gap > 0.55 || endsSentence || phrase.length >= 7 || phraseChars + token.text.length + 1 > 32)) flush();
+      phrase.push({ ...token });
+      phraseChars += token.text.length + (phrase.length > 1 ? 1 : 0);
+    }
+    flush();
+    for (const words of phrases) {
+      if (!words.length) continue;
+      const phraseStart = words[0].start, phraseEnd = words[words.length - 1].end;
+      if (phraseEnd <= phraseStart) continue;
+      let used = 0, rendered = '';
+      for (let index = 0; index < words.length; index += 1) {
+        const word = words[index];
+        const next = words[index + 1];
+        const wordEnd = next ? Math.max(word.end, Math.min(next.start, word.start + 1.2)) : word.end;
+        const centiseconds = Math.max(1, Math.round((wordEnd - word.start) * 100));
+        const spacer = index ? ' ' : '';
+        const tokenLine = spacer + '{\\k' + centiseconds + '}' + escape(word.text);
+        if (used + tokenLine.length > 33 && used > 0) {
+          rendered += '\\N';
+          used = 0;
+        }
+        rendered += tokenLine;
+        used += tokenLine.length;
+      }
+      lines.push('Dialogue: 0,' + assTime(offset + phraseStart - absoluteStart) + ','
+        + assTime(offset + phraseEnd - absoluteStart) + ',Default,,0,0,0,,' + rendered);
+    }
+    offset += range.end - range.start;
+  }
+  return lines.join('\n') + '\n';
+}
+async function analyseBeatGridFromWave(file, signal) {
+  const handle = await fs.open(file, 'r');
+  let sampleRate = 0, channels = 0, bits = 0, format = 0, dataOffset = -1, dataSize = 0;
+  try {
+    const header = Buffer.alloc(65536);
+    const { bytesRead } = await handle.read(header, 0, header.length, 0);
+    if (bytesRead < 44 || header.toString('ascii', 0, 4) !== 'RIFF' || header.toString('ascii', 8, 12) !== 'WAVE') {
+      throw new Error('Beat-Analyse benötigt eine gültige PCM-WAV-Datei.');
+    }
+    let offset = 12;
+    while (offset + 8 <= bytesRead) {
+      const id = header.toString('ascii', offset, offset + 4);
+      const size = header.readUInt32LE(offset + 4), payload = offset + 8;
+      if (id === 'fmt ' && size >= 16 && payload + 16 <= bytesRead) {
+        format = header.readUInt16LE(payload);
+        channels = header.readUInt16LE(payload + 2);
+        sampleRate = header.readUInt32LE(payload + 4);
+        bits = header.readUInt16LE(payload + 14);
+      }
+      if (id === 'data') { dataOffset = payload; dataSize = size; break; }
+      offset = payload + size + (size % 2);
+    }
+    if (format !== 1 || channels !== 1 || sampleRate !== 16000 || bits !== 16 || dataOffset < 0) {
+      throw new Error('Beat-Analyse benötigt 16-kHz-Mono-PCM-Audio.');
+    }
+  } finally { await handle.close(); }
+  if (dataSize <= 0) return { bpm: null, confidence: 0, beats: [] };
+  const frameSamples = 800;
+  const frameRms = [], frameTransient = [];
+  let sampleCount = 0, sumSquares = 0, sumDiff = 0, previousSample = 0;
+  let previousRms = 0, previousTransient = 0, carry = Buffer.alloc(0);
+  const pushFrame = () => {
+    if (!sampleCount) return;
+    const rms = Math.sqrt(sumSquares / sampleCount);
+    const transient = Math.sqrt(sumDiff / sampleCount);
+    frameRms.push(rms);
+    frameTransient.push(transient);
+    previousRms = rms;
+    previousTransient = transient;
+    sampleCount = 0; sumSquares = 0; sumDiff = 0;
+  };
+  const stream = fsSync.createReadStream(file, { start: dataOffset, end: dataOffset + dataSize - 1, highWaterMark: 128 * 1024 });
+  await new Promise((resolve, reject) => {
+    let finished = false;
+    const finish = error => {
+      if (finished) return;
+      finished = true;
+      if (signal) signal.removeEventListener('abort', abort);
+      if (error) reject(error); else resolve();
+    };
+    const abort = () => { stream.destroy(new Error('Abgebrochen.')); finish(new Error('Abgebrochen.')); };
+    if (signal) signal.addEventListener('abort', abort, { once: true });
+    stream.on('data', chunk => {
+      const data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+      let index = 0;
+      while (index + 1 < data.length) {
+        const sample = data.readInt16LE(index) / 32768;
+        const diff = sample - previousSample;
+        previousSample = sample;
+        sumSquares += sample * sample;
+        sumDiff += diff * diff;
+        sampleCount += 1;
+        index += 2;
+        if (sampleCount >= frameSamples) pushFrame();
+      }
+      carry = index < data.length ? Buffer.from(data.subarray(index)) : Buffer.alloc(0);
+    });
+    stream.once('error', error => finish(error));
+    stream.once('end', () => { if (sampleCount) pushFrame(); finish(); });
+  });
+  const duration = frameRms.length * frameSamples / sampleRate;
+  if (frameRms.length < 80) return { bpm: null, confidence: 0, beats: [] };
+  const novelty = new Array(frameRms.length).fill(0);
+  let noveltyPeak = 0;
+  for (let index = 1; index < frameRms.length; index += 1) {
+    const rise = Math.max(0, frameRms[index] - frameRms[index - 1] * 0.88);
+    const transientRise = Math.max(0, frameTransient[index] - frameTransient[index - 1] * 0.82);
+    novelty[index] = rise + transientRise * 0.22;
+    noveltyPeak = Math.max(noveltyPeak, novelty[index]);
+  }
+  if (noveltyPeak < 0.002) return { bpm: null, confidence: 0, beats: [] };
+  const frameSeconds = frameSamples / sampleRate;
+  const minLag = Math.max(2, Math.round(60 / 180 / frameSeconds));
+  const maxLag = Math.round(60 / 65 / frameSeconds);
+  let bestLag = 0, bestScore = 0;
+  for (let lag = minLag; lag <= maxLag; lag += 1) {
+    let dot = 0, left = 0, right = 0;
+    for (let index = lag; index < novelty.length; index += 1) {
+      const a = novelty[index], b = novelty[index - lag];
+      dot += a * b; left += a * a; right += b * b;
+    }
+    const score = dot / Math.sqrt(Math.max(1e-12, left * right));
+    if (score > bestScore) { bestScore = score; bestLag = lag; }
+  }
+  const confidence = clamp(bestScore, 0, 1, 0);
+  if (!bestLag || confidence < 0.14) return { bpm: null, confidence: Math.round(confidence * 100) / 100, beats: [] };
+  const interval = bestLag * frameSeconds;
+  const bpm = Math.round(60 / interval);
+  let bestPhase = 0, phaseScore = -1;
+  for (let phase = 0; phase < bestLag; phase += 1) {
+    let score = 0;
+    for (let index = phase; index < novelty.length; index += bestLag) score += novelty[index];
+    if (score > phaseScore) { phaseScore = score; bestPhase = phase; }
+  }
+  const firstBeat = bestPhase * frameSeconds;
+  const beats = [];
+  for (let time = firstBeat; time < duration && beats.length < 8000; time += interval) {
+    beats.push(Math.round(time * 1000) / 1000);
+  }
+  return { bpm, interval: Math.round(interval * 1000) / 1000,
+    confidence: Math.round(confidence * 100) / 100, beats };
+}
 function parseSceneChanges(log, duration) {
   const matches = [...String(log || '').matchAll(/pts_time:([0-9]+(?:\.[0-9]+)?)/g)];
   const times = matches.map(match => Number(match[1])).filter(time => Number.isFinite(time) && time > 0.15 && time < duration).sort((a, b) => a - b);
