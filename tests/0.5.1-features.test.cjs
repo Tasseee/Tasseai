@@ -31,3 +31,14 @@ test('local Whisper voice conversation records through MediaRecorder and transcr
   assert.match(clip, /whisper\.cpp/);
   assert.match(clip, /voice-temp/);
 });
+
+
+test('Electron microphone permissions allow only audio for Tasse AI main window', () => {
+  const main = read('electron/main.cjs');
+  assert.match(main, /session\.defaultSession\.setPermissionCheckHandler/);
+  assert.match(main, /session\.defaultSession\.setPermissionRequestHandler/);
+  assert.match(main, /permission === 'media'/);
+  assert.match(main, /mediaTypes\.includes\('audio'\) && !mediaTypes\.includes\('video'\)/);
+  assert.match(main, /webContents !== mainWindow\?\.webContents/);
+  assert.match(main, /requested\.protocol === 'file:'/);
+});

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
@@ -51,6 +51,40 @@ function writeAppLog(level, message, detail = '') {
     fsSync.mkdirSync(logDirectory(), { recursive: true });
     fsSync.appendFileSync(logFile(), line, 'utf8');
   } catch {}
+}
+
+function isTrustedAppMediaOrigin(webContents, candidateUrl) {
+  if (!webContents || webContents !== mainWindow?.webContents) return false;
+  try {
+    const requested = new URL(String(candidateUrl || webContents.getURL()));
+    if (process.env.TASSE_DEV_SERVER) {
+      return requested.protocol === 'http:'
+        && requested.hostname === '127.0.0.1'
+        && requested.port === '5173';
+    }
+    const current = new URL(webContents.getURL());
+    return requested.protocol === 'file:'
+      && current.protocol === 'file:'
+      && requested.pathname === current.pathname;
+  } catch {
+    return false;
+  }
+}
+
+function configureAppPermissions() {
+  const appSession = session.defaultSession;
+  appSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => (
+    permission === 'media' && isTrustedAppMediaOrigin(webContents, requestingOrigin)
+  ));
+  appSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const mediaTypes = Array.isArray(details?.mediaTypes) ? details.mediaTypes : [];
+    const audioOnly = mediaTypes.includes('audio') && !mediaTypes.includes('video');
+    const allowed = permission === 'media'
+      && audioOnly
+      && details?.isMainFrame !== false
+      && isTrustedAppMediaOrigin(webContents, details?.requestingUrl || webContents?.getURL());
+    callback(Boolean(allowed));
+  });
 }
 
 function escapeHtml(value) {
@@ -901,6 +935,7 @@ async function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  configureAppPermissions();
   writeAppLog('INFO', `Start Tasse AI ${app.getVersion()} · ${process.platform} · UI-GPU=${process.env.TASSE_ENABLE_UI_GPU === '1' ? 'aktiviert' : 'Softwaremodus'}`);
   disposeIpc = registerIpc();
   await createWindow();
