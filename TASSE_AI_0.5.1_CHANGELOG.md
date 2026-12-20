@@ -116,3 +116,24 @@
 - Die komplette Antwort kann weiterhin unabhängig davon als Dokument gespeichert werden.
 - Coding Studio akzeptiert jetzt zusätzlich Stacktraces und Konsolenausgaben. Der Coding-Agent folgt einem strukturierten Root-Cause-Ablauf und schlägt einen kleinen reproduzierbaren Test vor.
 - Befehle bleiben freigabepflichtig und werden nicht still im Hintergrund ausgeführt.
+
+
+## Projekt-Scan, Paket-Scripts und Sammel-Freigabe
+- Das Coding Studio kann ein geöffnetes Projekt lokal und lesend prüfen: Dateizahl, Ordnerzahl, Gesamtgröße, häufige Dateiendungen, bekannte Frameworks, Testdateien, begrenzt gescannte Quelltexte, TODO/FIXME/HACK-Markierungen und größte Dateien.
+- Erkannte `package.json`-Dateien zeigen Paketmanager und vorhandene Scripts. Der Paketmanager wird aus `packageManager`, dem lokalen Lockfile oder – bei Unterpaketen ohne eigene Angabe – aus dem Root-Workspace abgeleitet.
+- Der Scan liest keine Geheimnisdateien wie `.env`; ausgeschlossene Abhängigkeits- und Build-Ordner bleiben ausgenommen. Quelltext wird mit festen Dateigrößen- und Scan-Limits geprüft.
+- Der Coding-Agent kann passende, bereits existierende Test-, Build-, Lint-, Typecheck- und Validate-Scripts eines Projekts als Terminal-Vorschlag anbieten. Unbekannte, Deploy-, Release-, Install-, Clean-, Reset-, Dev- und Start-Scripts werden nicht automatisch vorgeschlagen.
+- Scripts mit impliziten `pre...`-/`post...`-Lifecycle-Hooks werden ausgeschlossen, damit ein einzelner bestätigter Testvorschlag keine versteckten Zusatz-Scripts auslöst.
+- Jeder Projektbefehl zeigt Arbeitsordner und Befehl und braucht eine native Nutzerbestätigung. Automatische Checks bleiben auf die festen, bereits freigegebenen Befehle begrenzt.
+- Mehrere Dateiänderungsvorschläge können nach einer einzigen nativen Sammel-Bestätigung übernommen werden. Tasse AI prüft davor alle Dateiversionen, erstellt externe Backups und temporäre Dateien, versucht bei einem Schreibfehler bereits begonnene Änderungen zurückzusetzen und legt pro Datei einen eigenen Undo-Eintrag an.
+- Sammel-Freigaben sind auf 50 Dateien aus einem Projekt begrenzt, blockieren doppelte Pfade und brechen ab, wenn Dateien seit dem Vorschlag geändert wurden.
+
+## PC-Agent und Windows-Oberfläche
+- PC-Steuerungswerkzeuge werden nur dann an das Modell übergeben, wenn der PC-Modus ausdrücklich aktiviert wurde. Normale Chat-Anfragen erhalten diese Werkzeuge nicht.
+- Windows-Checkboxen verwenden TogglePattern, Tabs und Radiobuttons SelectionItemPattern; gewöhnliche Buttons, Menüs und Links verwenden InvokePattern.
+- Sensible Aktionen behalten ihre zusätzliche Freigabe und Windows-Aktionen laufen weiterhin mit den normalen Benutzerrechten. Nicht zugängliche Oberflächen können nicht automatisch bedient werden.
+
+## Verifikation dieser Erweiterung
+- Linux: Unit-Tests, Renderer-Build und Node-Syntaxprüfung bestanden.
+- Windows: Unit-Tests, Renderer-Build, 3-Minuten-Video-Smoke-Test und Node-Syntaxprüfung bestanden.
+- Die CI-Tests ersetzen keinen zusätzlichen Live-Test auf dem konkreten Nutzer-PC mit dessen installierten Modellen, Programmen und Berechtigungen.
