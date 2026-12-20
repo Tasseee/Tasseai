@@ -103,14 +103,14 @@ class ClipDownloadWatcher {
   }
 
   queueCandidate(filename) {
-    if (!this.active || this.processing) return;
+    if (!this.active) return;
     const safeName = path.basename(String(filename).replace(/\\/g, '/'));
     if (!safeName || safeName.startsWith('.') || !VIDEO_EXTENSIONS.has(path.extname(safeName).toLowerCase())) return;
     const filePath = path.resolve(this.directory, safeName);
     if (path.dirname(filePath) !== this.directory || this.queued.has(filePath)) return;
     this.queued.add(filePath);
     this.queue.push(filePath);
-    void this.processQueue();
+    if (!this.processing) void this.processQueue();
   }
 
   async hasTemporarySibling(filePath) {
