@@ -2228,13 +2228,17 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
-.pc-mode-indicator {
+ .pc-mode-indicator {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   color: #c9c0ff;
   font-size: 9px;
 }
+.auto-check-toggle { margin-top: 8px; border-color: rgba(136,117,245,.3); }
+.auto-check-hint { margin: 4px 0 10px 24px; max-width: 680px; }
+.auto-check-hint code { color: #c9c0ff; font-family: ui-monospace,Consolas,monospace; }
+.auto-terminal-output { max-height: 180px; overflow: auto; margin: 6px 0 0; padding: 8px; border-radius: 6px; background: rgba(4,8,14,.62); color: #a9bad0; white-space: pre-wrap; overflow-wrap: anywhere; font: 8px/1.5 ui-monospace,Consolas,monospace; }
 
 /* Keep every animation optional for people who prefer reduced motion. */
 @media (prefers-reduced-motion: reduce) {
