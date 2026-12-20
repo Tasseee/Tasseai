@@ -38,7 +38,7 @@ test('completed video downloads are inspected and emitted automatically', async 
     completed,
     pause(2500).then(() => null),
   ]);
-  assert.ok(result, 'expected a completed download event');
+  assert.ok(result, 'expected a completed download event; observed events: ' + JSON.stringify(events));
   assert.equal(result.provider, 'youtube');
   assert.equal(result.video.path, filePath);
   assert.equal(watcher.active, false);
@@ -77,7 +77,7 @@ test('partial browser downloads are not handed to FFprobe before completion', as
     completed,
     pause(2500).then(() => null),
   ]);
-  assert.ok(result, 'expected the final video to be imported after the partial file disappeared');
+  assert.ok(result, 'expected the final video to be imported after the partial file disappeared; observed events: ' + JSON.stringify(events));
   assert.equal(result.provider, 'twitch');
 });
 
@@ -106,6 +106,6 @@ test('download watcher falls back to directory polling when Windows fs.watch eve
   const filePath = path.join(directory, 'poll-detected.mp4');
   await fs.writeFile(filePath, Buffer.alloc(512, 7));
   const result = await Promise.race([completed, pause(2000).then(() => null)]);
-  assert.ok(result, 'polling should detect the file when fs.watch does not emit');
+  assert.ok(result, 'polling should detect the file when fs.watch does not emit; observed events: ' + JSON.stringify(watcher.active));
   assert.equal(result.video.path, filePath);
 });
