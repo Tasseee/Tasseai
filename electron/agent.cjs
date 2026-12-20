@@ -224,10 +224,11 @@ function selectProjectContextFiles(filePaths, maxFiles = 6) {
 }
 
 class AgentService {
-  constructor(workspaces, proposals, ollama) {
+  constructor(workspaces, proposals, ollama, commandRunner = null) {
     this.workspaces = workspaces;
     this.proposals = proposals;
     this.ollama = ollama;
+    this.commandRunner = typeof commandRunner === 'function' ? commandRunner : null;
     this.runs = new Map();
     this.terminalProposals = new Map();
   }
@@ -279,6 +280,7 @@ class AgentService {
     let testReminderSent = false;
     let completionReviewAttempts = 0;
     const proposalEvidence = [];
+    const testExecutionEvidence = [];
     const queuedActions = [];
     const messages = [{ role: 'system', content: SYSTEM }];
     const cancelled = () => signal.aborted;
@@ -409,8 +411,10 @@ class AgentService {
                 'TATSÄCHLICHE DATEIÄNDERUNGSVORSCHLÄGE UND DIFF-AUSZÜGE:',
                 JSON.stringify(proposed).slice(0, diffBudget) || '(keine)',
                 '',
-                'TEST-/BUILD-VORSCHLÄGE:',
-                hasTestProposal ? 'Mindestens ein passender Test-/Build-Befehl wurde als Vorschlag erstellt, aber NICHT ausgeführt.' : 'Kein Test-/Build-Vorschlag wurde erstellt.',
+                'TEST-/BUILD-VORSCHLÄGE UND TATSÄCHLICHE AUSFÜHRUNGEN:',
+                testExecutionEvidence.length
+                  ? JSON.stringify(testExecutionEvidence).slice(0, 8000)
+                  : hasTestProposal ? 'Mindestens ein passender Test-/Build-Befehl wurde nur als Vorschlag erstellt und NICHT ausgeführt.' : 'Kein Test-/Build-Vorschlag wurde erstellt und kein Test ausgeführt.',
                 '',
                 'REVIEW-STATUS:',
                 unresolvedReviewPaths.size ? 'Es bestehen offene Review-Befunde.' : 'Keine offenen blocker/major Review-Befunde.',
@@ -606,8 +610,10 @@ class AgentService {
           if (req.autoRunChecks && ['npm test', 'npm run build'].includes(action.command)) {
             emit({ type: 'terminal_started', runId, command: action.command, cwdRelativePath: dir.relativePath, automatic: true });
             const { executeApprovedCommand } = require('./services.cjs');
-            const result = await executeApprovedCommand(action.command, dir.absolutePath, 300000);
+            const runner = this.commandRunner || executeApprovedCommand;
+            const result = await runner(action.command, dir.absolutePath, 300000);
             hasTestProposal = true;
+            testExecutionEvidence.push({ command: action.command, exitCode: result.exitCode ?? null, timedOut: result.timedOut === true, passed: result.exitCode === 0, stdoutTail: String(result.stdout || '').slice(-2500), stderrTail: String(result.stderr || '').slice(-1500) });
             const report = `AUTOMATISCHER TEST-/BUILD-LAUF: ${action.command}\nExit-Code: ${result.exitCode ?? 'unbekannt'}\nZeitlimit: ${result.timedOut ? 'erreicht' : 'nicht erreicht'}\nstdout:\n${String(result.stdout || '').slice(-12000)}\nstderr:\n${String(result.stderr || '').slice(-12000)}`;
             emit({ type: 'terminal_result', runId, command: action.command, cwdRelativePath: dir.relativePath, ...result, automatic: true });
             messages.push({ role: 'user', content: `TOOL-ERGEBNIS – echter lokaler Prozesslauf:\n${report}\nWerte den Exit-Code und die konkrete Ausgabe aus. Bei Fehlern lies die betroffenen Dateien, behebe die Ursache und führe den passenden Check nach der Änderung erneut aus. Behaupte niemals Erfolg bei Exit-Code ungleich 0.` });
