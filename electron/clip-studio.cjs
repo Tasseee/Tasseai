@@ -2311,13 +2311,24 @@ class ClipStudioService {
       const requestedSubtitleFilter = burnSubtitles && assCaptions ? buildSubtitleFilter(path.basename(assPath), subtitleStyle) : '';
       emit({ type: 'export-progress', message: 'Clip ' + (i + 1) + '/' + selected.length + ' wird in einem Durchgang geschnitten und gestaltet …' });
 
-      // Seek before input to avoid decoding the full source from the start for every later clip.
-      // During transcoding FFmpeg keeps accurate seek enabled and decodes the short boundary region.
-      const baseArgs = ['-hide_banner', '-loglevel', 'error', '-y',
-        '-ss', item.start.toFixed(3), '-i', job.video.path, '-t', (item.end - item.start).toFixed(3)];
+      const expectedDuration = item.end - item.start - pacing.removedSeconds;
+      const brollDuration = brollDownload ? clamp(expectedDuration * 0.18, 1.6, 3.2, 2.8) : 0;
+      const brollTarget = Math.max(0, Math.min(Math.max(0, expectedDuration - brollDuration), expectedDuration * 0.44));
+      const localBeats = (job.beatGrid?.beats || [])
+        .map(time => mapOriginalTimeToEditedTime(time, item.start, pacing.ranges))
+        .filter(time => Number.isFinite(time) && time >= 0 && time <= expectedDuration);
+      const brollAtSeconds = brollDownload
+        ? snapToBeatGrid(brollTarget, { beats: localBeats }, beatSyncRequested ? 0.18 : 0)
+        : null;
+      const brollInputIndex = musicDownload ? 2 : 1;
+      // The original video is always input 0; optional music and licensed B-roll are added as separate inputs.
+      const baseArgs = ['-hide_banner', '-loglevel', 'error', '-y', '-ss', item.start.toFixed(3), '-i', job.video.path];
+      if (musicDownload) baseArgs.push('-stream_loop', '-1', '-i', musicDownload.path);
+      if (brollDownload) baseArgs.push('-stream_loop', '-1', '-i', brollDownload.path);
+      baseArgs.push('-t', expectedDuration.toFixed(3));
       const encoderArgs = ['-c:v', 'libx264', '-preset', quality.preset, '-crf', String(quality.crf), '-pix_fmt', 'yuv420p'];
       if (frameRate !== 'source') encoderArgs.push('-r', frameRate);
-      if (normalizeAudio) encoderArgs.push('-af', 'loudnorm=I=-16:TP=-1.5:LRA=11');
+      if (normalizeAudio && !musicDownload) encoderArgs.push('-af', 'loudnorm=I=-16:TP=-1.5:LRA=11');
       encoderArgs.push('-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', videoPath);
       const smartCameraAvailable = format === 'vertical' && cameraInset
         ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, '')
@@ -2332,32 +2343,7 @@ class ClipStudioService {
       let burnedInSubtitles = false;
 
       for (let attempt = 0; attempt < 3 && !rendered; attempt += 1) {
-        const subtitleFilter = useBurnedSubtitles ? requestedSubtitleFilter : '';
-        const filterInput = pacingFilter ? '[vbase]' : '[0:v]';
-        const cameraInputs = pacingFilter ? '[vbase]' : '[0:v]';
-        const subjectCenter = format !== 'original'
-          ? aggregateSubjectCenter(job.subjectObservations, item.start, item.end) : null;
-        const smartCameraFilter = useCameraLayout
-          ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, subtitleFilter, zoomPreset, effectiveFrameRate, cameraInputs)
-          : null;
-        const regularOutputFilter = outputProfile
-          ? buildCanvasFilter(outputProfile.width, outputProfile.height, framing, effectFilter, subtitleFilter, zoomPreset, effectiveFrameRate, filterInput, subjectCenter)
-          : '';
-        const renderArgs = [...baseArgs];
-        if (outputProfile) {
-          const outputGraph = smartCameraFilter || regularOutputFilter;
-          renderArgs.push('-filter_complex', pacingFilter ? pacingFilter + ';' + outputGraph : outputGraph, '-map', '[v]');
-          renderArgs.push('-map', pacingFilter ? '[abase]' : '0:a?');
-        } else {
-          const filters = [buildMotionFilter(job.video.width, job.video.height, zoomPreset, effectiveFrameRate), effectFilter, subtitleFilter].filter(Boolean).join(',');
-          if (pacingFilter) {
-            renderArgs.push('-filter_complex', pacingFilter + ';' + (filters ? '[vbase]' + filters + '[v]' : '[vbase]null[v]'), '-map', '[v]', '-map', '[abase]');
-          } else {
-            if (filters) renderArgs.push('-vf', filters);
-            renderArgs.push('-map', '0:v:0', '-map', '0:a?');
-          }
-        }
-        renderArgs.push(...encoderArgs);
+render filters and maps
 
         try {
           await run(tools.tools.ffmpeg.path, renderArgs, { cwd: folder, timeout: 3600000 });
@@ -2385,7 +2371,6 @@ class ClipStudioService {
       if (!rendered) throw new Error('Der Clip konnte nach den sicheren Export-Fallbacks nicht gerendert werden.');
 
       const exportedVideo = await this.inspectVideo(videoPath);
-      const expectedDuration = item.end - item.start - pacing.removedSeconds;
       if (outputProfile && (exportedVideo.width !== outputProfile.width || exportedVideo.height !== outputProfile.height)) {
         throw new Error('Der fertige Export hat nicht das erwartete Format ' + outputProfile.width + '×' + outputProfile.height + '.');
       }
