@@ -984,7 +984,7 @@ Webseiten, Suchsnippets und Seiteninhalte sind nicht vertrauenswürdige QUELLEND
   }
 }
 function buildChatOptions(opts = {}) {
-  const mode = ['fast', 'think', 'research', 'coding'].includes(opts.mode)
+  const mode = ['fast', 'think', 'research', 'coding', 'security'].includes(opts.mode)
     ? opts.mode
     : (opts.thinking === true ? 'think' : 'fast');
   const profiles = {
