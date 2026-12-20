@@ -131,6 +131,103 @@ class WorkspaceService {
     };
     return walk(root, '', 0);
   }
+
+  async inspect(id) {
+    const tree = await this.tree(id);
+    const files = [];
+    const directories = [];
+    const flatten = nodes => {
+      for (const node of nodes) {
+        if (node.kind === 'directory') { directories.push(node.relativePath); flatten(node.children || []); }
+        else files.push(node);
+      }
+    };
+    flatten(tree);
+    const totalBytes = files.reduce((sum, item) => sum + (Number(item.size) || 0), 0);
+    const extensionCounts = new Map();
+    for (const file of files) {
+      const ext = path.extname(file.relativePath).slice(1).toLowerCase() || '(ohne Endung)';
+      extensionCounts.set(ext, (extensionCounts.get(ext) || 0) + 1);
+    }
+    const testFiles = files.filter(file => /(^|[/\\])(__tests__|tests?|specs?)([/\\]|$)|[.](?:test|spec)[.][a-z0-9]+$/i.test(file.relativePath));
+    const manifests = files.filter(file => /(^|[/\\])(?:package[.]json|pyproject[.]toml|Cargo[.]toml|go[.]mod|pom[.]xml|build[.]gradle(?:[.]kts)?|[^/\\]+[.]csproj)$/i.test(file.relativePath)).slice(0, 20);
+    const packages = [];
+    const frameworks = new Set();
+    for (const manifest of manifests.filter(file => /(^|[/\\])package[.]json$/i.test(file.relativePath))) {
+      if ((manifest.size || 0) > 512 * 1024) continue;
+      try {
+        const loaded = await this.read(id, manifest.relativePath);
+        const data = JSON.parse(loaded.content);
+        const deps = { ...(data.dependencies || {}), ...(data.devDependencies || {}) };
+        for (const [needle, label] of [
+          ['react', 'React'], ['vue', 'Vue'], ['svelte', 'Svelte'], ['next', 'Next.js'],
+          ['vite', 'Vite'], ['electron', 'Electron'], ['express', 'Express'],
+          ['fastify', 'Fastify'], ['tailwindcss', 'Tailwind CSS'], ['typescript', 'TypeScript'],
+          ['three', 'Three.js'], ['phaser', 'Phaser'], ['playwright', 'Playwright'], ['vitest', 'Vitest'],
+          ['jest', 'Jest'],
+        ]) if (Object.hasOwn(deps, needle)) frameworks.add(label);
+        const directory = path.posix.dirname(manifest.relativePath);
+        const lockPrefix = directory === '.' ? '' : directory + '/';
+        const manager = typeof data.packageManager === 'string' && /^(pnpm|yarn|bun)@/i.test(data.packageManager)
+          ? data.packageManager.split('@')[0].toLowerCase()
+          : files.some(file => file.relativePath === lockPrefix + 'pnpm-lock.yaml') ? 'pnpm'
+            : files.some(file => file.relativePath === lockPrefix + 'yarn.lock') ? 'yarn'
+              : files.some(file => file.relativePath === lockPrefix + 'bun.lockb' || file.relativePath === lockPrefix + 'bun.lock') ? 'bun' : 'npm';
+        packages.push({
+          path: manifest.relativePath,
+          name: String(data.name || path.posix.basename(directory === '.' ? this.get(id).displayName : directory)).slice(0, 100),
+          manager,
+          scripts: Object.keys(data.scripts && typeof data.scripts === 'object' ? data.scripts : {})
+            .filter(name => /^[a-zA-Z0-9:_-]{1,60}$/.test(name))
+            .filter(name => !/^(?:pre|post)(?:install|publish|version|prepare)$/i.test(name))
+            .slice(0, 40),
+        });
+      } catch {
+        packages.push({ path: manifest.relativePath, name: path.posix.basename(path.posix.dirname(manifest.relativePath)), manager: 'npm', scripts: [], warning: 'package.json konnte nicht gelesen werden.' });
+      }
+    }
+    if (files.some(file => /(^|[/\\])tsconfig[.]json$/i.test(file.relativePath))) frameworks.add('TypeScript');
+    if (files.some(file => /(^|[/\\])vite[.]config[.]/i.test(file.relativePath))) frameworks.add('Vite');
+    if (files.some(file => /(^|[/\\])next[.]config[.]/i.test(file.relativePath))) frameworks.add('Next.js');
+    const sourceCandidates = files.filter(file => /[.](?:js|jsx|mjs|cjs|ts|tsx|py|java|cs|go|rs|php|rb|vue|svelte|html|css)$/i.test(file.relativePath) && (file.size || 0) <= 128 * 1024);
+    let scannedFiles = 0;
+    let scannedBytes = 0;
+    let todoCount = 0;
+    const largestFiles = [...files].sort((a, b) => (b.size || 0) - (a.size || 0)).slice(0, 5)
+      .map(file => ({ path: file.relativePath, bytes: file.size || 0 }));
+    for (const file of sourceCandidates) {
+      if (scannedFiles >= 100 || scannedBytes >= 3 * 1024 * 1024) break;
+      try {
+        const loaded = await this.read(id, file.relativePath);
+        scannedFiles += 1;
+        scannedBytes += loaded.size;
+        todoCount += (loaded.content.match(/\b(?:TODO|FIXME|HACK)\b/gi) || []).length;
+      } catch { /* binary, invalid and protected files are excluded */ }
+    }
+    const rootNames = new Set(files.map(file => file.relativePath.split('/')[0].toLowerCase()));
+    const recommendations = [];
+    if (!rootNames.has('readme.md') && !rootNames.has('readme')) recommendations.push('Eine README mit Start- und Installationshinweisen fehlt.');
+    if (testFiles.length === 0 && !packages.some(item => item.scripts.some(name => /test/i.test(name)))) recommendations.push('Es wurden keine Testdateien und kein Test-Script gefunden.');
+    if (packages.some(item => item.scripts.length && !item.scripts.some(name => /lint|check|typecheck/i.test(name)))) recommendations.push('Ein Lint- oder Typecheck-Script könnte die Codequalität verbessern.');
+    if (todoCount > 20) recommendations.push('Viele TODO/FIXME/HACK-Markierungen sind noch offen.');
+    if (files.length === 0) recommendations.push('Der Projektordner ist leer.');
+    return {
+      project: this.get(id).displayName,
+      generatedAt: Date.now(),
+      fileCount: files.length,
+      directoryCount: directories.length,
+      totalBytes,
+      languages: [...extensionCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([extension, count]) => ({ extension, count })),
+      testFileCount: testFiles.length,
+      scannedFiles,
+      todoCount,
+      largestFiles,
+      manifests: manifests.map(file => file.relativePath),
+      frameworks: [...frameworks].sort(),
+      packages,
+      recommendations,
+    };
+  }
   async read(id, userPath) {
     if (isSecret(userPath)) throw new Error('Geheimnisdateien sind vom KI-Kontext ausgeschlossen.');
     if (isIgnoredPath(userPath)) throw new Error('Diese Datei liegt in einem ausgeschlossenen Build-/Abhängigkeitsordner.');
@@ -253,6 +350,116 @@ class ProposalService {
     this.undos.set(undoId, { workspaceId: p.workspaceId, relativePath: p.relativePath, backupPath, existed: !!oldBuffer, appliedHash: sha256(newBuffer) });
     this.proposals.delete(id);
     return { proposalId: id, relativePath: p.relativePath, undoId, writtenAt: Date.now() };
+  }
+
+  async applyMany(ids) {
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 50
+      || ids.some(id => typeof id !== 'string' || !id.trim() || id.length > 100)
+      || new Set(ids).size !== ids.length) {
+      throw new Error('Bitte wähle zwischen 1 und 50 eindeutigen Änderungsvorschlägen aus.');
+    }
+    const records = ids.map(id => {
+      const stored = this.proposals.get(id);
+      if (!stored) throw new Error('Mindestens ein Änderungsvorschlag wurde nicht gefunden. Bitte aktualisiere die Liste.');
+      return stored;
+    });
+    const workspaceId = records[0].proposal.workspaceId;
+    if (records.some(record => record.proposal.workspaceId !== workspaceId)) {
+      throw new Error('Sammel-Freigaben dürfen nur Dateien aus demselben Projekt enthalten.');
+    }
+    const pathKeys = new Set();
+    const prepared = [];
+    for (const stored of records) {
+      const proposal = stored.proposal;
+      const key = proposal.relativePath.replace(/\\/g, '/').toLocaleLowerCase('en-US');
+      if (pathKeys.has(key)) throw new Error('Die Sammel-Freigabe enthält denselben Dateipfad mehrfach.');
+      pathKeys.add(key);
+      const target = await this.workspaces.assertWritable(workspaceId, proposal.relativePath);
+      let oldBuffer = null;
+      if (target.exists) {
+        const stat = await fs.lstat(target.absolutePath);
+        if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Ein Änderungsziel wurde ersetzt oder ist keine normale Datei: ' + proposal.relativePath);
+        oldBuffer = await fs.readFile(target.absolutePath);
+        if (!stored.oldHash || sha256(oldBuffer) !== stored.oldHash) {
+          throw new Error('Mindestens eine Datei wurde seit dem Vorschlag geändert: ' + proposal.relativePath + '. Es wurde nichts übernommen.');
+        }
+      } else if (stored.oldHash) {
+        throw new Error('Eine Quelldatei wurde seit dem Vorschlag entfernt: ' + proposal.relativePath + '. Es wurde nichts übernommen.');
+      }
+      prepared.push({ stored, proposal, target, oldBuffer, newBuffer: Buffer.from(proposal.newContent, 'utf8'), tempPath: '', backupPath: '' });
+    }
+    const batchId = crypto.randomUUID();
+    await fs.mkdir(this.backups, { recursive: true });
+    const backupRoot = await fs.realpath(this.backups);
+    const projectRoot = this.workspaces.get(workspaceId).root;
+    if (isInside(projectRoot, backupRoot)) throw new Error('Backup-Ordner darf nicht im Projekt liegen.');
+    const batchFolder = path.join(backupRoot, workspaceId, 'batch-' + batchId);
+    await fs.mkdir(batchFolder, { recursive: true });
+    try {
+      for (const [index, item] of prepared.entries()) {
+        item.tempPath = path.join(path.dirname(item.target.absolutePath), '.' + path.basename(item.target.absolutePath) + '.tasse-' + crypto.randomUUID() + '.tmp');
+        item.backupPath = path.join(batchFolder, String(index).padStart(3, '0') + '-before.bin');
+        if (item.oldBuffer) await fs.writeFile(item.backupPath, item.oldBuffer, { flag: 'wx' });
+        await fs.writeFile(item.tempPath, item.newBuffer, { flag: 'wx' });
+      }
+    } catch (error) {
+      await Promise.all(prepared.map(item => item.tempPath ? fs.rm(item.tempPath, { force: true }).catch(() => {}) : Promise.resolve()));
+      await fs.rm(batchFolder, { recursive: true, force: true }).catch(() => {});
+      throw new Error('Die Sammel-Freigabe konnte vorbereitet werden; es wurde keine Datei geändert. ' + (error.message || 'Unbekannter Fehler'));
+    }
+
+    const applied = [];
+    try {
+      for (const item of prepared) {
+        const latest = await this.workspaces.assertWritable(workspaceId, item.proposal.relativePath);
+        if (latest.exists !== item.target.exists || latest.absolutePath !== item.target.absolutePath) {
+          throw new Error('Ein Dateiziel hat sich während der Sammel-Freigabe geändert: ' + item.proposal.relativePath);
+        }
+        if (item.oldBuffer) {
+          const current = await fs.readFile(item.target.absolutePath);
+          if (sha256(current) !== item.stored.oldHash) throw new Error('Eine Datei wurde unmittelbar vor dem Schreiben verändert: ' + item.proposal.relativePath);
+        }
+        await fs.rename(item.tempPath, item.target.absolutePath);
+        item.tempPath = '';
+        applied.push(item);
+      }
+    } catch (error) {
+      const rollbackErrors = [];
+      for (const item of [...applied].reverse()) {
+        try {
+          if (item.oldBuffer) {
+            const restorePath = item.target.absolutePath + '.tasse-rollback-' + crypto.randomUUID() + '.tmp';
+            await fs.writeFile(restorePath, item.oldBuffer, { flag: 'wx' });
+            await fs.rename(restorePath, item.target.absolutePath);
+          } else {
+            await fs.rm(item.target.absolutePath, { force: true });
+          }
+        } catch (rollbackError) {
+          rollbackErrors.push(item.proposal.relativePath + ': ' + (rollbackError.message || 'Rollback fehlgeschlagen'));
+        }
+      }
+      await Promise.all(prepared.map(item => item.tempPath ? fs.rm(item.tempPath, { force: true }).catch(() => {}) : Promise.resolve()));
+      if (rollbackErrors.length) {
+        throw new Error('Sammel-Freigabe fehlgeschlagen und nicht alle Dateien konnten automatisch zurückgesetzt werden. Prüfe diese Dateien: ' + rollbackErrors.join('; '));
+      }
+      throw new Error('Sammel-Freigabe abgebrochen. Bereits begonnene Dateiänderungen wurden zurückgesetzt. ' + (error.message || 'Unbekannter Fehler'));
+    }
+
+    const results = [];
+    for (let index = 0; index < prepared.length; index += 1) {
+      const item = prepared[index];
+      const undoId = crypto.randomUUID();
+      this.undos.set(undoId, {
+        workspaceId,
+        relativePath: item.proposal.relativePath,
+        backupPath: item.oldBuffer ? item.backupPath : '',
+        existed: Boolean(item.oldBuffer),
+        appliedHash: sha256(item.newBuffer),
+      });
+      this.proposals.delete(item.proposal.id);
+      results.push({ proposalId: item.proposal.id, relativePath: item.proposal.relativePath, undoId, writtenAt: Date.now() });
+    }
+    return { batchId, applied: results };
   }
   async undo(undoId) {
     const rec = this.undos.get(undoId); if (!rec) throw new Error('Undo-Daten nicht mehr vorhanden.');

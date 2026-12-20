@@ -421,3 +421,69 @@ test('Ollama chat enables deep thinking only when explicitly requested', async (
     assert.equal(requestBody.options.num_predict, 4096);
   } finally { global.fetch = originalFetch; }
 });
+
+
+test('workspace project scan reports source languages, tests, scripts, TODOs and frameworks without reading secrets', async () => {
+  const f = await fixture();
+  try {
+    await fs.mkdir(path.join(f.root, 'src'), { recursive: true });
+    await fs.mkdir(path.join(f.root, 'tests'), { recursive: true });
+    await fs.writeFile(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'demo-app',
+      packageManager: 'pnpm@9.0.0',
+      dependencies: { react: '^19.0.0', vite: '^6.0.0', typescript: '^5.0.0' },
+      scripts: { test: 'vitest run', build: 'vite build', lint: 'eslint .' },
+    }));
+    await fs.writeFile(path.join(f.root, 'src', 'main.ts'), '// TODO: finish this feature\nexport const ready = true;\n');
+    await fs.writeFile(path.join(f.root, 'tests', 'main.test.ts'), 'test("ready", () => {});');
+    await fs.writeFile(path.join(f.root, '.env'), 'TOKEN=must-not-be-read');
+    const report = await f.workspaceService.inspect(f.workspace.id);
+    assert.equal(report.fileCount, 3);
+    assert.equal(report.testFileCount, 1);
+    assert.equal(report.todoCount, 1);
+    assert.deepEqual(report.frameworks.sort(), ['React', 'TypeScript', 'Vite']);
+    assert.equal(report.packages[0].manager, 'pnpm');
+    assert.deepEqual(report.packages[0].scripts.sort(), ['build', 'lint', 'test']);
+    assert.ok(report.totalBytes > 0);
+    assert.ok(!JSON.stringify(report).includes('must-not-be-read'));
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
+
+test('batch proposal apply preflights every file and creates individual undo entries', async () => {
+  const f = await fixture();
+  try {
+    const first = path.join(f.root, 'first.js');
+    const second = path.join(f.root, 'second.js');
+    await fs.writeFile(first, 'const first = 1;\n');
+    await fs.writeFile(second, 'const second = 1;\n');
+    const readFirst = await f.workspaceService.read(f.workspace.id, 'first.js');
+    const readSecond = await f.workspaceService.read(f.workspace.id, 'second.js');
+    const proposalFirst = await f.proposals.propose(f.workspace.id, 'first.js', 'const first = 2;\n', readFirst.revision);
+    const proposalSecond = await f.proposals.propose(f.workspace.id, 'second.js', 'const second = 2;\n', readSecond.revision);
+    const result = await f.proposals.applyMany([proposalFirst.id, proposalSecond.id]);
+    assert.equal(result.applied.length, 2);
+    assert.equal(await fs.readFile(first, 'utf8'), 'const first = 2;\n');
+    assert.equal(await fs.readFile(second, 'utf8'), 'const second = 2;\n');
+    await f.proposals.undo(result.applied[0].undoId);
+    assert.equal(await fs.readFile(first, 'utf8'), 'const first = 1;\n');
+    assert.equal(await fs.readFile(second, 'utf8'), 'const second = 2;\n');
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
+
+test('batch proposal apply rejects stale files before writing any file', async () => {
+  const f = await fixture();
+  try {
+    const first = path.join(f.root, 'first.js');
+    const second = path.join(f.root, 'second.js');
+    await fs.writeFile(first, 'const first = 1;\n');
+    await fs.writeFile(second, 'const second = 1;\n');
+    const readFirst = await f.workspaceService.read(f.workspace.id, 'first.js');
+    const readSecond = await f.workspaceService.read(f.workspace.id, 'second.js');
+    const proposalFirst = await f.proposals.propose(f.workspace.id, 'first.js', 'const first = 2;\n', readFirst.revision);
+    const proposalSecond = await f.proposals.propose(f.workspace.id, 'second.js', 'const second = 2;\n', readSecond.revision);
+    await fs.writeFile(second, 'const second = 9;\n');
+    await assert.rejects(f.proposals.applyMany([proposalFirst.id, proposalSecond.id]), /seit dem Vorschlag geändert/);
+    assert.equal(await fs.readFile(first, 'utf8'), 'const first = 1;\n');
+    assert.equal(await fs.readFile(second, 'utf8'), 'const second = 9;\n');
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
