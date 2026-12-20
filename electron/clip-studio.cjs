@@ -204,8 +204,11 @@ function snapToBeatGrid(time, beatGrid, tolerance = 0.14) {
 function buildMusicMixFilter(duration, volume = 0.16, normalize = true, musicInput = 1, voiceInput = '[abase]') {
   const seconds = Number(duration);
   if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  const fadeOut = Math.min(1.5, seconds * 0.2);
+  const fadeStart = Math.max(0, seconds - fadeOut);
   const music = '[' + Math.max(1, Math.floor(Number(musicInput) || 1)) + ':a]atrim=duration=' + seconds.toFixed(3)
-    + ',asetpts=PTS-STARTPTS,volume=' + clamp(volume, 0.04, 0.35, 0.16).toFixed(3) + '[bgmusic]';
+    + ',asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.18,afade=t=out:st=' + fadeStart.toFixed(3) + ':d=' + fadeOut.toFixed(3)
+    + ',volume=' + clamp(volume, 0.04, 0.35, 0.16).toFixed(3) + '[bgmusic]';
   const voice = String(voiceInput || '[abase]');
   const mix = voice + '[bgmusic]amix=inputs=2:duration=first:dropout_transition=2,'
     + 'alimiter=limit=0.95' + (normalize ? ',loudnorm=I=-16:TP=-1.5:LRA=11' : '') + '[aout]';
