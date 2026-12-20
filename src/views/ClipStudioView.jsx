@@ -8,6 +8,9 @@ const PROFILE_OPTIONS = [
   { id: 'podcast', label: 'Podcast / Stream' },
   { id: 'reaction', label: 'Reaction' },
   { id: 'tutorial', label: 'Tutorial / Wissen' },
+  { id: 'creator', label: 'Creator / Vlog' },
+  { id: 'funny', label: 'Funny / Comedy' },
+  { id: 'vlog', label: 'Vlog / Erlebnis' },
 ];
 const TOOL_OPTIONS = [
   { id: 'ffmpeg', label: 'FFmpeg', help: 'Video schneiden und umwandeln' },
@@ -53,6 +56,8 @@ export default function ClipStudioView({ health }) {
   const [renderQuality, setRenderQuality] = useState('balanced');
   const [exportFps, setExportFps] = useState('source');
   const [normalizeAudio, setNormalizeAudio] = useState(true);
+  const [jumpCuts, setJumpCuts] = useState(true);
+  const [autoTikTok, setAutoTikTok] = useState(true);
   const [editorClipId, setEditorClipId] = useState('');
   const [previewPosition, setPreviewPosition] = useState(0);
   const previewRef = useRef(null);
@@ -212,7 +217,7 @@ export default function ClipStudioView({ health }) {
     setJobId('');
     setAnalysisRunning(true);
     setProgress(automatic ? 'Video geladen. Die lokale Highlight-Analyse startet …' : 'Analyse wird gestartet …');
-    if (automatic) autoExportRef.current = true;
+    if (automatic) autoExportRef.current = autoTikTok;
     const result = await window.tasse.startClipAnalysis({
       videoPath: nextVideo.path,
       sourceUrl: sourceUrlForCaptions || undefined,
@@ -229,7 +234,7 @@ export default function ClipStudioView({ health }) {
     });
     setJobId(result.jobId);
     return result;
-  }, [tools?.ready, modelReady, model, profile, clipCount, minDuration, maxDuration, visualEnabled, visionModel, visionModelReady, frameInterval]);
+  }, [tools?.ready, modelReady, model, profile, clipCount, minDuration, maxDuration, visualEnabled, visionModel, visionModelReady, frameInterval, autoTikTok]);
 
   const chooseVideo = async () => {
     setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateStats(null); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setJobId(''); setFeedbackVotes({});
@@ -258,8 +263,8 @@ export default function ClipStudioView({ health }) {
     if (!video || !tools?.ready || busy) return;
     setBusy(true);
     setLinkPrepared(false);
-    autoLinkPipelineRef.current = false;
-    autoExportRef.current = false;
+    autoLinkPipelineRef.current = autoTikTok;
+    autoExportRef.current = autoTikTok;
     try { await startAnalysisForVideo(video, false); }
     catch (e) { setError(e.message || 'Analyse konnte nicht gestartet werden.'); setBusy(false); setAnalysisRunning(false); setProgress(''); }
   };
@@ -401,16 +406,17 @@ export default function ClipStudioView({ health }) {
           jobId: event.jobId,
           clipIds: nextCandidates.map(item => item.id),
           format: 'vertical',
-          framing: 'blur',
-          subtitleStyle: 'tiktok',
-          renderQuality: 'balanced',
-          frameRate: 'source',
-          normalizeAudio: true,
-          burnSubtitles: true,
+          framing,
+          subtitleStyle,
+          renderQuality,
+          frameRate: exportFps,
+          normalizeAudio,
+          burnSubtitles,
           edits: {},
-          includeStreamerCam: true,
-          effectPreset: 'auto',
-          zoomPreset: 'slow-in',
+          includeStreamerCam,
+          effectPreset,
+          zoomPreset,
+          jumpCuts,
         }).then(result => {
           setExports(result?.clips || []);
           setOutputDirectory(result?.outputDirectory || '');
@@ -425,6 +431,8 @@ export default function ClipStudioView({ health }) {
           setError(error.message || 'Der automatische Clip-Export ist fehlgeschlagen.');
         });
       } else {
+        autoLinkPipelineRef.current = false;
+        autoExportRef.current = false;
         setProgress('Analyse abgeschlossen.');
         setBusy(false);
       }
@@ -441,7 +449,7 @@ export default function ClipStudioView({ health }) {
       setBusy(false); setAnalysisRunning(false); setProgress('Analyse abgebrochen.');
     }
     if (type === 'export-complete') setOutputDirectory(event.outputDirectory || '');
-  }), [jobId, startAnalysisForVideo]);
+  }), [jobId, startAnalysisForVideo, framing, subtitleStyle, renderQuality, exportFps, normalizeAudio, burnSubtitles, includeStreamerCam, effectPreset, zoomPreset, jumpCuts]);
 
   const toggleSelected = id => setSelected(current => current.includes(id)
     ? current.filter(value => value !== id) : [...current, id]);
@@ -549,7 +557,7 @@ export default function ClipStudioView({ health }) {
     if (!jobId || !selected.length || busy) return;
     setBusy(true); setError(''); setProgress('Export wird vorbereitet …'); setOutputDirectory('');
     try {
-      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, framing, subtitleStyle, renderQuality, frameRate: exportFps, normalizeAudio, burnSubtitles, edits: candidateEdits, includeStreamerCam, effectPreset, zoomPreset });
+      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, framing, subtitleStyle, renderQuality, frameRate: exportFps, normalizeAudio, burnSubtitles, edits: candidateEdits, includeStreamerCam, effectPreset, zoomPreset, jumpCuts });
       if (result) {
         setExports(result.clips || []);
         setOutputDirectory(result.outputDirectory || '');
@@ -711,8 +719,8 @@ export default function ClipStudioView({ health }) {
       </section>
 
       <section className="clip-card">
-        <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>Schritt 2 · Highlights finden</h2><p>Die KI sucht automatisch spannende Momente. Du kannst die Ergebnisse danach selbst auswählen.</p></div></div>
-        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>{clipCount} Clips · Hochformat für TikTok und Shorts · YouTube-Untertitel zuerst, Whisper nur als Ersatz · passende Bild-Effekte</span><span>Streamer-Kamera wird erkannt und bei sicherer Erkennung extra im Hochformat platziert.</span></div>}
+        <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>Schritt 2 · Highlights finden</h2><p>Die KI sucht spannende Momente. Auf Wunsch schneidet TasseAI danach direkt mehrere fertige TikTok-Clips.</p></div></div>
+        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>{clipCount} Clips · Hochformat 9:16 · Untertitel mit Wort-Hervorhebung · Szenen- und Pausenerkennung</span><span>Streamer-Kamera wird erkannt und bei sicherer Erkennung extra im Hochformat platziert.</span></div>}
         <div className="clip-count-control">
           <label htmlFor="clip-count"><strong>Wie viele TikTok-Clips möchtest du?</strong><small>Tasse AI bewertet alle erkannten Kandidaten und wählt die besten mit mindestens 60/100 aus. Wenn es weniger gute Momente gibt, werden entsprechend weniger Clips erstellt.</small></label>
           <select id="clip-count" value={clipCount} onChange={event => setClipCount(event.target.value)} disabled={busy}>
@@ -771,10 +779,11 @@ export default function ClipStudioView({ health }) {
           </div>}
         </div>}
         <div className="clip-action-row">
+          <label className="clip-export-toggle"><input type="checkbox" checked={autoTikTok} onChange={event => setAutoTikTok(event.target.checked)} disabled={busy || analysisRunning}/><span><strong>Nach der Analyse automatisch TikToks schneiden</strong><small>Alle guten Treffer als 9:16-Clips exportieren. Du prüfst die Clips vor dem Posten selbst.</small></span></label>
           <span className="clip-model-note">{modelReady ? 'KI bereit' : 'Die lokale KI ist gerade nicht verbunden.'}{visualEnabled ? ' · Bildanalyse aktiv' : ' · Sprach- und Untertitelanalyse'}</span>{!modelReady && <span className="clip-model-note">Starte Ollama oder prüfe die Einstellungen.</span>}
           {analysisRunning && jobId
             ? <button className="stop-agent" onClick={cancelAnalysis}><Square size={12}/> Analyse stoppen</button>
-            : <button className="primary-button clip-main-action" disabled={!video || !tools?.ready || !modelReady || (visualEnabled && !visionModelReady) || busy} onClick={startAnalysis}><Play size={14}/> {busy ? 'Bitte kurz warten …' : 'Highlights für mich finden'}</button>}
+            : <button className="primary-button clip-main-action" disabled={!video || !tools?.ready || !modelReady || (visualEnabled && !visionModelReady) || busy} onClick={startAnalysis}><Play size={14}/> {busy ? 'Bitte kurz warten …' : autoTikTok ? 'Video analysieren & TikToks schneiden' : 'Highlights für mich finden'}</button>}
         </div>
         {progress && <div className="clip-progress clip-generating"><Generating label={progress} /></div>}
         {transcriptionProgress && analysisRunning && <div className="clip-transcription-progress" role="status" aria-live="polite">
@@ -866,7 +875,7 @@ export default function ClipStudioView({ health }) {
               </select></label>
               <label><span>Bildausschnitt</span><select value={framing} onChange={event => setFraming(event.target.value)} disabled={format === 'original'}>
                 <option value="blur">Auto-Fit mit weichem Hintergrund</option>
-                <option value="crop">Bild formatfüllend beschneiden</option>
+                <option value="crop">Personenfokus / formatfüllend beschneiden</option>
                 <option value="fit">Ganzes Bild mit Balken zeigen</option>
               </select></label>
               <label><span>Bewegung / Zoom</span><select value={zoomPreset} onChange={event => setZoomPreset(event.target.value)}>
@@ -900,6 +909,7 @@ export default function ClipStudioView({ health }) {
               </select></label>
               <label className="clip-export-toggle"><input type="checkbox" checked={burnSubtitles} onChange={event => setBurnSubtitles(event.target.checked)}/><span><strong>Untertitel einbrennen</strong><small>Immer sichtbar, zusätzlich als SRT exportiert</small></span></label>
               <label className="clip-export-toggle"><input type="checkbox" checked={normalizeAudio} onChange={event => setNormalizeAudio(event.target.checked)}/><span><strong>Sprachlautstärke angleichen</strong><small>Verhindert starke Lautstärkesprünge zwischen Clips</small></span></label>
+              <label className="clip-export-toggle"><input type="checkbox" checked={jumpCuts} onChange={event => setJumpCuts(event.target.checked)}/><span><strong>Lange Pausen automatisch schneiden</strong><small>Erkennt längere Lücken zwischen Transkript-Passagen und hält Bild, Ton und Untertitel synchron.</small></span></label>
               <label className="clip-export-toggle"><input type="checkbox" checked={includeStreamerCam} onChange={event => setIncludeStreamerCam(event.target.checked)} disabled={format !== 'vertical' || framing !== 'blur' || !videoAnalysis?.cameraDetected}/><span><strong>Facecam extra platzieren</strong><small>{videoAnalysis?.cameraDetected ? 'Erkannte Webcam wird als eigenes Feld im Hochformat platziert.' : 'Nur bei sicher erkannter Streamer-Kamera verfügbar.'}</small></span></label>
             </div>
           </section>}
