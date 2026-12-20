@@ -40,22 +40,22 @@ test('Chat offers defensive security, explicit PC tools, voice conversation and 
   const css = fs.readFileSync(path.join(root, 'src', 'styles.css'), 'utf8');
   assert.match(chat, /id: 'security', label: 'Cyber & OPSEC'/);
   assert.match(chat, /PC-Modus an/);
-  assert.match(chat, /pcActionsRequested = pcMode \\|\\| shouldPreferPcTools/);
+  assert.match(chat, /pcActionsRequested = pcMode \|\| shouldPreferPcTools/);
   assert.match(chat, /Sprachgespräch/);
-  assert.match(chat, /getVoices\\(\\)/);
+  assert.match(chat, /getVoices\(\)/);
   assert.match(css, /@property --accent/);
   assert.match(css, /data-mode='coding'/);
-  assert.match(css, /conic-gradient\\(from var\\(--ang\\)/);
+  assert.match(css, /conic-gradient\(from var\(--ang\)/);
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.match(app, /onPointerMove=/);
 });
 
 test('Coding Studio exposes bounded long-running work and opt-in test/build automation', () => {
   const view = fs.readFileSync(path.join(root, 'src', 'views', 'CodingView.jsx'), 'utf8');
-  assert.match(view, /value="1000">1\\.000 · Maximum/);
+  assert.match(view, /value="1000">1\.000 · Maximum/);
   assert.match(view, /value="7200000">2 Stunden · Maximum/);
   assert.match(view, /Tests und Builds automatisch ausführen/);
-  assert.match(view, /tasse\\.autoRunChecks/);
+  assert.match(view, /tasse\.autoRunChecks/);
   assert.match(view, /keine Sandbox/);
 });
 
