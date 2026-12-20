@@ -901,6 +901,8 @@ function buildTikTokPostGuide(clips, context = null) {
       'Untertitel: ' + (clip.burnedInSubtitles ? 'im Video eingebrannt' : safe(clip.srtFileName) || 'keine SRT vorhanden'),
       'Streamer-Kamera: ' + (clip.cameraOverlayApplied ? 'als separates Kamerafeld eingeblendet' : 'keine separate Kamera-Einblendung'),
       'Bild-Effekte: ' + safe(clip.effectPreset || 'auto'),
+      'Automatische Pausen-Kürzung: ' + (clip.jumpCutsApplied ? String(Number(clip.jumpCutCount) || 0) + ' Schnitt(e), ' + (Number(clip.removedSilenceSeconds) || 0).toFixed(1) + ' Sekunden entfernt' : 'nicht angewendet'),
+      'Personenfokus: ' + (clip.smartReframeApplied ? 'Hauptperson automatisch im Hochformat zentriert' : 'kein sicherer Hauptperson-Ausschnitt verfügbar'),
       '',
     );
   });
