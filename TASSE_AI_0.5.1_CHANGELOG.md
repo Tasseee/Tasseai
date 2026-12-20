@@ -1,4 +1,9 @@
-undefined
+## Artefaktbereich und Office-Export
+- Chat-Antworten können in einen eigenen lokalen Artefaktbereich übernommen, umbenannt, bearbeitet, als Markdown-Vorschau geprüft und gelöscht werden.
+- Der Artefaktbereich speichert Entwürfe im lokalen App-Profil, begrenzt Größe und Anzahl und benötigt keinen Cloud-Dienst.
+- DOCX-, PDF-, PPTX- und XLSX-Exporte werden lokal mit dem nativen Speicherdialog erzeugt. DOCX behält einfache Überschriften, Absätze und Listen; PDF erstellt druckbare Seiten; PPTX erzeugt Folien aus Überschriften und Textabschnitten; XLSX übernimmt Markdown-Tabellen oder JSON-Datensätze in Zellen.
+- Die Exportformate werden mit eingebauten Node-Funktionen erstellt, ohne externe Office- oder Dokumenten-API.
+- Der Export bildet Text- und Tabelleninhalte ab. Eingebettete Bilder, komplexe Markdown-Formatierung oder Diagramme werden nicht in jedem Format vollständig übernommen.
 
 ## Offline-Sprachgespräch
 - Die Chat-Sprachaufnahme verwendet jetzt MediaRecorder und ein lokales Whisper.cpp-Modell statt der Chromium-SpeechRecognition-API, die je nach System externe Spracherkennungsdienste verwenden kann.

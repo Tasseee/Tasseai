@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   transcribeVoice: (input) => ipcRenderer.invoke('tasse:voice:transcribe', input),
   onChatEvent: (callback) => subscribe('tasse:chat:event', callback),
   saveAssistantFile: (input) => ipcRenderer.invoke('tasse:file:save', input),
+  exportArtifact: (input) => ipcRenderer.invoke('tasse:artifact:export', input),
   listConversations: () => ipcRenderer.invoke('tasse:history:list'),
   getConversation: (id) => ipcRenderer.invoke('tasse:history:get', id),
   saveConversation: (input) => ipcRenderer.invoke('tasse:history:save', input),
