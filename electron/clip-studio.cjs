@@ -1334,7 +1334,60 @@ class ClipStudioService {
     this.ollama = ollama;
     this.jobs = new Map();
     this.active = new Map();
+    this.catalogAssets = new Map();
     this.starting = false;
+  }
+  rememberCatalogAsset(asset) {
+    if (!asset?.id) return;
+    this.catalogAssets.set(asset.id, asset);
+    while (this.catalogAssets.size > 160) this.catalogAssets.delete(this.catalogAssets.keys().next().value);
+  }
+  async searchMusic(query) {
+    const safeQuery = cleanMediaText(query || 'instrumental background music', 120) || 'instrumental background music';
+    const response = await fetch(buildOpenverseMusicSearchUrl(safeQuery), {
+      headers: { 'User-Agent': 'TasseAI/0.5.1 (open-license music search)' },
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!response.ok) throw new Error('Die offene Musikbibliothek ist gerade nicht erreichbar (' + response.status + ').');
+    const payload = await response.json();
+    const results = (Array.isArray(payload.results) ? payload.results : [])
+      .map(normaliseOpenverseAudio).filter(Boolean).slice(0, 16);
+    for (const asset of results) this.rememberCatalogAsset(asset);
+    return results.map(({ url, allowedHosts, ...asset }) => asset);
+  }
+  async searchBroll(query) {
+    const safeQuery = cleanMediaText(query || 'nature landscape', 100) || 'nature landscape';
+    const response = await fetch(buildCommonsVideoSearchUrl(safeQuery), {
+      headers: { 'User-Agent': 'TasseAI/0.5.1 (Wikimedia Commons licensed B-roll search)' },
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!response.ok) throw new Error('Wikimedia Commons ist gerade nicht erreichbar (' + response.status + ').');
+    const payload = await response.json();
+    const pages = Array.isArray(payload?.query?.pages) ? payload.query.pages
+      : Object.values(payload?.query?.pages || {});
+    const results = pages.map(normaliseCommonsVideo).filter(Boolean).slice(0, 16);
+    for (const asset of results) this.rememberCatalogAsset(asset);
+    return results.map(({ url, allowedHosts, ...asset }) => asset);
+  }
+  async downloadCatalogAsset(assetId, destinationDirectory, signal) {
+    const asset = this.catalogAssets.get(String(assetId || ''));
+    if (!asset) throw new Error('Diese Lizenz-Mediendatei ist nicht mehr in der aktuellen Suche verfügbar. Bitte erneut suchen.');
+    const directory = path.resolve(destinationDirectory);
+    await fs.mkdir(directory, { recursive: true });
+    const extension = asset.filetype === 'mp3' ? '.mp3'
+      : asset.filetype === 'ogg' ? '.ogg'
+      : asset.filetype === 'wav' ? '.wav'
+      : asset.filetype === 'flac' ? '.flac'
+      : asset.filetype === 'm4a' ? '.m4a'
+      : asset.filetype === 'webm' ? '.webm'
+      : asset.filetype === 'ogv' ? '.ogv' : '.mp4';
+    const name = cleanName(asset.id) + extension;
+    const destination = path.join(directory, name);
+    const downloaded = await downloadApprovedMedia(asset, destination, {
+      maxBytes: asset.kind === 'music' ? 80 * 1024 * 1024 : 180 * 1024 * 1024,
+      signal,
+    });
+    return { ...downloaded, fileName: name, asset: { ...asset, url: undefined, allowedHosts: undefined } };
   }
   async settings() {
     try { return JSON.parse(await fs.readFile(this.settingsFile, 'utf8')); }
