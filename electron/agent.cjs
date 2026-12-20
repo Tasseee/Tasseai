@@ -129,6 +129,7 @@ ARBEITSQUALITÄT
 - Lies package.json/Projektkonfiguration und prüfe, welche Tests existieren. Ergänze oder aktualisiere bei Verhaltensänderungen passende automatisierte Tests als Dateivorschläge, wenn das Projekt ein Testframework hat. Nur einen Testbefehl vorzuschlagen reicht nicht als Testabdeckung.
 - Lies die Scripts im Projektmanifest. Wenn der Nutzer die Option „Tests & Builds automatisch ausführen“ aktiviert hat, darfst du ausschließlich die fest erlaubten Befehle `npm test` und `npm run build` automatisch im ausgewählten Projektordner starten. Werte Exit-Code, stdout und stderr aus, behebe konkrete Fehler und wiederhole die Prüfung nach Änderungen. Andere Befehle bleiben einzeln freizugebende Vorschläge.
 - Ein automatischer Test-/Build-Aufruf verwendet normale Benutzerrechte und den ausgewählten Projektordner, ist keine Sandbox und kann das im Projekt definierte Script ausführen. Die Option ist standardmäßig ausgeschaltet.
+- Wenn Auto-Checks aktiviert sind, lies die Scripts aus der Projektkonfiguration und führe vorhandene passende Test- und Build-Checks aus. Bei einem Fehler darfst du nicht abschließen: analysiere die echte Ausgabe, behebe den Fehler und wiederhole den Check, bis der letzte Lauf Exit-Code 0 hatte oder das Arbeitsbudget erreicht ist.
 - Ein Terminal-Vorschlag ist noch kein Testlauf. Warte nicht auf einen imaginären Erfolg: benenne klar, was vorgeschlagen, ausgeführt und bestanden wurde.
 - Behaupte nicht, eine Aufgabe sei fertig, nur weil eine kleine sichtbare Änderung existiert. Die unabhängige Abschlussprüfung muss die komplette Nutzeranforderung gegen alle Planpunkte und Diffs bestätigen.
 - Behaupte niemals, dass Tests bestanden wurden, wenn du sie nicht tatsächlich ausgeführt hast.
@@ -372,6 +373,14 @@ class AgentService {
         }
 
         if (action.tool === 'finish') {
+          const latestCheckByCommand = new Map();
+          for (const check of testExecutionEvidence) latestCheckByCommand.set(check.command, check);
+          const failedChecks = [...latestCheckByCommand.values()].filter(check => !check.passed);
+          if (req.autoRunChecks && failedChecks.length) {
+            messages.push({ role: 'user', content: 'AUTOMATISCHE TESTSPERRE: Der Agent darf noch nicht abschließen, weil mindestens ein zuletzt ausgeführter Test-/Build-Befehl fehlgeschlagen ist oder sein Zeitlimit erreicht hat. Lies die tatsächliche Ausgabe aus dem bisherigen Tool-Ergebnis, untersuche die Ursache, behebe sie und führe genau diesen Befehl erneut aus. Abschluss erst, wenn jeder gestartete Check zuletzt Exit-Code 0 hatte oder das Arbeitslimit erreicht wird. Fehlgeschlagene Checks: ' + JSON.stringify(failedChecks.map(check => ({ command: check.command, exitCode: check.exitCode, timedOut: check.timedOut }))) });
+            emit({ type: 'step', runId, label: 'Abschluss blockiert: fehlgeschlagene Tests müssen behoben und erneut bestanden werden', status: 'blocked' });
+            continue;
+          }
           if (unresolvedReviewPaths.size > 0) {
             messages.push({ role: 'user', content: 'QUALITÄTSSPERRE: Der letzte Entwurf hatte konkrete blocker/major Review-Befunde. Du darfst noch nicht abschließen. Lies die betroffene Datei erneut, behebe die Befunde und erstelle einen neuen Änderungsvorschlag.' });
             emit({ type: 'step', runId, label: 'Abschluss blockiert: Self-Review-Befunde müssen behoben werden', status: 'blocked' });
