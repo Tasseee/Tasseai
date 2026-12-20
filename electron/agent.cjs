@@ -242,22 +242,9 @@ class AgentService {
       : [];
     const id = crypto.randomUUID();
     const controller = new AbortController();
+    const durationMs = clamp(maxDurationMs, 60000, MAX_DURATION_MS, MAX_DURATION_MS);
     this.runs.set(id, controller);
-    void this.execute(id, {
-      workspaceId,
-      task: task.trim(),
-      projectMemory: safeProjectMemory,
-      model,
-      contextLength: clamp(contextLength, 4096, 65536, 4096),
-      maxTokens: clamp(maxTokens, 256, 32768, 4096),
-      maxSteps: clamp(maxSteps, 8, MAX_STEPS, MAX_STEPS),
-      maxDurationMs: clamp(maxDurationMs, 60000, MAX_DURATION_MS, MAX_DURATION_MS),
-      autoRunChecks: autoRunChecks === true,
-      deadlineAt: Date.now() + clamp(maxDurationMs, 60000, MAX_DURATION_MS, MAX_DURATION_MS),
-    }, emit, controller.signal)
-      .catch(error => emit({ type: 'error', runId: id, message: error.message || 'Agent-Fehler' }))
-      .finally(() => this.runs.delete(id));
-    const durationTimer = setTimeout(() => controller.abort(), clamp(maxDurationMs, 60000, MAX_DURATION_MS, MAX_DURATION_MS));
+    const durationTimer = setTimeout(() => controller.abort(), durationMs);
     durationTimer.unref?.();
     const runPromise = this.execute(id, {
       workspaceId,
@@ -267,9 +254,9 @@ class AgentService {
       contextLength: clamp(contextLength, 4096, 131072, 4096),
       maxTokens: clamp(maxTokens, 256, 32768, 4096),
       maxSteps: clamp(maxSteps, 8, MAX_STEPS, MAX_STEPS),
-      maxDurationMs: clamp(maxDurationMs, 60000, MAX_DURATION_MS, MAX_DURATION_MS),
+      maxDurationMs: durationMs,
       autoRunChecks: autoRunChecks === true,
-      deadlineAt: Date.now() + clamp(maxDurationMs, 60000, MAX_DURATION_MS, MAX_DURATION_MS),
+      deadlineAt: Date.now() + durationMs,
     }, emit, controller.signal);
     void runPromise.catch(error => emit({ type: 'error', runId: id, message: error.message || 'Agent-Fehler' }))
       .finally(() => { clearTimeout(durationTimer); this.runs.delete(id); });
