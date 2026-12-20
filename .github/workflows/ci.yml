@@ -33,3 +33,40 @@ jobs:
           for file in electron/*.cjs scripts/*.mjs src/utils/*.mjs tests/*.test.cjs; do
             node --check "$file"
           done
+
+
+  verify-windows-clip:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install FFmpeg
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y
+          }
+          if (!(Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            throw 'FFprobe wurde nach der FFmpeg-Installation nicht gefunden.'
+          }
+          ffmpeg -version
+          ffmpeg -filters 2>&1 | Select-String -Pattern '\bass\b'
+      - name: Run unit tests on Windows
+        run: npm test
+      - name: Build renderer on Windows
+        run: npm run build
+      - name: Run 3-minute video editing smoke test
+        run: npm run test:clip:windows
+      - name: Check Node syntax on Windows
+        shell: pwsh
+        run: |
+          Get-ChildItem electron -Filter '*.cjs' | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw ('Syntaxfehler: ' + $_.Name) } }
+          Get-ChildItem scripts -Include '*.mjs','*.cjs' -File | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw ('Syntaxfehler: ' + $_.Name) } }
+          Get-ChildItem tests -Filter '*.test.cjs' | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw ('Syntaxfehler: ' + $_.Name) } }
