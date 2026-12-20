@@ -38,17 +38,23 @@ function makeTitle(content) {
   return String(heading || text.split(/\r?\n/).find(line => line.trim()) || 'Neues Artefakt')
     .replace(/^#{1,6}\s+/, '').replace(/[*_~]/g, '').trim().slice(0, 90) || 'Neues Artefakt';
 }
+function nextArtifactTimestamp(items) {
+  const latest = items.reduce((value, item) => Math.max(value, Number(item.updatedAt) || 0), 0);
+  return Math.max(Date.now(), latest + 1);
+}
+
 export function listArtifacts(storage) {
   return readRaw(storage).sort((a, b) => Number(b.updatedAt) - Number(a.updatedAt));
 }
 export function createArtifact(content = '', title = '', storage) {
   const value = String(content);
   if (value.length > MAX_CONTENT_LENGTH) throw new Error('Das Artefakt ist zu groß für den lokalen Arbeitsbereich.');
-  const now = Date.now();
+  const existing = readRaw(storage);
+  const now = nextArtifactTimestamp(existing);
   const id = globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function'
     ? globalThis.crypto.randomUUID() : 'artifact-' + now + '-' + Math.floor(Math.random() * 1000000000);
   const item = { id, title: String(title || makeTitle(value)).trim().slice(0, 90) || 'Neues Artefakt', content: value, createdAt: now, updatedAt: now };
-  writeRaw([item].concat(readRaw(storage)), storage);
+  writeRaw([item].concat(existing), storage);
   return item;
 }
 export function updateArtifact(id, changes, storage) {
@@ -62,7 +68,7 @@ export function updateArtifact(id, changes, storage) {
     ...items[index],
     title: patch.title === undefined ? items[index].title : String(patch.title).trim().slice(0, 90) || 'Unbenanntes Artefakt',
     content,
-    updatedAt: Math.max(Date.now(), Number(items[index].updatedAt || 0) + 1),
+    updatedAt: nextArtifactTimestamp(items),
   };
   writeRaw(items, storage);
   return items[index];
