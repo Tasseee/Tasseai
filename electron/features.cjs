@@ -595,9 +595,15 @@ class MultiAgentService {
   start(input, emit) {
     const id = randomUUID();
     const controller = new AbortController();
-    const state = { controller, childId: null };
+    const durationMs = Math.max(60000, Math.min(7200000, Math.floor(Number(input.maxDurationMs) || 7200000)));
+    const state = { controller, childId: null, deadlineAt: Date.now() + durationMs, durationTimer: null };
+    state.durationTimer = setTimeout(() => controller.abort(), durationMs);
+    state.durationTimer.unref?.();
     this.runs.set(id, state);
-    void this.execute(id, state, input, emit).finally(() => this.runs.delete(id));
+    void this.execute(id, state, input, emit).finally(() => {
+      clearTimeout(state.durationTimer);
+      this.runs.delete(id);
+    });
     return { id };
   }
   cancel(id) {
@@ -629,7 +635,7 @@ class MultiAgentService {
           contextLength: input.contextLength || 4096,
           maxTokens: input.maxTokens || 4096,
           maxSteps: input.maxSteps || 1000,
-          maxDurationMs: input.maxDurationMs || 7200000,
+          maxDurationMs: Math.max(60000, Math.min(7200000, state.deadlineAt - Date.now())),
           autoRunChecks: input.autoRunChecks === true,
         }, event => {
           if (event.type === 'complete') {
@@ -694,7 +700,8 @@ class MultiAgentService {
       }
       send({ type: 'complete', runId: id, summary: `Multi-Agent abgeschlossen: Planner, Implementer und Reviewer haben die Änderungsvorschläge geprüft. ${candidates.length} Vorschläge warten auf deine ausdrückliche Freigabe. Teste vor dem Commit.` });
     } catch (error) {
-      if (state.controller.signal.aborted || error.message === 'Abgebrochen.') send({ type: 'cancelled', runId: id });
+      if (state.deadlineAt && Date.now() >= state.deadlineAt) send({ type: 'needs_attention', runId: id, summary: 'Das Zeitbudget des gesamten Multi-Agent-Laufs ist erreicht. Die bisherigen Vorschläge bleiben erhalten; die unabhängige Prüfung wurde nicht als abgeschlossen bestätigt.', missingRequirements: ['Weitere Implementierung oder Reviewer-Prüfung steht noch aus.'], nextActions: ['Starte bei Bedarf einen neuen Lauf mit dem offenen Punkt.'] });
+      else if (state.controller.signal.aborted || error.message === 'Abgebrochen.') send({ type: 'cancelled', runId: id });
       else if (error.message === 'IMPLEMENTER_NEEDS_ATTENTION') return;
       else send({ type: 'error', runId: id, message: error.message || 'Multi-Agent fehlgeschlagen.' });
     }
