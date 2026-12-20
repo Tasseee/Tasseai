@@ -66,6 +66,21 @@ jobs:
         run: npm run build
       - name: Run 3-minute video editing smoke test
         run: npm run test:clip:windows
+      - name: Parse Windows PowerShell setup script
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $env:GITHUB_WORKSPACE 'setup\Setup-TasseAI.ps1'),
+            [ref]$tokens,
+            [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | Format-List Message,Extent
+            exit 1
+          }
+          Write-Host 'PowerShell 5.1 setup script syntax is valid.'
       - name: Check Node syntax on Windows
         shell: pwsh
         run: |
