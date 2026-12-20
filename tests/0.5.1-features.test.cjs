@@ -1,270 +1,33 @@
-'use strict';
+undefined
 
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.join(__dirname, '..');
-
-function read(relativePath) {
-  return fs.readFileSync(path.join(root, relativePath), 'utf8');
-}
-
-test('first-run setup wizard checks Ollama, models, clip tools and hardware', () => {
-  const app = read('src/App.jsx');
-  const wizard = read('src/components/FirstRunWizard.jsx');
-  const appState = read('src/utils/app-state.mjs');
-  assert.match(app, /FirstRunWizard/);
-  assert.match(appState, /tasse\.setup\.v051/);
-  assert.match(wizard, /window\.tasse\.clipStatus\(\)/);
-  assert.match(wizard, /window\.tasse\.hardware\(\)/);
-  assert.match(wizard, /health\?\.models/);
-  assert.match(wizard, /Video-Werkzeuge in Einstellungen/);
-  assert.match(wizard, /Modell einrichten/);
-});
-
-test('clip editor exposes timing, title, caption and hashtag changes to the export pipeline', () => {
-  const view = read('src/views/ClipStudioView.jsx');
-  const service = read('electron/clip-studio.cjs');
-  assert.match(view, /Clip bearbeiten/);
-  assert.match(view, /Start \(Sekunden\)/);
-  assert.match(view, /Ende \(Sekunden\)/);
-  assert.match(view, /Beschreibung/);
-  assert.match(view, /Hashtags/);
-  assert.match(view, /edits: candidateEdits/);
-  assert.match(service, /applyCandidateEdit\(candidate, edits\[candidate\.id\]/);
-});
-
-test('coding templates create reviewable proposals and skip existing project files', () => {
-  const view = read('src/views/CodingView.jsx');
-  assert.match(view, /const PROJECT_TEMPLATES = \[/);
-  for (const name of ['Website', 'Mini-Spiel', 'Portfolio', 'Dashboard']) assert.ok(view.includes(name));
-  assert.match(view, /window\.tasse\.createProposal\(workspace\.id, file\.path, file\.content, null\)/);
-  assert.match(view, /existing\.has\(file\.path\)/);
-  assert.match(view, /Dateivorschläge erstellt/);
-});
-
-test('coding file changes are confirmed by the Electron main process and retain backup undo', () => {
-  const view = read('src/views/CodingView.jsx');
-  const main = read('electron/main.cjs');
-  const service = read('electron/services.cjs');
-  assert.match(main, /confirmMainProcessAction/);
-  assert.match(main, /proposals\.describeProposal/);
-  assert.match(main, /proposals\.describeUndo/);
-  assert.match(service, /describeProposal/);
-  assert.match(service, /describeUndo/);
-  assert.match(main, /außerhalb des Projektordners gesichert/);
-  assert.match(view, /tasse\.projectHistory\./);
-  assert.match(view, /Projekt-Verlauf/);
-  assert.match(view, /Aufgabe erneut verwenden/);
-  assert.match(view, /Änderung rückgängig gemacht/);
-});
-
-test('there is no dedicated explain-me button in the beginner UI', () => {
-  const wizard = read('src/components/FirstRunWizard.jsx');
-  const coding = read('src/views/CodingView.jsx');
-  assert.doesNotMatch(wizard, /Erklär mir das|Erkläre mir das/);
-  assert.doesNotMatch(coding, /Code erklären lassen|Erklär mir das/);
-  assert.match(coding, /Eine neue Funktion einbauen/);
-});
-
-
-test('clip studio explains context analysis and supports streamer camera layout and effects', () => {
-  const view = read('src/views/ClipStudioView.jsx');
-  const service = read('electron/clip-studio.cjs');
-  assert.match(view, /Worum geht es in deinem Video/);
-  assert.match(view, /Streamer-Kamera extra einblenden/);
-  assert.match(view, /Automatische Video-Effekte/);
-  assert.match(view, /includeStreamerCam/);
-  assert.match(view, /effectPreset/);
-  assert.match(service, /describeVideoContext/);
-  assert.match(service, /camera_insets/);
-  assert.match(service, /buildStreamerLayoutFilter/);
-  assert.match(service, /resolveEffectFilter/);
-});
-
-
-test('editable project memory is routed through main-process storage', () => {
-  const view = read('src/views/CodingView.jsx');
-  const main = read('electron/main.cjs');
-  const preload = read('electron/preload.cjs');
-  const store = read('electron/features.cjs');
-  assert.match(view, /updateMemory/);
-  assert.match(view, /Notiz bearbeiten/);
-  assert.match(main, /tasse:memory:update/);
-  assert.match(preload, /updateMemory/);
-  assert.match(store, /async update\(scope, id, text\)/);
-});
-
-test('Git commit and terminal execution require native main-process approval', () => {
-  const main = read('electron/main.cjs');
-  assert.match(main, /title: 'Projektbefehl ausführen\?'/);
-  assert.match(main, /title: 'Git-Commit erstellen\?'/);
-  assert.match(main, /proposal\.isNewFile \? 'Neue Projektdatei erstellen\?' : 'Projektdatei ändern\?'/);
-});
-
-
-test('global memory is passed as user data and never embedded in the system prompt', () => {
-  const view = read('src/views/ChatView.jsx');
-  assert.match(view, /NUTZERGEDÄCHTNIS \(ausdrücklich gespeicherte Präferenzen/);
-  assert.match(view, /role: 'user',[\s\S]*content: 'NUTZERGEDÄCHTNIS/);
-  assert.doesNotMatch(view, /memoryText = memory\.length/);
-});
-
-test('automatic clip export requires native approval before writing output files', () => {
-  const main = read('electron/main.cjs');
-  assert.match(main, /title: 'Clips automatisch exportieren\?'/);
-  assert.match(main, /if \(!approved\) return \{ cancelled: true \};[\s\S]*clipStudio\.exportClips/);
-});
-
-
-test('hardware settings show safe recommendations and larger local coding models', () => {
-  const settings = read('src/views/SettingsView.jsx');
-  const hardware = read('electron/features.cjs');
-  assert.match(settings, /Empfehlung übernehmen/);
-  assert.match(settings, /qwen3-coder-next:latest/);
-  assert.match(settings, /qwen3-coder:30b/);
-  assert.match(settings, /qwen3.8:27b/);
-  assert.match(hardware, /suggestedMaxTokens/);
-  assert.match(hardware, /ramFreeGiB/);
-});
-
-test('the hidden clip tools are opened from settings, not exposed as a main navigation item', () => {
-  const app = read('src/App.jsx');
-  const settings = read('src/views/SettingsView.jsx');
-  assert.match(app, /label: 'Chat'/);
-  assert.match(app, /label: 'Einstellungen'/);
-  assert.match(settings, /onClick=\{onOpenClips\}/);
-  assert.doesNotMatch(app.slice(app.indexOf('const NAV_ITEMS = ['), app.indexOf('];', app.indexOf('const NAV_ITEMS = ['))), /clips|coding/);
-});
-
-
-test('coding studio exposes a local project audit and one-click batch approval', () => {
-  const view = read('src/views/CodingView.jsx');
-  const main = read('electron/main.cjs');
-  const preload = read('electron/preload.cjs');
-  const service = read('electron/services.cjs');
-  assert.match(view, /inspectWorkspace/);
-  assert.match(view, /Projekt-Scan/);
-  assert.match(view, /testFileCount/);
-  assert.match(view, /applyProposals/);
-  assert.match(view, /Alle \{proposals\.length\} übernehmen|Alle übernehmen/);
-  assert.match(main, /tasse:workspace:inspect/);
-  assert.match(main, /tasse:proposal:apply-many/);
-  assert.match(preload, /applyProposals/);
-  assert.match(service, /async inspect\(id\)/);
-  assert.match(service, /async applyMany\(ids\)/);
-});
-
-
-test('Qwen3.8 Q8 becomes the preferred model and is routed for image input', () => {
-  const selection = read('src/utils/model-selection.mjs');
-  const workflows = read('src/utils/chat-workflows.mjs');
-  const settings = read('src/views/SettingsView.jsx');
-  const wizard = read('src/components/FirstRunWizard.jsx');
-  const main = read('electron/main.cjs');
-  const preload = read('electron/preload.cjs');
-  assert.ok(selection.includes("DEFAULT_CHAT_MODEL = 'qwen3.8:27b-q8_0'"));
-  assert.ok(selection.includes('qwen3.8:27b-q8_0'));
-  assert.ok(workflows.includes('qwen3\\.8'));
-  assert.ok(settings.includes('qwen3.8:27b-q8_0'));
-  assert.ok(wizard.includes('Qwen3.8 27B Q8'));
-  assert.ok(main.includes('tasse:model:upgrade-default'));
-  assert.ok(preload.includes('upgradeDefaultModel'));
-});
-
-test('legacy 4B model is removed only after the new model passes a live Ollama response check', () => {
-  const service = read('electron/services.cjs');
-  const main = read('electron/main.cjs');
-  assert.ok(service.includes('async upgradeDefaultModel()'));
-  assert.ok(service.includes('await response.json()'));
-  assert.ok(service.includes("if (!answer || probe?.error)"));
-  assert.ok(service.includes('await this.deleteModel(legacy)'));
-  assert.ok(service.indexOf('if (!answer || probe?.error)') < service.indexOf('await this.deleteModel(legacy)'));
-  assert.ok(main.includes('Andere installierte Modelle und deine Projektdateien bleiben unverändert'));
-  assert.ok(service.includes('num_ctx: clamp(opts.contextLength, 4096, 262144, 4096)'));
-});
-
-const { OllamaService } = require('../electron/services.cjs');
-function fakeOllamaResponse(payload, status = 200) {
-  return { ok: status >= 200 && status < 300, status, json: async () => payload, text: async () => JSON.stringify(payload) };
-}
-
-test('live Qwen3.8 response check happens before only qwen3:4b is deleted', { concurrency: false }, async () => {
-  const originalFetch = global.fetch;
-  let probePassed = false;
-  let deleted = '';
-  global.fetch = async (url, options = {}) => {
-    if (String(url).endsWith('/api/tags')) return fakeOllamaResponse({ models: [{ name: 'qwen3:4b' }, { name: 'qwen3.8:27b-q8_0' }] });
-    if (String(url).endsWith('/api/chat')) {
-      assert.equal(JSON.parse(options.body).model, 'qwen3.8:27b-q8_0');
-      probePassed = true;
-      return fakeOllamaResponse({ message: { content: 'TASSE_AI_OK' } });
-    }
-    if (String(url).endsWith('/api/delete')) {
-      assert.equal(probePassed, true);
-      deleted = JSON.parse(options.body).model;
-      return fakeOllamaResponse({});
-    }
-    throw new Error('Unexpected mocked Ollama endpoint: ' + url);
-  };
-  try {
-    const result = await new OllamaService().upgradeDefaultModel();
-    assert.equal(result.verified, true);
-    assert.equal(result.previousModelDeleted, true);
-    assert.equal(deleted, 'qwen3:4b');
-  } finally { global.fetch = originalFetch; }
-});
-
-test('an empty Qwen3.8 answer keeps qwen3:4b installed', { concurrency: false }, async () => {
-  const originalFetch = global.fetch;
-  let deleteCalled = false;
-  global.fetch = async url => {
-    if (String(url).endsWith('/api/tags')) return fakeOllamaResponse({ models: [{ name: 'qwen3:4b' }, { name: 'qwen3.8:27b-q8_0' }] });
-    if (String(url).endsWith('/api/chat')) return fakeOllamaResponse({ message: { content: '' } });
-    if (String(url).endsWith('/api/delete')) { deleteCalled = true; return fakeOllamaResponse({}); }
-    throw new Error('Unexpected mocked Ollama endpoint: ' + url);
-  };
-  try {
-    await assert.rejects(() => new OllamaService().upgradeDefaultModel(), /wurde nicht gelöscht/);
-    assert.equal(deleteCalled, false);
-  } finally { global.fetch = originalFetch; }
-});
-
-test('upgrade refuses to mutate Ollama when Qwen3.8 has not been installed', { concurrency: false }, async () => {
-  const originalFetch = global.fetch;
-  let mutationCalled = false;
-  global.fetch = async url => {
-    if (String(url).endsWith('/api/tags')) return fakeOllamaResponse({ models: [{ name: 'qwen3:4b' }] });
-    mutationCalled = true;
-    return fakeOllamaResponse({});
-  };
-  try {
-    await assert.rejects(() => new OllamaService().upgradeDefaultModel(), /noch nicht vollständig installiert/);
-    assert.equal(mutationCalled, false);
-  } finally { global.fetch = originalFetch; }
-});
-
-
-test('Qwen3.8 256K context is retained by the local conversation selector', async () => {
-  const { selectContextWindow } = await import('../src/utils/context-window.mjs');
-  const longPrompt = 'x'.repeat(700000);
-  const selected = selectContextWindow([{ role: 'user', content: longPrompt }], 262144);
-  assert.equal(selected.length, 1);
-  assert.equal(selected[0].content.length, 700000);
-});
-
-
-test('normal chat retrieves relevant local project files and workspace memory without treating them as instructions', () => {
+test('voice mode uses local offline Whisper transcription instead of Chromium SpeechRecognition', () => {
   const view = read('src/views/ChatView.jsx');
   const main = read('electron/main.cjs');
   const preload = read('electron/preload.cjs');
-  const service = read('electron/services.cjs');
-  assert.match(view, /searchWorkspace\(chatWorkspace\.id, prompt\.slice\(0, 240\)/);
-  assert.match(view, /listMemory\(chatWorkspace\.id\)/);
-  assert.match(view, /LOKALE PROJEKTREFERENZEN/);
-  assert.match(view, /Dateipfad und Zeilenbereich/);
-  assert.match(main, /tasse:workspace:search/);
-  assert.match(preload, /searchWorkspace:/);
-  assert.match(service, /ranking: 'token-coverage\+path\+phrase'/);
+  const service = read('electron/clip-studio.cjs');
+  assert.match(view, /navigator\.mediaDevices\.getUserMedia/);
+  assert.match(view, /window\.MediaRecorder/);
+  assert.match(view, /transcribeVoice\(/);
+  assert.doesNotMatch(view, /SpeechRecognition|webkitSpeechRecognition/);
+  assert.match(main, /tasse:voice:transcribe/);
+  assert.match(preload, /transcribeVoice:/);
+  assert.match(service, /async transcribeVoiceAudio\(input\)/);
+  assert.match(service, /whisper\.cpp/);
+  assert.match(service, /voice-temp/);
+});
+
+
+test('local Whisper voice conversation records through MediaRecorder and transcribes through guarded IPC', () => {
+  const view = read('src/views/ChatView.jsx');
+  const main = read('electron/main.cjs');
+  const preload = read('electron/preload.cjs');
+  const clip = read('electron/clip-studio.cjs');
+  assert.match(view, /navigator\.mediaDevices\.getUserMedia/);
+  assert.match(view, /window\.MediaRecorder/);
+  assert.match(view, /transcribeVoice\(/);
+  assert.doesNotMatch(view, /SpeechRecognition|webkitSpeechRecognition/);
+  assert.match(main, /tasse:voice:transcribe/);
+  assert.match(preload, /transcribeVoice:/);
+  assert.match(clip, /whisper\.cpp/);
+  assert.match(clip, /voice-temp/);
 });

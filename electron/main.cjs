@@ -314,7 +314,7 @@ function registerIpc() {
     'tasse:clip:yout-key:set', 'tasse:clip:yout-key:remove', 'tasse:clip:yout-usage-confirm', 'tasse:clip:yout-cancel',
     'tasse:clip:export', 'tasse:clip:auto-export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
     'tasse:file:save', 'tasse:file:pick-import', 'tasse:pc:permission-status', 'tasse:pc:set-approval-mode',
-    'tasse:image:status', 'tasse:image:generate', 'tasse:image:cancel',
+    'tasse:image:status', 'tasse:image:generate', 'tasse:image:cancel', 'tasse:voice:transcribe',
   ];
   for (const channel of channels) ipcMain.removeHandler(channel);
 
@@ -666,6 +666,7 @@ function registerIpc() {
     ...await clipStudio.status(),
     youtApi: await youtApi.status(),
   }));
+  handle('tasse:voice:transcribe', async input => clipStudio.transcribeVoiceAudio(input));
   handle('tasse:clip:yout-key:set', async key => youtApi.setApiKey(requireText(key, 'Yout-API-Schlüssel', 1024)));
   handle('tasse:clip:yout-key:remove', async () => youtApi.removeApiKey());
   handle('tasse:clip:yout-usage-confirm', async confirmed => youtApi.setUsageConfirmed(confirmed));

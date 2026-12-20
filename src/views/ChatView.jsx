@@ -97,10 +97,16 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
   const [imageStyle, setImageStyle] = useState('standard');
   const [imageRatio, setImageRatio] = useState('square');
   const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
-  const activeId = useRef(null); const pending = useRef(false); const doneEarly = useRef(new Set()); const bottom = useRef(null); const textarea = useRef(null); const recognitionRef = useRef(null); const clipWorkflowRef = useRef(null);
+  const activeId = useRef(null); const pending = useRef(false); const doneEarly = useRef(new Set()); const bottom = useRef(null); const textarea = useRef(null); const clipWorkflowRef = useRef(null);
   const voiceModeRef = useRef(false);
   const voiceTranscriptRef = useRef('');
   const voiceAssistantTextRef = useRef('');
+  const voiceRecorderRef = useRef(null);
+  const voiceStreamRef = useRef(null);
+  const voiceAudioContextRef = useRef(null);
+  const voiceAnimationFrameRef = useRef(null);
+  const voiceStopTimerRef = useRef(null);
+  const voiceCancelledRef = useRef(false);
   const chatEpochRef = useRef(0);
   const imageJobRef = useRef(null);
   const activeCodingRunRef = useRef(null);
@@ -348,7 +354,9 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
   }), []);
   useEffect(() => () => {
     voiceModeRef.current = false;
-    try { recognitionRef.current?.stop(); } catch {}
+    voiceCancelledRef.current = true;
+    try { if (voiceRecorderRef.current?.state === 'recording') voiceRecorderRef.current.stop(); } catch {}
+    releaseVoiceCapture();
     try { window.speechSynthesis?.cancel(); } catch {}
   }, []);
 
@@ -1005,62 +1013,160 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       setError(e.message || 'Die Datei konnte nicht gespeichert werden.');
     }
   };
-  const startVoiceInput = (forConversation = false) => {
+  const releaseVoiceCapture = () => {
+    if (voiceAnimationFrameRef.current !== null) {
+      window.cancelAnimationFrame(voiceAnimationFrameRef.current);
+      voiceAnimationFrameRef.current = null;
+    }
+    if (voiceStopTimerRef.current !== null) {
+      window.clearTimeout(voiceStopTimerRef.current);
+      voiceStopTimerRef.current = null;
+    }
+    try { voiceStreamRef.current?.getTracks?.().forEach(track => track.stop()); } catch {}
+    voiceStreamRef.current = null;
+    const context = voiceAudioContextRef.current;
+    voiceAudioContextRef.current = null;
+    if (context && context.state !== 'closed') void context.close().catch(() => undefined);
+  };
+  const startVoiceInput = async (forConversation = false) => {
     if (forConversation && !voiceModeRef.current) return;
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) {
-      setError('Spracherkennung ist in dieser Electron-Version nicht verfügbar. Die Sprachausgabe kann weiterhin genutzt werden.');
+    if (voiceRecorderRef.current?.state === 'recording') return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof window.MediaRecorder !== 'function') {
+      setError('Lokale Mikrofonaufnahme wird von dieser Electron-Version nicht unterstützt.');
       if (forConversation) { voiceModeRef.current = false; setVoiceMode(false); }
       return;
     }
+    voiceCancelledRef.current = false;
+    setListening(true);
     try {
-      const recognition = new Recognition();
-      recognition.lang = 'de-DE';
-      recognition.interimResults = true;
-      recognition.continuous = false;
-      voiceTranscriptRef.current = '';
-      recognitionRef.current = recognition;
-      recognition.onresult = event => {
-        const transcript = Array.from(event.results).map(result => result[0]?.transcript || '').join(' ').trim();
-        if (forConversation) voiceTranscriptRef.current = transcript;
-        setInput(transcript);
-      };
-      recognition.onerror = event => {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      if (voiceCancelledRef.current || (forConversation && !voiceModeRef.current)) {
+        stream.getTracks().forEach(track => track.stop());
         setListening(false);
-        if (forConversation && !['no-speech', 'aborted'].includes(event.error)) {
+        return;
+      }
+      voiceStreamRef.current = stream;
+      const mimeCandidates = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'];
+      const mimeType = mimeCandidates.find(candidate => window.MediaRecorder.isTypeSupported?.(candidate));
+      const recorder = mimeType ? new window.MediaRecorder(stream, { mimeType }) : new window.MediaRecorder(stream);
+      const chunks = [];
+      voiceCancelledRef.current = false;
+      voiceRecorderRef.current = recorder;
+      recorder.ondataavailable = event => {
+        if (event.data && event.data.size) chunks.push(event.data);
+      };
+      recorder.onerror = () => {
+        voiceCancelledRef.current = true;
+        releaseVoiceCapture();
+        setListening(false);
+        voiceRecorderRef.current = null;
+        setError('Die lokale Audioaufnahme ist fehlgeschlagen.');
+        if (forConversation && voiceModeRef.current) {
           voiceModeRef.current = false;
           setVoiceMode(false);
-          setError(`Spracherkennung: ${event.error}. Je nach Windows-/Chromium-Konfiguration kann ein externer Sprachdienst verwendet werden.`);
-        } else if (!forConversation && event.error !== 'aborted') {
-          setError(`Spracherkennung: ${event.error}. Je nach Windows-/Chromium-Konfiguration kann ein externer Sprachdienst verwendet werden.`);
         }
       };
-      recognition.onend = () => {
+      recorder.onstop = async () => {
+        const cancelled = voiceCancelledRef.current;
+        releaseVoiceCapture();
         setListening(false);
-        if (!forConversation || !voiceModeRef.current) return;
-        const transcript = voiceTranscriptRef.current.trim();
-        voiceTranscriptRef.current = '';
-        if (transcript) {
-          setInput('');
-          window.setTimeout(() => sendRef.current?.(transcript), 180);
-        } else {
-          window.setTimeout(() => startVoiceInputRef.current?.(true), 450);
+        voiceRecorderRef.current = null;
+        if (cancelled) return;
+        try {
+          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          if (blob.size < 768) throw new Error('Keine Sprache erkannt. Bitte sprich etwas deutlicher.');
+          if (blob.size > 8 * 1024 * 1024) throw new Error('Die Sprachaufnahme ist zu groß. Bitte kürzer sprechen.');
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          let binary = '';
+          for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+            binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
+          }
+          const result = await window.tasse.transcribeVoice({ mimeType: blob.type, base64: window.btoa(binary) });
+          const transcript = String(result?.text || '').trim();
+          if (!transcript) throw new Error('Whisper hat keinen verständlichen Text erkannt.');
+          if (forConversation && voiceModeRef.current) {
+            voiceTranscriptRef.current = transcript;
+            setInput('');
+            window.setTimeout(() => sendRef.current?.(transcript), 180);
+          } else {
+            setInput(transcript);
+          }
+        } catch (error) {
+          setError(error.message || 'Die lokale Spracherkennung ist fehlgeschlagen.');
+          if (forConversation && voiceModeRef.current) window.setTimeout(() => startVoiceInputRef.current?.(true), 900);
         }
       };
-      recognition.start();
+
+      recorder.start(250);
       setListening(true);
-    } catch (e) {
-      setError(e.message || 'Mikrofon konnte nicht gestartet werden.');
+      const startedAt = Date.now();
+      let hasSpeech = false;
+      let silenceAt = 0;
+      const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextCtor) {
+        try {
+          const context = new AudioContextCtor();
+          voiceAudioContextRef.current = context;
+          await context.resume();
+          const source = context.createMediaStreamSource(stream);
+          const analyser = context.createAnalyser();
+          analyser.fftSize = 1024;
+          source.connect(analyser);
+          const samples = new Uint8Array(analyser.fftSize);
+          const monitor = () => {
+            if (recorder.state !== 'recording') return;
+            analyser.getByteTimeDomainData(samples);
+            let sum = 0;
+            for (const sample of samples) {
+              const normalized = (sample - 128) / 128;
+              sum += normalized * normalized;
+            }
+            const rms = Math.sqrt(sum / samples.length);
+            const now = Date.now();
+            if (rms > 0.014) {
+              hasSpeech = true;
+              silenceAt = 0;
+            } else if (hasSpeech) {
+              if (!silenceAt) silenceAt = now;
+              else if (now - silenceAt >= 1000) {
+                recorder.stop();
+                return;
+              }
+            }
+            if (now - startedAt >= 25000) {
+              recorder.stop();
+              return;
+            }
+            voiceAnimationFrameRef.current = window.requestAnimationFrame(monitor);
+          };
+          voiceAnimationFrameRef.current = window.requestAnimationFrame(monitor);
+        } catch {
+          // A fixed recording cap is retained if audio-level monitoring is unavailable.
+        }
+      }
+      voiceStopTimerRef.current = window.setTimeout(() => {
+        if (recorder.state === 'recording') recorder.stop();
+      }, 25000);
+    } catch (error) {
+      voiceCancelledRef.current = true;
+      try { if (voiceRecorderRef.current?.state === 'recording') voiceRecorderRef.current.stop(); } catch {}
+      voiceRecorderRef.current = null;
+      releaseVoiceCapture();
       setListening(false);
+      setError(error.message || 'Mikrofonzugriff wurde nicht erteilt.');
       if (forConversation) { voiceModeRef.current = false; setVoiceMode(false); }
     }
   };
   const stopVoiceMode = () => {
     voiceModeRef.current = false;
+    voiceCancelledRef.current = true;
     setVoiceMode(false);
     setListening(false);
     voiceTranscriptRef.current = '';
-    try { recognitionRef.current?.stop(); } catch {}
+    try { if (voiceRecorderRef.current?.state === 'recording') voiceRecorderRef.current.stop(); } catch {}
+    releaseVoiceCapture();
     try { window.speechSynthesis?.cancel(); } catch {}
   };
   const toggleVoiceMode = () => {
@@ -1068,9 +1174,8 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       stopVoiceMode();
       return;
     }
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition || !('speechSynthesis' in window)) {
-      setError('Für den Sprachmodus werden Mikrofon-Spracherkennung und Sprachausgabe von Windows/Chromium benötigt.');
+    if (!navigator.mediaDevices?.getUserMedia || typeof window.MediaRecorder !== 'function' || !('speechSynthesis' in window)) {
+      setError('Für das lokale Sprachgespräch werden Mikrofonaufnahme und Sprachausgabe benötigt.');
       return;
     }
     voiceModeRef.current = true;
@@ -1135,10 +1240,15 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       return <div className="chat-attachment-chip" key={item.id} title={item.note || item.name}>
         <Icon size={13}/><span>{item.name}</span><button type="button" onClick={() => removeChatAttachment(item)} aria-label={item.name + ' entfernen'}><X size={12}/></button>
       </div>;
-    })}</div>}<textarea ref={textarea} value={input} onChange={event => setInput(event.target.value)} placeholder={imageMode ? 'Beschreibe dein Bild …' : mode === 'research' ? 'Stelle eine Forschungsfrage …' : mode === 'security' ? 'Frage zu Sicherheit, Datenschutz oder OPSEC …' : mode === 'coding' ? 'Beschreibe dein Coding-Problem …' : attachedVideo ? 'Schreibe: Mach TikTok-Clips daraus …' : 'Frage stellen oder YouTube-/Twitch-Link einfügen …'} rows={2} disabled={busy || (!imageMode && (!connected || !modelAvailable))} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/><div className="chat-image-options" hidden={!imageMode}><div className="chat-image-options-row"><label>Stil<select value={imageStyle} onChange={event => setImageStyle(event.target.value)} disabled={busy}><option value="standard">Standard</option><option value="realistic">Realistisch</option><option value="anime">Anime</option><option value="pixel">Pixel-Art</option><option value="blocky">Blockig</option></select></label><label>Format<select value={imageRatio} onChange={event => setImageRatio(event.target.value)} disabled={busy}><option value="square">Quadrat</option><option value="landscape">Querformat</option><option value="portrait">Hochformat</option></select></label><span className="chat-image-privacy">{imageLocal === true ? 'Bildserver erreichbar' : 'Bildserver nicht verbunden'}</span><button type="button" className="subtle-button image-check-button" onClick={refreshImageStatus} disabled={imageChecking}><RefreshCw size={12}/>{imageChecking ? 'Prüfe …' : 'Server prüfen'}</button></div><p>{imageLocal === true ? 'Bild wird lokal über Stable Diffusion WebUI oder Forge erzeugt.' : 'Zum Erzeugen muss Forge oder Stable Diffusion WebUI mit aktivierter --api laufen (Port 7860–7862). Beim Senden erscheint eine konkrete Fehlermeldung.'} Dein Prompt bleibt lokal.</p></div><div className="composer-bottom"><span><kbd>Enter</kbd> senden · <kbd>Shift + Enter</kbd> neue Zeile · {chatWorkspace ? chatWorkspace.displayName : model}</span><div className="composer-actions"><label className="chat-clip-count"><span>Clips</span><select value={clipCount} onChange={event => setClipCount(event.target.value)} disabled={busy} aria-label="Gewünschte Anzahl an TikTok-Clips">{[1, 3, 5, 8, 12, 20].map(value => <option key={value} value={String(value)}>{value}</option>)}</select></label><button type="button" className={`subtle-button chat-image-toggle ${imageMode ? 'active' : ''}`} onClick={() => setImageMode(value => !value)} disabled={busy || typeof window.tasse?.generateImage !== 'function'} aria-pressed={imageMode} title="Lokale Bildgenerierung im Chat"><ImagePlus size={14}/>{imageMode ? 'Bildmodus an' : 'Bild'}</button><button type="button" className={`subtle-button pc-mode-button ${pcMode ? 'active' : ''}`} onClick={() => setPcMode(value => !value)} disabled={busy} aria-pressed={pcMode} title="Werkzeuge für ausdrücklich gewünschte PC-Aktionen aktivieren"><ShieldCheck size={14}/>{pcMode ? 'PC-Modus an' : 'PC-Modus'}</button><button type="button" className="subtle-button" onClick={importChatFiles} disabled={busy || chatAttachments.length >= 8} title="Mehrere Dateien aller gängigen Typen importieren"><Paperclip size={14}/> Datei importieren</button>{(window.SpeechRecognition || window.webkitSpeechRecognition) && <>
-  <button type="button" className={`subtle-button voice-button ${listening && !voiceMode ? 'active' : ''}`} onClick={() => listening && !voiceMode ? recognitionRef.current?.stop() : startVoiceInput()} disabled={voiceMode} title="Einmalige Spracheingabe"><Mic size={14}/>Sprechen</button>
+    })}</div>}<textarea ref={textarea} value={input} onChange={event => setInput(event.target.value)} placeholder={imageMode ? 'Beschreibe dein Bild …' : mode === 'research' ? 'Stelle eine Forschungsfrage …' : mode === 'security' ? 'Frage zu Sicherheit, Datenschutz oder OPSEC …' : mode === 'coding' ? 'Beschreibe dein Coding-Problem …' : attachedVideo ? 'Schreibe: Mach TikTok-Clips daraus …' : 'Frage stellen oder YouTube-/Twitch-Link einfügen …'} rows={2} disabled={busy || (!imageMode && (!connected || !modelAvailable))} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/><div className="chat-image-options" hidden={!imageMode}><div className="chat-image-options-row"><label>Stil<select value={imageStyle} onChange={event => setImageStyle(event.target.value)} disabled={busy}><option value="standard">Standard</option><option value="realistic">Realistisch</option><option value="anime">Anime</option><option value="pixel">Pixel-Art</option><option value="blocky">Blockig</option></select></label><label>Format<select value={imageRatio} onChange={event => setImageRatio(event.target.value)} disabled={busy}><option value="square">Quadrat</option><option value="landscape">Querformat</option><option value="portrait">Hochformat</option></select></label><span className="chat-image-privacy">{imageLocal === true ? 'Bildserver erreichbar' : 'Bildserver nicht verbunden'}</span><button type="button" className="subtle-button image-check-button" onClick={refreshImageStatus} disabled={imageChecking}><RefreshCw size={12}/>{imageChecking ? 'Prüfe …' : 'Server prüfen'}</button></div><p>{imageLocal === true ? 'Bild wird lokal über Stable Diffusion WebUI oder Forge erzeugt.' : 'Zum Erzeugen muss Forge oder Stable Diffusion WebUI mit aktivierter --api laufen (Port 7860–7862). Beim Senden erscheint eine konkrete Fehlermeldung.'} Dein Prompt bleibt lokal.</p></div><div className="composer-bottom"><span><kbd>Enter</kbd> senden · <kbd>Shift + Enter</kbd> neue Zeile · {chatWorkspace ? chatWorkspace.displayName : model}</span><div className="composer-actions"><label className="chat-clip-count"><span>Clips</span><select value={clipCount} onChange={event => setClipCount(event.target.value)} disabled={busy} aria-label="Gewünschte Anzahl an TikTok-Clips">{[1, 3, 5, 8, 12, 20].map(value => <option key={value} value={String(value)}>{value}</option>)}</select></label><button type="button" className={`subtle-button chat-image-toggle ${imageMode ? 'active' : ''}`} onClick={() => setImageMode(value => !value)} disabled={busy || typeof window.tasse?.generateImage !== 'function'} aria-pressed={imageMode} title="Lokale Bildgenerierung im Chat"><ImagePlus size={14}/>{imageMode ? 'Bildmodus an' : 'Bild'}</button><button type="button" className={`subtle-button pc-mode-button ${pcMode ? 'active' : ''}`} onClick={() => setPcMode(value => !value)} disabled={busy} aria-pressed={pcMode} title="Werkzeuge für ausdrücklich gewünschte PC-Aktionen aktivieren"><ShieldCheck size={14}/>{pcMode ? 'PC-Modus an' : 'PC-Modus'}</button><button type="button" className="subtle-button" onClick={importChatFiles} disabled={busy || chatAttachments.length >= 8} title="Mehrere Dateien aller gängigen Typen importieren"><Paperclip size={14}/> Datei importieren</button>{(typeof window.MediaRecorder === 'function' && navigator.mediaDevices?.getUserMedia) && <>
+  <button type="button" className={`subtle-button voice-button ${listening && !voiceMode ? 'active' : ''}`} onClick={() => {
+    if (listening && !voiceMode) {
+      if (voiceRecorderRef.current?.state === 'recording') voiceRecorderRef.current.stop();
+      else { voiceCancelledRef.current = true; setListening(false); }
+    } else void startVoiceInput();
+  }} disabled={voiceMode} title="Einmalige lokale Spracheingabe"><Mic size={14}/>Sprechen</button>
   <button type="button" className={`subtle-button voice-button voice-mode-button ${voiceMode ? 'active' : ''}`} onClick={toggleVoiceMode} disabled={busy && !voiceMode} title="Sprachgespräch starten oder beenden"><Mic size={14}/>{voiceMode ? (listening ? 'Hört zu …' : busy ? 'Antwortet …' : 'Sprachgespräch aktiv') : 'Sprachgespräch'}</button>
 </>}{busy ? <button type="button" className="send-button stop-button" onClick={stop}><Square size={14} fill="currentColor"/> Stoppen</button> : <button className="send-button" disabled={(!input.trim() && !chatAttachments.length) || busy || (!imageMode && (!connected || !modelAvailable))}><ArrowUp size={17}/></button>}</div></div></form>
-    <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Keine externen LLM-APIs · Faktenfragen senden Suchbegriffe an DuckDuckGo. Freisprechen nutzt Windows-/Chromium-Spracherkennung; je nach System kann dabei ein externer Spracherkennungsdienst beteiligt sein.</div>
+    <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Spracheingabe wird mit Whisper offline auf diesem PC transkribiert und danach gelöscht · Sprachausgabe nutzt die lokalen Systemstimmen.</div>
   </section>;
 }

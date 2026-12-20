@@ -13,6 +13,34 @@ const { validateSupportedVideoUrl } = require('./video-url.cjs');
 const { fetchYouTubeCaptions } = require('./youtube-captions.cjs');
 
 const VIDEO_EXT = new Set([".mp4",".mov",".mkv",".webm",".avi",".m4v",".mpg",".mpeg",".m2v",".ts",".m2ts",".mts",".wmv",".flv",".3gp",".ogv",".vob",".mxf",".asf",".f4v"]);
+const VOICE_MIME_EXTENSIONS = new Map([
+  ['audio/webm', '.webm'],
+  ['audio/ogg', '.ogg'],
+  ['audio/mp4', '.mp4'],
+  ['audio/wav', '.wav'],
+  ['audio/x-wav', '.wav'],
+]);
+function decodeVoiceAudioInput(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Sprachaufnahme ist ungültig.');
+  const mimeType = String(input.mimeType || '').split(';')[0].trim().toLowerCase();
+  const extension = VOICE_MIME_EXTENSIONS.get(mimeType);
+  if (!extension) throw new Error('Dieses Audioformat wird für lokale Spracheingabe nicht unterstützt.');
+  const base64 = input.base64;
+  if (typeof base64 !== 'string' || base64.length < 1000 || base64.length > 11200000
+    || base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) {
+    throw new Error('Audiodaten sind leer, zu groß oder ungültig kodiert.');
+  }
+  const buffer = Buffer.from(base64, 'base64');
+  if (buffer.length < 768 || buffer.length > 8 * 1024 * 1024
+    || buffer.toString('base64') !== base64) {
+    throw new Error('Audiodaten sind leer, zu groß oder ungültig kodiert.');
+  }
+  return { buffer, mimeType, extension };
+}
+function normalizeVoiceTranscript(value) {
+  return String(value || '').replace(/\u0000/g, '').replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 6000);
+}
 
 const MEDIA_LICENSE_ALLOWLIST = new Set(['cc0', 'pdm', 'by']);
 function cleanMediaText(value, maxLength = 180) {
@@ -1665,6 +1693,42 @@ class ClipStudioService {
       }])),
     };
   }
+  async transcribeVoiceAudio(input) {
+    const decoded = decodeVoiceAudioInput(input);
+    const tools = await this.status();
+    const required = ['ffmpeg', 'whisperCli', 'whisperModel'];
+    const missing = required.filter(key => !tools.tools[key]?.available);
+    if (missing.length) {
+      throw new Error('Lokale Spracheingabe ist noch nicht eingerichtet. Es fehlen: ' + missing.join(', ') + '. Öffne Einstellungen → Video-Werkzeuge und richte FFmpeg sowie Whisper ein.');
+    }
+    await fs.mkdir(this.root, { recursive: true });
+    const workingDirectory = path.join(this.root, 'voice-temp', crypto.randomUUID());
+    await fs.mkdir(workingDirectory, { recursive: true });
+    const sourcePath = path.join(workingDirectory, 'recording' + decoded.extension);
+    const wavPath = path.join(workingDirectory, 'recording.wav');
+    const outputPrefix = path.join(workingDirectory, 'transcript');
+    try {
+      await fs.writeFile(sourcePath, decoded.buffer, { flag: 'wx', mode: 0o600 });
+      await run(tools.tools.ffmpeg.path, [
+        '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+        '-i', sourcePath, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavPath,
+      ], { timeout: 45000, maxOutputChars: 24000 });
+      const threads = Math.max(1, Math.min(8, (os.cpus() || []).length - 1));
+      await run(tools.tools.whisperCli.path, [
+        '-m', tools.tools.whisperModel.path, '-f', wavPath,
+        '-nt', '-l', 'auto', '-otxt', '-of', outputPrefix, '-t', String(threads),
+      ], { timeout: 180000, maxOutputChars: 24000 });
+      const transcriptFile = outputPrefix + '.txt';
+      const transcript = normalizeVoiceTranscript(await fs.readFile(transcriptFile, 'utf8'));
+      if (!transcript) throw new Error('Whisper hat keine verständliche Sprache erkannt. Bitte sprich etwas deutlicher und versuche es erneut.');
+      return { text: transcript, language: 'auto', engine: 'whisper.cpp', offline: true };
+    } catch (error) {
+      if (/Abgebrochen/i.test(error.message || '')) throw error;
+      throw new Error('Lokale Spracherkennung fehlgeschlagen: ' + String(error.message || error).slice(0, 300));
+    } finally {
+      await fs.rm(workingDirectory, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
   async setToolPath(key, file) {
     if (!['ffmpeg', 'ffprobe', 'whisperCli', 'whisperModel'].includes(key)) throw new Error('Unbekanntes Werkzeug.');
     const ext = key === 'whisperModel' ? new Set(['.bin']) : process.platform === 'win32' ? new Set(['.exe']) : null;
@@ -2540,4 +2604,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, clipSrtWithCuts, buildKaraokeAss, buildKaraokeAssFromWords, createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, parseSceneChanges, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, normaliseSubjectObservation, aggregateSubjectCenter, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, analyseBeatGridFromWave, buildOpenverseMusicSearchUrl, normaliseOpenverseAudio, buildCommonsVideoSearchUrl, normaliseCommonsVideo, allowedCommonsLicense, buildWordTokenList, wordTokenMatchRatio, groupWordSegments, snapToBeatGrid, buildMusicMixFilter, buildBrollOverlayFilter, downloadApprovedMedia, subtitleCuesForRange, VIDEO_EXT };
+module.exports = { ClipStudioService, decodeVoiceAudioInput, normalizeVoiceTranscript, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, clipSrtWithCuts, buildKaraokeAss, buildKaraokeAssFromWords, createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, parseSceneChanges, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, normaliseSubjectObservation, aggregateSubjectCenter, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, analyseBeatGridFromWave, buildOpenverseMusicSearchUrl, normaliseOpenverseAudio, buildCommonsVideoSearchUrl, normaliseCommonsVideo, allowedCommonsLicense, buildWordTokenList, wordTokenMatchRatio, groupWordSegments, snapToBeatGrid, buildMusicMixFilter, buildBrollOverlayFilter, downloadApprovedMedia, subtitleCuesForRange, VIDEO_EXT };
