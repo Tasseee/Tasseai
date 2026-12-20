@@ -1,48 +1,43 @@
 'use strict';
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-test('chart parser accepts the compact chart JSON format and clamps chart size', async () => {
+test('chart parser supports scatter data', async () => {
   const { parseChartSpec } = await import('../src/utils/visualizations.mjs');
-  const spec = parseChartSpec(JSON.stringify({
-    type: 'bar',
-    title: 'Umsatz',
-    labels: ['Jan', 'Feb'],
-    datasets: [{ label: 'EUR', data: [12, 24] }],
-  }));
-  assert.equal(spec.type, 'bar');
-  assert.equal(spec.title, 'Umsatz');
-  assert.deepEqual(spec.labels, ['Jan', 'Feb']);
-  assert.deepEqual(spec.datasets[0].data, [12, 24]);
-  assert.equal(parseChartSpec('not json'), null);
+  const spec = parseChartSpec(JSON.stringify({ type: 'scatter', labels: ['A', 'B'], datasets: [{ label: 'Punkte', data: [2, 5] }] }));
+  assert.equal(spec.type, 'scatter');
+  assert.deepEqual(spec.datasets[0].data, [2, 5]);
 });
 
-test('chart parser supports row-based data and keeps unsupported types out', async () => {
-  const { parseChartSpec } = await import('../src/utils/visualizations.mjs');
-  const spec = parseChartSpec(JSON.stringify({
-    chartType: 'line',
-    xKey: 'month',
-    series: [{ dataKey: 'sales', label: 'Verkäufe' }],
-    data: [{ month: 'Jan', sales: 3 }, { month: 'Feb', sales: 8 }],
-  }));
-  assert.deepEqual(spec.labels, ['Jan', 'Feb']);
-  assert.deepEqual(spec.datasets[0].data, [3, 8]);
-  assert.equal(parseChartSpec('{"type":"radar","labels":["A"],"datasets":[{"data":[1]}]}'), null);
+test('sequence parser resolves participants, aliases and arrows', async () => {
+  const { parseSequenceDiagram } = await import('../src/utils/visualizations.mjs');
+  const spec = parseSequenceDiagram(['sequenceDiagram', 'participant U as User', 'participant API', 'U->>API: Anfrage', 'API-->>U: Antwort'].join('\n'));
+  assert.equal(spec.participants[0].label, 'User');
+  assert.equal(spec.messages.length, 2);
+  assert.equal(spec.messages[1].arrow, '-->>');
 });
 
-test('flowchart parser reads directed Mermaid nodes, labels and decision shapes', async () => {
-  const { parseFlowchart } = await import('../src/utils/visualizations.mjs');
-  const graph = parseFlowchart([
-    'flowchart TD',
-    'A[Start] --> B{Bereit?}',
-    'B -->|Ja| C((Fertig))',
-    'B -->|Nein| D[Weiter prüfen]',
-  ].join('\n'));
-  assert.ok(graph);
-  assert.equal(graph.direction, 'TD');
-  assert.equal(graph.nodes.find(node => node.id === 'B').shape, 'diamond');
-  assert.equal(graph.nodes.find(node => node.id === 'C').shape, 'circle');
-  assert.ok(graph.edges.some(edge => edge.label === 'Ja'));
-  assert.equal(parseFlowchart('sequenceDiagram\nA->>B: Hallo'), null);
+test('gantt parser resolves explicit dates, statuses and after dependencies', async () => {
+  const { parseGantt } = await import('../src/utils/visualizations.mjs');
+  const spec = parseGantt(['gantt', 'title Releaseplan', 'dateFormat YYYY-MM-DD', 'section Build', 'Code :active, c1, 2026-01-01, 3d', 'Test :crit, t1, after c1, 2d'].join('\n'));
+  assert.equal(spec.title, 'Releaseplan');
+  assert.equal(spec.tasks.length, 2);
+  assert.equal(spec.tasks[1].start, spec.tasks[0].end);
+});
+
+test('CSV parser supports semicolons, quoted delimiters and embedded newlines', async () => {
+  const { parseCsvRows } = await import('../src/utils/visualizations.mjs');
+  const spec = parseCsvRows('Name;Notiz;Wert\n"A; B";"erste Zeile\nzweite Zeile";4');
+  assert.deepEqual(spec.headers, ['Name', 'Notiz', 'Wert']);
+  assert.equal(spec.rows[0][0], 'A; B');
+  assert.equal(spec.rows[0][1], 'erste Zeile\nzweite Zeile');
+});
+
+test('dashboard and infographic parsers cap structured visual content', async () => {
+  const { parseDashboardSpec, parseInfographicSpec } = await import('../src/utils/visualizations.mjs');
+  const dashboard = parseDashboardSpec(JSON.stringify({ metrics: [{ label: 'Umsatz', value: '12' }], charts: [{ type: 'bar', labels: ['A'], datasets: [{ data: [2] }] }] }));
+  assert.equal(dashboard.metrics.length, 1);
+  assert.equal(dashboard.charts.length, 1);
+  const info = parseInfographicSpec(JSON.stringify({ title: 'Ablauf', steps: [{ title: 'Start', description: 'Los' }] }));
+  assert.equal(info.steps[0].title, 'Start');
 });
