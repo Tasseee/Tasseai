@@ -13,6 +13,14 @@ Das Setup verwendet keinen `ollama pull` für das Startmodell. Dadurch wird der 
 
 **Hinweis:** Dieser Quellcode wurde in einer Linux-Entwicklungsumgebung statisch geprüft und getestet. Der Windows-PowerShell-Setupablauf, der Electron-Installer, der sichtbare Windows-Desktopstart und die GPU-Inferenz müssen auf deinem Windows-PC ausgeführt werden. Es wird nicht behauptet, dass diese Umgebungsprüfungen bereits hier erfolgt sind.
 
+## Automatische Tokenplanung
+
+- Tasse AI schätzt pro Anfrage den Eingabeumfang anhand der tatsächlich zusammengestellten System-, Chat-, Gedächtnis-, Projekt- und Anhangstexte. Das ist eine Näherung; die exakte Tokenisierung hängt vom installierten Modell ab.
+- Die Antwortgröße wird nach Modus und Aufgabenmerkmalen gewählt (kurze Frage, ausführliche Erklärung, Coding, Recherche, Schritte oder Diagramme) und bleibt unter dem eingestellten Antwortlimit.
+- Vor dem Senden wird das gewählte Antwortbudget vom Kontextfenster abgezogen. Ein Sicherheitsabstand und eine Reserve für Bildanhänge bleiben frei. Falls nötig werden ältere Gesprächsteile gekürzt oder ausgelassen; die aktuelle Nutzerfrage und Systemregeln haben Vorrang.
+- Unter jeder Antwort zeigt ein Token-Plan den geschätzten Eingabeumfang, das geplante maximale Antwortbudget, den bisherigen Antwortumfang und den Grund der Auswahl. Diese Werte sind Schätzungen, keine exakte Ollama-Tokenizer-Messung.
+- Das Modell darf weniger Tokens erzeugen und kann früher stoppen; das eingestellte Antwortmaximum ist kein Zielwert.
+
 ## Visuelle Antworten und Diagramme
 
 - Mermaid-Flowcharts werden im Chat als echte SVG-Grafik dargestellt (aktuell `flowchart TD` und `flowchart LR`, mit normalen, runden und Entscheidungs-Knoten sowie beschrifteten Kanten).

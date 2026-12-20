@@ -2513,3 +2513,31 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
   .visual-card-canvas { padding:6px; }
   .visual-svg { min-width:520px; }
 }
+
+
+/* Explain the per-request token allocation directly beneath each assistant answer. */
+.token-plan-card {
+  display:grid;
+  gap:8px;
+  max-width:760px;
+  margin:12px 0 3px;
+  padding:10px 12px;
+  border:1px solid rgba(145,161,188,.18);
+  border-radius:10px;
+  background:linear-gradient(145deg,rgba(24,31,46,.86),rgba(17,22,33,.88));
+}
+.token-plan-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px; }
+.token-plan-heading span { display:inline-flex; align-items:center; gap:6px; color:#98a6bf; font-size:9px; font-weight:700; letter-spacing:.02em; }
+.token-plan-heading span svg { color:#a99cff; }
+.token-plan-heading strong { color:#d5ceff; font-size:10px; }
+.token-plan-meter { height:5px; overflow:hidden; border-radius:8px; background:#0b111c; }
+.token-plan-meter i { display:block; height:100%; border-radius:8px; background:linear-gradient(90deg,#6b62c5,#64b8c5); transition:width .25s ease; }
+.token-plan-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.token-plan-stats span { display:grid; gap:2px; min-width:0; }
+.token-plan-stats strong { color:#dbe2ef; font:600 11px 'Space Grotesk',sans-serif; }
+.token-plan-stats small,.token-plan-reason { color:#8794aa; font-size:8px; line-height:1.45; }
+@media(max-width:520px) {
+  .token-plan-card { padding:8px 9px; }
+  .token-plan-stats { gap:5px; }
+  .token-plan-stats small { font-size:7px; }
+}

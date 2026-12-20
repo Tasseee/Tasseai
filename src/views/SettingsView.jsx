@@ -284,7 +284,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
           </div>
           {!health?.ok && <div className="setup-alert"><p>Der lokale Ollama-Dienst ist nicht erreichbar. Starte Tasse AI erneut über Start-TasseAI.cmd.</p></div>}
           <div className="setting-row">
-            <div><strong>Modell-Kontext</strong><small>Mehr Kontext hilft bei größeren Aufgaben, verbraucht aber mehr RAM und VRAM.</small></div>
+            <div><strong>Modell-Kontext</strong><small>Maximale Größe für Eingabe plus Antwort. Der Token-Plan hält einen Sicherheitsabstand frei und versucht nicht, das Fenster immer vollständig zu füllen.</small></div>
             <select value={context} onChange={event => setContextValue(event.target.value)}>
               <option value="4096">4.096 Tokens – sparsam</option>
               <option value="8192">8.192 Tokens – mittlerer Speicherbedarf</option>
@@ -297,7 +297,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             </select>
           </div>
           <div className="setting-row">
-            <div><strong>Maximales Antwortbudget</strong><small>Nur die Obergrenze: Tasse AI wählt je nach Aufgabe automatisch weniger oder mehr Tokens. Kurze Fragen bleiben klein, komplexes Coding bekommt mehr. Das Modell darf früher fertig werden.</small></div>
+            <div><strong>Maximales Antwortbudget</strong><small>Obergrenze statt fester Verbrauch. Tasse AI schätzt zuerst die Aufgabe, reserviert Platz für den Prompt und den bisherigen Kontext und nutzt nur das verbleibende Budget. Kurze Fragen bleiben klein; Coding, Recherche und ausführliche Erklärungen erhalten mehr. Das Modell darf jederzeit früher stoppen.</small></div>
             <select value={maxTokens} onChange={event => setMaxTokensValue(event.target.value)}>
               <option value="512">512 Tokens · sehr kurz</option>
               <option value="1024">1.024 Tokens · kurze Antworten</option>

@@ -1,9 +1,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-let estimateAdaptiveTokenBudget, normalizeTokenCeiling, estimateAgentStepBudget, estimateAgentDurationMs;
+let estimateAdaptiveTokenBudget, normalizeTokenCeiling, estimateAgentStepBudget, estimateAgentDurationMs, estimateTextTokens, planChatTokenBudget;
 test.before(async () => {
-  ({ estimateAdaptiveTokenBudget, normalizeTokenCeiling, estimateAgentStepBudget, estimateAgentDurationMs } =
+  ({ estimateAdaptiveTokenBudget, normalizeTokenCeiling, estimateAgentStepBudget, estimateAgentDurationMs, estimateTextTokens, planChatTokenBudget } =
     await import('../src/utils/token-budget.mjs'));
 });
 test('kurze Fragen bekommen ein kleines Antwortbudget', () => {
@@ -32,4 +32,33 @@ test('Coding-Zeitbudget bleibt begrenzt und steigt nur bei komplexeren Aufgaben'
   assert.ok(simple >= 4 * 60 * 1000);
   assert.ok(complex > simple);
   assert.ok(complex <= 20 * 60 * 1000);
+});
+test('text token estimate handles prose and code without returning zero', () => {
+  assert.equal(estimateTextTokens(''), 0);
+  assert.ok(estimateTextTokens('Dies ist ein einfacher deutscher Satz.') > 4);
+  assert.ok(estimateTextTokens('const value = () => ({ ok: true });') >= 8);
+});
+test('token planner preserves system prompt and latest user message and fits to context', () => {
+  const messages = [
+    { role: 'system', content: 'Systemregeln '.repeat(400) },
+    { role: 'user', content: 'NUTZERGEDÄCHTNIS: wichtige Notiz '.repeat(250) },
+    { role: 'user', content: 'Alte Nachricht '.repeat(1200) },
+    { role: 'assistant', content: 'Frühere Antwort '.repeat(1200) },
+    { role: 'user', content: 'Baue ein Dashboard mit mehreren Diagrammen und erkläre die Schritte.' },
+  ];
+  const plan = planChatTokenBudget({ prompt: 'Baue ein Dashboard mit mehreren Diagrammen und erkläre die Schritte.', mode: 'coding', maximum: 8192, contextLength: 4096, messages });
+  assert.equal(plan.messages[0].role, 'system');
+  assert.equal(plan.messages.at(-1).content, messages.at(-1).content);
+  assert.ok(plan.estimatedInputTokens + plan.outputTokens + plan.safetyTokens <= 4096);
+  assert.equal(plan.trimmed, true);
+});
+test('token planner reserves image context and lowers answer budget when input is large', () => {
+  const messages = [
+    { role: 'system', content: 'System '.repeat(300) },
+    { role: 'user', content: 'x'.repeat(24000) },
+  ];
+  const plan = planChatTokenBudget({ prompt: 'Erkläre ausführlich dieses Bild und den Kontext.', mode: 'think', maximum: 8192, contextLength: 8192, imageCount: 2, messages });
+  assert.ok(plan.imageReserveTokens > 0);
+  assert.ok(plan.outputTokens <= plan.candidateOutputTokens);
+  assert.ok(plan.estimatedInputTokens + plan.outputTokens + plan.safetyTokens <= 8192);
 });

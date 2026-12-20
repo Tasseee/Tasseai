@@ -32,3 +32,11 @@ undefined
 - `chart`-Codeblöcke unterstützen Balken-, Linien- und Kreisdiagramme aus eingebettetem JSON.
 - Diagramme können als SVG exportiert werden. Darstellung und Export erfolgen lokal ohne Diagramm-Webdienst oder zusätzliche Laufzeitabhängigkeit.
 - Die Unterstützung ist bewusst auf Flowcharts und die genannten Charttypen begrenzt; Sequenzdiagramme, Gantt, ein eigenständiger Artifacts-Editor und Office-Dateigeneratoren sind noch nicht enthalten.
+
+
+## Intelligente Tokenplanung
+- Das Antwortbudget wird anhand des Modus und der Aufgabenmerkmale (kurze Antwort, ausführlich, Coding, Recherche, Schritte, Visualisierung und Mehrfachanforderungen) geschätzt und bleibt unter der vom Nutzer gesetzten Obergrenze.
+- Vor dem Request wird der geschätzte Eingabeumfang des fertigen Prompts ermittelt. Eingabe, Antwortmaximum, Bildreserve und Sicherheitsabstand werden gegen das gewählte Kontextfenster gerechnet.
+- Wenn der Platz knapp wird, behalten Systemregeln und aktuelle Nutzerfrage Vorrang; ältere Chat-Nachrichten sowie Zusatzkontext werden gekürzt oder ausgelassen.
+- Unter jeder Antwort zeigt Tasse AI den geschätzten Eingabeumfang, das geplante Antwortmaximum, die bisherige geschätzte Ausgabe, Kontextauslastung und den Auswahlgrund.
+- Die Anzeige kennzeichnet die Tokenwerte ausdrücklich als Schätzungen, da kein exakter Tokenizer für jedes installierte Ollama-Modell eingebaut ist. Das Modell kann deutlich früher stoppen.
