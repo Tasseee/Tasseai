@@ -94,7 +94,13 @@ export default function App() {
   }, []);
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" onPointerMove={event => {
+      const target = event.target.closest?.('.settings-card, .subpanel, .beginner-proposal, .proposal, .clip-media-library');
+      if (!target) return;
+      const bounds = target.getBoundingClientRect();
+      target.style.setProperty('--mx', ((event.clientX - bounds.left) / Math.max(1, bounds.width) * 100).toFixed(1) + '%');
+      target.style.setProperty('--my', ((event.clientY - bounds.top) / Math.max(1, bounds.height) * 100).toFixed(1) + '%');
+    }}>
       <aside className="app-sidebar">
         <div className="brand">
           <div className="brand-mark"><Coffee size={20}/></div>
