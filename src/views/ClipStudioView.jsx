@@ -740,7 +740,7 @@ export default function ClipStudioView({ health }) {
           </label>
           <label className="clip-check-option">
             <input type="checkbox" checked={burnSubtitles} onChange={e => setBurnSubtitles(e.target.checked)}/>
-            <span><Captions size={14}/><strong>Untertitel ins Video einbrennen</strong><small>Vorhandene YouTube-Untertitel werden übernommen; sonst transkribiert Whisper. SRT wird zusätzlich gespeichert.</small></span>
+            <span><Captions size={14}/><strong>Untertitel ins Video einbrennen</strong><small>Vorhandene YouTube-Untertitel werden übernommen; sonst transkribiert Whisper. Die wortweise Hervorhebung wird aus den Sprachsegmenten zeitlich angenähert; SRT wird zusätzlich gespeichert.</small></span>
           </label>
           <label className="clip-check-option">
             <input type="checkbox" checked={includeStreamerCam} onChange={e => setIncludeStreamerCam(e.target.checked)} disabled={!videoAnalysis?.cameraDetected || format === 'original'}/>
@@ -981,7 +981,7 @@ export default function ClipStudioView({ health }) {
             <p>{item.caption}</p>
             <small>{item.hashtags.map(tag => '#' + tag).join(' ')}</small>
             <div className="clip-post-actions"><button type="button" className="quiet-button clip-copy-post" onClick={() => copyPostDetails(item)}><Copy size={12}/> Caption + Hashtags kopieren</button><button type="button" className="secondary-button clip-prepare-post" onClick={() => prepareTikTokUpload(item)}><Upload size={12}/> TikTok-Upload vorbereiten</button></div>
-            <div className="clip-file-links"><span>MP4</span><span>{item.outputLabel || 'Originalformat'}</span><span>Cover JPG</span>{item.srtUrl && <span>SRT</span>}{item.burnedInSubtitles && <span>Untertitel eingebrannt</span>}{item.cameraOverlayApplied && <span>Streamer-Cam</span>}<span>{item.renderQuality === 'high' ? 'High Quality' : item.renderQuality === 'draft' ? 'Schnell-Export' : 'Balanced'}</span></div>
+            <div className="clip-file-links"><span>MP4</span><span>{item.outputLabel || 'Originalformat'}</span><span>Cover JPG</span>{item.srtUrl && <span>SRT</span>}{item.burnedInSubtitles && <span>Untertitel eingebrannt</span>}{item.jumpCutsApplied && <span>{item.jumpCutCount} Pausen gekürzt · {Number(item.removedSilenceSeconds).toFixed(1)} s</span>}{item.smartReframeApplied && <span>Personenfokus</span>}{item.cameraOverlayApplied && <span>Streamer-Cam</span>}<span>{item.renderQuality === 'high' ? 'High Quality' : item.renderQuality === 'draft' ? 'Schnell-Export' : 'Balanced'}</span></div>
           </article>)}
         </div>
       </section>}
