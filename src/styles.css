@@ -2079,3 +2079,172 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
     flex-direction: column;
   }
 }
+
+
+/* Mode-aware accent system and calm animated workspace atmosphere. */
+@property --accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #8875F5;
+}
+@property --ang {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.app-shell {
+  --accent: #8875F5;
+  --cyan: #62C9E8;
+  transition: --accent .5s ease;
+}
+.app-shell[data-mode='fast'] { --accent: #E8D27A; }
+.app-shell[data-mode='think'] { --accent: #8875F5; }
+.app-shell[data-mode='research'] { --accent: #62C9E8; }
+.app-shell[data-mode='coding'] { --accent: #55C98B; }
+.app-shell[data-mode='security'] { --accent: #E0A96C; }
+.app-shell .primary-button,
+.app-shell .send-button,
+.app-shell .run-agent {
+  background: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 78%, white 22%);
+  color: #101116;
+  transition: background .5s ease, border-color .5s ease, box-shadow .25s ease, transform .16s ease;
+}
+.app-shell .mode-switch button.active {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.app-main {
+  position: relative;
+  isolation: isolate;
+}
+.app-main::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(600px 320px at 20% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+    radial-gradient(500px 300px at 90% 100%, color-mix(in srgb, var(--cyan) 10%, transparent), transparent 70%);
+  animation: tasse-aurora-drift 24s ease-in-out infinite alternate;
+}
+.app-main > .chat-page,
+.app-main > div > .chat-page,
+.app-main > div > .coding-page,
+.app-main > div > .clip-page,
+.app-main > div > .settings-page {
+  position: relative;
+  z-index: 1;
+}
+@keyframes tasse-aurora-drift {
+  to { transform: translate(3%, 4%) scale(1.06); }
+}
+
+/* A moving light rim is visible only while the local model is working. */
+.composer {
+  position: relative;
+  isolation: isolate;
+}
+.composer > * {
+  position: relative;
+  z-index: 1;
+}
+.composer.working::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  z-index: 0;
+  pointer-events: none;
+  background: conic-gradient(from var(--ang), transparent 0 55%, var(--accent), var(--cyan), transparent);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: tasse-accent-angle 3s linear infinite;
+}
+@keyframes tasse-accent-angle {
+  to { --ang: 360deg; }
+}
+
+/* Small mouse-following light on interactive cards, without blocking clicks. */
+.settings-card,
+.subpanel,
+.beginner-proposal,
+.proposal,
+.clip-media-library {
+  position: relative;
+  isolation: isolate;
+}
+.settings-card::after,
+.subpanel::after,
+.beginner-proposal::after,
+.proposal::after,
+.clip-media-library::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%), rgba(169,154,255,.12), transparent 64%);
+  opacity: 0;
+  transition: opacity .2s ease;
+}
+.settings-card:hover::after,
+.subpanel:hover::after,
+.beginner-proposal:hover::after,
+.proposal:hover::after,
+.clip-media-library:hover::after {
+  opacity: 1;
+}
+.settings-card > *,
+.subpanel > *,
+.beginner-proposal > *,
+.proposal > *,
+.clip-media-library > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Subtle logo breathing and message entrance. */
+.brand-mark {
+  animation: tasse-logo-breathe 4s ease-in-out infinite;
+}
+@keyframes tasse-logo-breathe {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(136,117,245,0); }
+  50% { transform: scale(1.045); box-shadow: 0 0 14px 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+}
+.message {
+  animation: tasse-message-rise .35s ease-out both;
+}
+@keyframes tasse-message-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.pc-mode-button.active {
+  color: #e7e0ff;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.pc-mode-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #c9c0ff;
+  font-size: 9px;
+}
+
+/* Keep every animation optional for people who prefer reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .app-main::before,
+  .composer.working::before,
+  .brand-mark,
+  .message {
+    animation: none !important;
+  }
+  .app-shell {
+    transition: none;
+  }
+}
