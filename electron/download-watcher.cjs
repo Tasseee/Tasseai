@@ -13,6 +13,7 @@ class ClipDownloadWatcher {
     this.directory = path.resolve(options.directory || path.join(require('node:os').homedir(), 'Downloads'));
     this.inspectVideo = options.inspectVideo;
     this.onEvent = typeof options.onEvent === 'function' ? options.onEvent : () => {};
+    this.onScan = typeof options.onScan === 'function' ? options.onScan : () => {};
     this.watchFactory = options.watchFactory || fsSync.watch;
     this.stat = options.stat || fs.lstat;
     this.readDirectory = options.readDirectory || fs.readdir;
@@ -68,7 +69,6 @@ class ClipDownloadWatcher {
       this.stop();
     }, this.timeoutMs);
     this.pollId = setInterval(() => { void this.scanDirectory(); }, this.pollIntervalMs);
-    this.pollId.unref?.();
     this.emit('waiting', { message: 'Tasse AI wartet auf den fertigen Video-Download.' });
     void this.scanDirectory();
     return { directory: this.directory, startedAt: this.startedAt };
@@ -91,6 +91,7 @@ class ClipDownloadWatcher {
     this.scanning = true;
     try {
       const entries = await this.readDirectory(this.directory);
+      try { this.onScan(entries.map(entry => String(entry))); } catch {}
       for (const entry of entries) {
         if (!this.active) break;
         this.queueCandidate(String(entry));
