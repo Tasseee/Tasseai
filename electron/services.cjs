@@ -1069,7 +1069,7 @@ const SAFE_COMMANDS = {
   'npm run build': { exe: 'npm', args: ['run', 'build'] },
   'python --version': { exe: 'python', args: ['--version'] },
 };
-function executeApprovedCommand(command, cwd, timeoutMs = 120000) {
+function executeApprovedCommand(command, cwd, timeoutMs = 120000, signal = null) {
   const entry = SAFE_COMMANDS[command]; if (!entry) throw new Error('Dieser Terminal-Befehl ist nicht freigegeben.');
   return new Promise((resolve) => {
     let child;
@@ -1080,7 +1080,10 @@ function executeApprovedCommand(command, cwd, timeoutMs = 120000) {
       child = spawn('cmd.exe', ['/d','/s','/c', `${cmd} ${quoted}`], { cwd, windowsHide:true, shell:false });
     } else child = spawn(entry.exe, entry.args, { cwd, windowsHide:true, shell:false });
     let stdout='', stderr='', finished=false;
-    const finish=(result)=>{ if(finished)return; finished=true; clearTimeout(timer); resolve(result); };
+    const finish=(result)=>{ if(finished)return; finished=true; clearTimeout(timer); signal?.removeEventListener('abort', onAbort); resolve(result); };
+    const onAbort = () => { try { child?.kill(); } catch {} finish({exitCode:null,stdout:stdout.slice(-20000),stderr:(stderr+'\nDurch Nutzerabbruch oder Laufzeitlimit gestoppt.').slice(-20000),cancelled:true}); };
+    if (signal?.aborted) { finish({exitCode:null,stdout:'',stderr:'Vor dem Start abgebrochen.',cancelled:true}); return; }
+    signal?.addEventListener('abort', onAbort, { once: true });
     const limit = clamp(timeoutMs, 5000, 300000, 120000);
     const timer=setTimeout(()=>{ child.kill(); finish({exitCode:null,stdout:stdout.slice(-20000),stderr:(stderr+'\nZeitlimit erreicht.').slice(-20000),timedOut:true}); },limit);
     child.stdout?.on('data',d=>{stdout=(stdout+d).slice(-20000);}); child.stderr?.on('data',d=>{stderr=(stderr+d).slice(-20000);});
