@@ -57,6 +57,7 @@ test('Coding Studio exposes bounded long-running work and opt-in test/build auto
   assert.match(view, /Tests und Builds automatisch ausführen/);
   assert.match(view, /tasse\.autoRunChecks/);
   assert.match(view, /keine Sandbox/);
+  assert.match(view, /nicht unfreigegebene Vorschläge/);
 });
 
 test('Chat welcome teaches beginners how to import a video and find coding help', () => {
