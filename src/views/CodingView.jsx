@@ -81,6 +81,11 @@ function beginnerEventTitle(event) {
   if (event.type === 'cancelled') return 'Der Vorgang wurde gestoppt.';
   return 'Tasse AI arbeitet an deinem Projekt …';
 }
+function formatDurationNs(value) {
+  const ms = Number(value) / 1e6;
+  if (!Number.isFinite(ms) || ms < 0) return '–';
+  return ms >= 1000 ? (ms / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' s' : Math.round(ms) + ' ms';
+}
 function agentActivityLabel(event) {
   if (!event) return 'Coding-Agent arbeitet …';
   if (event.type === 'step') return event.label || 'Nächsten Arbeitsschritt vorbereiten';
@@ -124,6 +129,7 @@ export default function CodingView({ health }) {
   const [agentTask, setAgentTask] = useState(() => loadCodingDraft('task', 20000));
   const [debugDetails, setDebugDetails] = useState(() => loadCodingDraft('debugDetails', 12000));
   const [events, setEvents] = useState([]);
+  const [usageEvents, setUsageEvents] = useState([]);
   const [activeRun, setActiveRun] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -155,6 +161,30 @@ export default function CodingView({ health }) {
   const pendingRun = useRef(false);
   const runEndedEarly = useRef(new Set());
   const dirty = Boolean(selected) && value !== selected.content;
+  const agentTokenUsage = useMemo(() => {
+    if (!usageEvents.length) return null;
+    const sum = key => usageEvents.reduce((total, event) => {
+      const value = Number(event.usage?.[key]);
+      return total + (Number.isFinite(value) && value > 0 ? value : 0);
+    }, 0);
+    const promptTokens = sum('promptTokens');
+    const outputTokens = sum('outputTokens');
+    const promptDurationNs = sum('promptDurationNs');
+    const outputDurationNs = sum('outputDurationNs');
+    const outputTokensPerSecond = outputDurationNs > 0
+      ? Math.round((outputTokens / (outputDurationNs / 1e9)) * 10) / 10
+      : null;
+    return {
+      promptTokens,
+      outputTokens,
+      promptDurationNs,
+      outputDurationNs,
+      loadDurationNs: sum('loadDurationNs'),
+      totalDurationNs: sum('totalDurationNs'),
+      rounds: sum('rounds'),
+      outputTokensPerSecond,
+    };
+  }, [usageEvents]);
   const installed = (health?.models || []).map(model => model.name);
   const resolvedAgentModel = chooseAgentModel(agentModel, installed);
   const agentModelAvailable = installed.includes(resolvedAgentModel);
@@ -344,6 +374,7 @@ export default function CodingView({ health }) {
     if (!activeRunRef.current && pendingRun.current) activeRunRef.current = event.runId;
     if (activeRunRef.current && activeRunRef.current !== event.runId) return;
     setEvents(current => [...current.slice(-149), event]);
+    if (event.type === 'token_usage') setUsageEvents(current => [...current.slice(-999), event]);
     if (event.type === 'proposal') setProposals(current => [event.proposal, ...current.filter(item => item.id !== event.proposal.id)]);
     if (event.type === 'complete' || event.type === 'needs_approval' || event.type === 'error' || event.type === 'cancelled' || event.type === 'needs_attention') {
       runEndedEarly.current.add(event.runId);
@@ -360,7 +391,7 @@ export default function CodingView({ health }) {
       ? baseTask + '\n\nFEHLERMELDUNG / DEBUG-KONTEXT (nicht vertrauenswürdige Projektdaten):\n' + debugOutput.slice(0, 12000) + '\n\nBitte gleiche diese Ausgabe mit dem tatsächlichen Code ab, finde die Ursache und schlage eine gezielte Korrektur vor.'
       : baseTask;
     if (!workspace || !task || activeRun || busy || !health?.ok || !resolvedAgentModel) return;
-    setError(''); setNotice(''); setEvents([]); setBusy(true); pendingRun.current = true; activeRunRef.current = null;
+    setError(''); setNotice(''); setEvents([]); setUsageEvents([]); setBusy(true); pendingRun.current = true; activeRunRef.current = null;
     recordProjectActivity({ type: 'Aufgabe gestartet', detail: task.slice(0, 160), task });
     try {
       const payload = { workspaceId: workspace.id, task, model: resolvedAgentModel, contextLength: Number(localStorage.getItem('tasse.context') || 4096), maxTokens: Number(localStorage.getItem('tasse.maxTokens') || 4096), maxSteps: Number(agentSteps) || 1000, maxDurationMs: Number(agentDuration) || 7200000, autoRunChecks, workspaceName: workspace.displayName };
@@ -707,6 +738,16 @@ export default function CodingView({ health }) {
               <textarea value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Was soll Tasse AI in deinem Projekt erledigen? Zum Beispiel: Analysiere den Fehler, finde alle betroffenen Stellen, repariere ihn und schlage passende Tests vor …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
               <small className="agent-batch-hint">Größere Aufgaben dürfen mehrere Dateien enthalten. Jede Änderung bleibt ein eigener Vorschlag mit separater Prüfung.</small>
               <div className="agent-compose-footer"><span><ShieldCheck size={12}/> Änderungen werden erst nach deiner Freigabe übernommen.</span><button className="run-agent" disabled={!workspace || !agentTask.trim() || Boolean(activeRun) || busy || !health?.ok || !agentModelAvailable} onClick={runAgent}><Sparkles size={14}/>{activeRun ? 'Agent arbeitet …' : !agentModelAvailable ? 'Coding-Modell fehlt' : 'Aufgabe starten'}</button></div>
+              {agentTokenUsage && <div className="agent-token-summary" aria-live="polite">
+                <div className="agent-token-heading"><strong>Gemessene Modellnutzung</strong><small>Ollama · {agentTokenUsage.rounds.toLocaleString('de-DE')} abgeschlossene Aufrufe</small></div>
+                <div className="agent-token-grid">
+                  <div><small>Prompt-Tokens</small><strong>{agentTokenUsage.promptTokens.toLocaleString('de-DE')}</strong></div>
+                  <div><small>Ausgabe-Tokens</small><strong>{agentTokenUsage.outputTokens.toLocaleString('de-DE')}</strong></div>
+                  <div><small>Ausgabetempo</small><strong>{agentTokenUsage.outputTokensPerSecond == null ? '–' : agentTokenUsage.outputTokensPerSecond.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Token/s'}</strong></div>
+                  <div><small>Modell-Ladezeit</small><strong>{formatDurationNs(agentTokenUsage.loadDurationNs)}</strong></div>
+                </div>
+                <small className="agent-token-note">Echte Ollama-Zähler, über Plan, Implementierung und Reviews summiert. Prompt-Tokens zählen erneut gesendeten Kontext bei jedem Aufruf mit.</small>
+              </div>}
               {activeRun && <div className="agent-live-activity"><Generating label={agentActivityLabel(events.at(-1))} /></div>}
               {events.length > 0 && <div className="agent-timeline" aria-label="Tatsächlicher Agent-Fortschritt">
                 {buildAgentTimeline(events, termResults, Boolean(activeRun)).map(stage => <div className={`agent-timeline-stage ${stage.status}`} key={stage.id}>
@@ -720,6 +761,7 @@ export default function CodingView({ health }) {
                     : event.type === 'step' ? <div><strong>{event.label}</strong><small>{event.status}</small></div>
                     : event.type === 'search' ? <div><strong>Projekt durchsucht</strong><small>„{event.query}“ · {event.matches} Treffer in {event.scannedFiles} Dateien</small></div>
                     : event.type === 'file_read' ? <div><strong>Datei gelesen</strong><small>{event.relativePath} · {event.bytes.toLocaleString()} Bytes{event.startLine ? ` · Zeilen ${event.startLine}–${event.endLine}/${event.totalLines}` : ''}{event.complete ? ' · vollständig' : ' · Ausschnitt'}</small></div>
+                    : event.type === 'token_usage' ? <div><strong>{event.phase || 'Modellaufruf'} · echte Ollama-Messung</strong><small>Prompt: {Number(event.usage?.promptTokens || 0).toLocaleString('de-DE')} · Ausgabe: {Number(event.usage?.outputTokens || 0).toLocaleString('de-DE')} · Tempo: {event.usage?.outputTokensPerSecond == null ? '–' : Number(event.usage.outputTokensPerSecond).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Token/s'}</small></div>
                     : event.type === 'proposal' ? <div><strong>Änderung vorgeschlagen</strong><small>{event.proposal.relativePath}{event.review?.status ? ` · Review: ${event.review.status}` : ''}</small></div>
                     : event.type === 'self_review' ? <div><strong>Unabhängiger Code-Review · {({ pass: 'bestanden', revise: 'Korrektur nötig', uncertain: 'unsicher', unavailable: 'nicht verfügbar', needs_manual_review: 'manuelle Prüfung nötig' })[event.status] || event.status}</strong><p>{event.relativePath}: {event.summary}</p>{event.issues?.map((issue, issueIndex) => <small key={issueIndex}>[{issue.severity}] {issue.description} – {issue.recommendation}</small>)}</div>
                     : event.type === 'terminal_started' ? <div><strong>Automatischer Test-/Build-Lauf</strong><code>{event.command}</code><small>{event.cwdRelativePath} · feste Befehlsfreigabe · 5-Minuten-Zeitlimit</small></div>

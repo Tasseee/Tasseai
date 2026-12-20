@@ -1363,6 +1363,12 @@ class OllamaService {
       },
     }, signal);
     const payload = await response.json();
+    const usageTotals = createOllamaUsage();
+    addOllamaRoundUsage(usageTotals, payload);
+    const usage = finalizeOllamaUsage(usageTotals);
+    if (usage && typeof requestOptions.onUsage === 'function') {
+      try { requestOptions.onUsage(usage); } catch { /* Telemetry must not interrupt the model request. */ }
+    }
     const text = payload.message?.content;
     const normalized = normalizeJsonResponse(text);
     if (!normalized) throw new Error('Das lokale Modell lieferte keine gültige strukturierte JSON-Antwort. Versuche es erneut oder nutze ein stärkeres lokales Modell.');

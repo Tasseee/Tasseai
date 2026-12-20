@@ -45,3 +45,36 @@ test('Werkzeug-Runden werden für tatsächlichen Tokenverbrauch und Durchsatz ag
 test('Ohne Ollama-Abschlussmetriken wird kein Messwert erfunden', () => {
   assert.equal(finalizeOllamaUsage(createOllamaUsage()), null);
 });
+
+test('completeJson reports exact Ollama usage for non-streaming agent calls', async () => {
+  const { OllamaService } = require('../electron/services.cjs');
+  const service = Object.create(OllamaService.prototype);
+  service.request = async () => ({
+    json: async () => ({
+      done: true,
+      prompt_eval_count: 321,
+      eval_count: 45,
+      prompt_eval_duration: 1_000_000_000,
+      eval_duration: 1_500_000_000,
+      load_duration: 200_000_000,
+      total_duration: 2_800_000_000,
+      message: { content: '{"ok":true}' },
+    }),
+  });
+  let reported = null;
+  const result = await service.completeJson(
+    'qwen3:4b',
+    [{ role: 'user', content: 'Test' }],
+    4096,
+    undefined,
+    { type: 'object' },
+    { maxTokens: 512, onUsage: usage => { reported = usage; } },
+  );
+  assert.equal(result, '{"ok":true}');
+  assert.equal(reported.source, 'ollama');
+  assert.equal(reported.promptTokens, 321);
+  assert.equal(reported.outputTokens, 45);
+  assert.equal(reported.promptTokensPerSecond, 321);
+  assert.equal(reported.outputTokensPerSecond, 30);
+  assert.equal(reported.rounds, 1);
+});
