@@ -196,7 +196,8 @@ export default function ChatView({ health, onOpenSettings }) {
         clipCount: flow.clipCount || 5,
         minDuration: 15,
         maxDuration: 60,
-        contextLength: 4096,
+        contextLength: Number(localStorage.getItem('tasse.context') || 4096),
+        maxTokens: Number(localStorage.getItem('tasse.maxTokens') || 4096),
         visual: Boolean(availableVision),
         visionModel: availableVision?.name || 'qwen2.5vl:3b',
         frameInterval: 5,
@@ -247,6 +248,7 @@ export default function ChatView({ health, onOpenSettings }) {
             edits: {},
             includeStreamerCam: true,
             effectPreset: 'auto',
+          zoomPreset: 'slow-in',
           });
           if (!result) {
             finish('Die Analyse war fertig, aber der Export wurde abgebrochen. Es wurde nichts auf TikTok veröffentlicht.');
@@ -432,7 +434,7 @@ export default function ChatView({ health, onOpenSettings }) {
         ...selectContext([...messages, user], contextLength),
       ];
       voiceAssistantTextRef.current = '';
-      const result = await window.tasse.startChat({ model, mode, contextLength, thinking: mode !== 'fast', maxTokens: mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536, messages: requestMessages, autoResearch, pcActionsRequested });
+      const result = await window.tasse.startChat({ model, mode, contextLength, thinking: mode !== 'fast', maxTokens: Number(localStorage.getItem('tasse.maxTokens') || (mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536)), messages: requestMessages, autoResearch, pcActionsRequested });
       if (doneEarly.current.has(result.id)) { doneEarly.current.delete(result.id); pending.current = false; activeId.current = null; }
       else { activeId.current = result.id; pending.current = false; }
     } catch (e) { pending.current = false; activeId.current = null; setBusy(false); setError(e.message || 'Die lokale KI konnte nicht antworten.'); }
