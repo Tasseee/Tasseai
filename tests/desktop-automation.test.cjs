@@ -75,8 +75,8 @@ test('fixed allow-listed project checks honour cancellation before a process sta
 });
 
 test('project check execution rejects commands outside the fixed allow-list', async () => {
-  await assert.rejects(
-    executeApprovedCommand('powershell -Command Remove-Item *', process.cwd()),
+  assert.throws(
+    () => executeApprovedCommand('powershell -Command Remove-Item *', process.cwd()),
     /nicht freigegeben/i,
   );
 });
