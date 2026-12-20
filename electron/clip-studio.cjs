@@ -2343,7 +2343,57 @@ class ClipStudioService {
       let burnedInSubtitles = false;
 
       for (let attempt = 0; attempt < 3 && !rendered; attempt += 1) {
-render filters and maps
+        const subtitleFilter = useBurnedSubtitles ? requestedSubtitleFilter : '';
+        const sourceVideo = pacingFilter ? '[vbase]' : '[0:v]';
+        const subjectCenter = format !== 'original'
+          ? aggregateSubjectCenter(job.subjectObservations, item.start, item.end) : null;
+        const graphParts = [];
+        if (pacingFilter) graphParts.push(pacingFilter);
+        let finalVideoLabel = '[v]';
+        const safeSubtitleFilter = brollDownload ? '' : subtitleFilter;
+        if (outputProfile) {
+          const smartCameraFilter = useCameraLayout
+            ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, safeSubtitleFilter, zoomPreset, effectiveFrameRate, sourceVideo)
+            : null;
+          const regularOutputFilter = buildCanvasFilter(
+            outputProfile.width, outputProfile.height, framing, effectFilter,
+            safeSubtitleFilter, zoomPreset, effectiveFrameRate, sourceVideo, subjectCenter
+          );
+          graphParts.push(smartCameraFilter || regularOutputFilter);
+          cameraOverlayApplied = Boolean(smartCameraFilter);
+        } else {
+          const filters = [
+            buildMotionFilter(job.video.width, job.video.height, zoomPreset, effectiveFrameRate),
+            effectFilter,
+            safeSubtitleFilter,
+          ].filter(Boolean).join(',');
+          graphParts.push(sourceVideo + (filters ? filters : 'null') + '[v]');
+        }
+        if (brollDownload) {
+          const targetWidth = outputProfile?.width || job.video.width;
+          const targetHeight = outputProfile?.height || job.video.height;
+          graphParts.push(buildBrollOverlayFilter(
+            brollInputIndex, targetWidth, targetHeight, brollAtSeconds, brollDuration, finalVideoLabel, '[vbroll]'
+          ));
+          finalVideoLabel = '[vbroll]';
+        }
+        if (brollDownload && subtitleFilter) {
+          graphParts.push(finalVideoLabel + subtitleFilter + '[vfinal]');
+          finalVideoLabel = '[vfinal]';
+        }
+        if (musicDownload) {
+          graphParts.push(buildMusicMixFilter(
+            expectedDuration, musicVolume, normalizeAudio, 1, pacingFilter ? '[abase]' : '[0:a]'
+          ));
+        }
+        const renderArgs = [...baseArgs];
+        if (graphParts.length) {
+          renderArgs.push('-filter_complex', graphParts.join(';'), '-map', finalVideoLabel);
+          renderArgs.push('-map', musicDownload ? '[aout]' : pacingFilter ? '[abase]' : '0:a?');
+        } else {
+          renderArgs.push('-map', '0:v:0', '-map', '0:a?');
+        }
+        renderArgs.push(...encoderArgs);
 
         try {
           await run(tools.tools.ffmpeg.path, renderArgs, { cwd: folder, timeout: 3600000 });
