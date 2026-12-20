@@ -124,7 +124,7 @@ function Chart({ spec }) {
           </circle>)}
         </g>;
       })}
-      {spec.type === 'line' && spec.labels.map((label, index) => {
+      {(spec.type === 'line' || spec.type === 'scatter') && spec.labels.map((label, index) => {
         const x = plot.x + (spec.labels.length <= 1 ? plot.width / 2 : (plot.width * index / (spec.labels.length - 1)));
         return <text key={'line-label-' + index} x={x} y="278" textAnchor="middle" className="visual-axis-label">{label.length > 12 ? label.slice(0, 11) + '…' : label}</text>;
       })}

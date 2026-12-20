@@ -284,7 +284,7 @@ export function parseDashboardSpec(source) {
     detail: cleanLabel(item && item.detail, ''),
     trend: cleanLabel(item && item.trend, ''),
   })) : [];
-  const charts = Array.isArray(raw.charts) ? raw.charts.slice(0, 4).map(parseChartSpec).filter(Boolean) : [];
+  const charts = Array.isArray(raw.charts) ? raw.charts.slice(0, 4).map(item => parseChartSpec(JSON.stringify(item))).filter(Boolean) : [];
   const cards = Array.isArray(raw.cards) ? raw.cards.slice(0, 6).map(item => ({
     title: cleanLabel(item && item.title, 'Hinweis'),
     body: cleanLabel(item && item.body, ''),
