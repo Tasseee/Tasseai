@@ -82,10 +82,10 @@ test('Chat-Composer bleibt kompakt, importiert generische Dateien und scrollt di
   const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'src', 'styles.css'), 'utf8');
   const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
-  assert.match(chat, /onClick=\\{importChatFiles\\}/);
-  assert.match(chat, /pickChatFiles/);
-  assert.match(css, /\\.chat-scroll \\{[\\s\\S]*overflow-y: auto/);
-  assert.match(css, /\\.composer \\{[\\s\\S]*flex: 0 0 auto/);
-  assert.match(main, /tasse:workspace:create-default/);
-  assert.match(main, /Tasse AI Projekte/);
+  assert.ok(chat.includes('onClick={importChatFiles}'));
+  assert.ok(chat.includes('pickChatFiles'));
+  assert.ok(css.includes('.chat-scroll { flex:1 1 0;'));
+  assert.ok(css.includes('.composer { flex:0 0 auto;'));
+  assert.ok(main.includes('tasse:workspace:create-default'));
+  assert.ok(main.includes('Tasse AI Projekte'));
 });

@@ -6,6 +6,9 @@ let stripTransientMessages;
 let shouldStartCodingTask;
 let shouldStartImageGeneration;
 let buildImagePrompt;
+let shouldAutoCreateWorkspace;
+let suggestProjectName;
+let isVisionModel;
 
 test.before(async () => {
   ({
