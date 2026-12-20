@@ -481,7 +481,7 @@ test('agent message fitting uses the larger selected context instead of truncati
 });
 
 
-test('project-defined npm scripts can be exposed only as explicit terminal proposals', () => {
+test('package-manager-aware project scripts can be exposed only as explicit terminal proposals', () => {
   const { extractProjectScriptCommands } = require('../electron/agent.cjs');
   const results = extractProjectScriptCommands(
     ['package.json', 'web/package.json'],
@@ -492,8 +492,8 @@ test('project-defined npm scripts can be exposed only as explicit terminal propo
     ['pnpm-lock.yaml', 'package.json', 'web/package.json'],
   );
   assert.deepEqual(results, [
-    { command: 'npm run test', cwd: '.' },
-    { command: 'npm run lint', cwd: '.' },
+    { command: 'pnpm run test', cwd: '.' },
+    { command: 'pnpm run lint', cwd: '.' },
     { command: 'pnpm run typecheck', cwd: 'web' },
     { command: 'pnpm run build', cwd: 'web' },
   ]);
