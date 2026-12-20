@@ -1831,42 +1831,59 @@ class ClipStudioService {
           message: 'Keine passenden YouTube-Untertitel gefunden. Whisper transkribiert das Video lokal …' });
         const threads = Math.max(1, Math.min(8, (os.cpus() || []).length - 1));
         const wordPrefix = prefix + '-words';
-        await run(tools.tools.whisperCli.path, ['-m', tools.tools.whisperModel.path, '-f', audio, '-osrt', '-ml', '1', '-of', wordPrefix,
-          '-t', String(threads), '-l', 'auto', '-pp'], {
-          signal: job.controller.signal,
-          timeout: 14400000,
-          onLine: line => {
-            const percent = parseWhisperProgress(line);
-            if (percent === null) return;
-            const currentSeconds = job.video.duration * percent / 100;
-            const current = timestamp(currentSeconds).slice(0, 8);
-            const total = timestamp(job.video.duration).slice(0, 8);
-            emit({ type: 'transcription-progress', stage: 'transcription', percent, currentSeconds,
-              duration: job.video.duration, message: 'Transkription: ' + percent + '% · ' + current + ' / ' + total });
-          },
-        });
-        job.wordSegments = parseSrt(await fs.readFile(wordPrefix + '.srt', 'utf8'));
-        if (job.wordSegments.length) {
-          job.wordAlignmentSource = 'whisper-word';
-          segments = groupWordSegments(job.wordSegments);
-        } else {
-          segments = parseSrt(await fs.readFile(prefix + '.srt', 'utf8'));
+        try {
+          await run(tools.tools.whisperCli.path, ['-m', tools.tools.whisperModel.path, '-f', audio, '-osrt', '-ml', '1', '-of', wordPrefix,
+            '-t', String(threads), '-l', 'auto', '-pp'], {
+            signal: job.controller.signal,
+            timeout: 14400000,
+            onLine: line => {
+              const percent = parseWhisperProgress(line);
+              if (percent === null) return;
+              const currentSeconds = job.video.duration * percent / 100;
+              const current = timestamp(currentSeconds).slice(0, 8);
+              const total = timestamp(job.video.duration).slice(0, 8);
+              emit({ type: 'transcription-progress', stage: 'transcription', percent, currentSeconds,
+                duration: job.video.duration, message: 'Transkription mit Wort-Zeitstempeln: ' + percent + '% · ' + current + ' / ' + total });
+            },
+          });
+          job.wordSegments = parseSrt(await fs.readFile(wordPrefix + '.srt', 'utf8'));
+          if (job.wordSegments.length) {
+            job.wordAlignmentSource = 'whisper-word';
+            segments = groupWordSegments(job.wordSegments);
+          }
+        } catch (wordError) {
+          if (job.controller.signal.aborted) throw wordError;
+          emit({ type: 'warning', message: 'Wort-Zeitstempel werden von dieser Whisper-Version nicht unterstützt. Tasse AI nutzt die normale Transkription.' });
+        } finally {
+          await fs.rm(wordPrefix + '.srt', { force: true }).catch(() => undefined);
         }
-        await fs.rm(wordPrefix + '.srt', { force: true }).catch(() => undefined);
+        if (!segments.length) {
+          await run(tools.tools.whisperCli.path, ['-m', tools.tools.whisperModel.path, '-f', audio, '-osrt', '-of', prefix,
+            '-t', String(threads), '-l', 'auto', '-pp'], {
+            signal: job.controller.signal, timeout: 14400000,
+            onLine: line => {
+              const percent = parseWhisperProgress(line);
+              if (percent !== null) emit({ type: 'transcription-progress', stage: 'transcription', percent,
+                currentSeconds: job.video.duration * percent / 100, duration: job.video.duration,
+                message: 'Transkription: ' + percent + '%' });
+            },
+          });
+          segments = parseSrt(await fs.readFile(prefix + '.srt', 'utf8'));
+          job.wordAlignmentSource = 'estimated';
+        }
       }
     } finally {
       await fs.rm(audio, { force: true }).catch(() => undefined);
     }
     if (!segments.length) throw new Error('Es konnten keine lesbaren Untertitel oder Zeitstempel erzeugt werden. Prüfe den YouTube-Untertiteltrack oder das lokale Whisper-Modell.');
     job.segments = segments;
-    job.videoAnalysis = job.videoAnalysis || {};
-    job.videoAnalysis.wordAlignmentSource = job.wordAlignmentSource;
-    job.videoAnalysis.wordAlignmentExact = job.wordAlignmentSource === 'whisper-word';
-    job.videoAnalysis.beatGrid = job.beatGrid ? { bpm: job.beatGrid.bpm, confidence: job.beatGrid.confidence, beatCount: job.beatGrid.beats.length } : null;
     const profile = PROFILES[input.profile] ? input.profile : 'universal';
     emit({ type: 'progress', message: 'Tasse AI ordnet ein, worum es im Video geht …' });
     job.videoAnalysis = await this.describeVideoContext(segments, profile, job);
     job.videoAnalysis.subtitleSource = job.subtitleSource;
+    job.videoAnalysis.wordAlignmentSource = job.wordAlignmentSource;
+    job.videoAnalysis.wordAlignmentExact = job.wordAlignmentSource === 'whisper-word';
+    job.videoAnalysis.beatGrid = job.beatGrid ? { bpm: job.beatGrid.bpm, confidence: job.beatGrid.confidence, beatCount: job.beatGrid.beats.length } : null;
     let visualCandidates = [];
     let visualWarning = null;
     if (input.visual !== false) {
