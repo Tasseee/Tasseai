@@ -539,8 +539,22 @@ try {
     if ($LASTEXITCODE -ne 0) { Fail "Electron-Binärdatei konnte nicht vorbereitet werden (Exit-Code $LASTEXITCODE). Siehe %LOCALAPPDATA%\TasseAI\logs\electron-install.log." }
 
     Write-Step 'Führe die eingebauten Sicherheitstests aus …'
-    & $NpmCmd test
-    if ($LASTEXITCODE -ne 0) { Fail 'Tasse-AI-Tests fehlgeschlagen. Die App wurde nicht gestartet.' }
+    $TestsLog = Join-Path $LogsRoot ("tests-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    Write-Info ("Vollständige Testausgabe: {0}" -f $TestsLog)
+    $TestOutput = & $NpmCmd test 2>&1
+    $TestExitCode = $LASTEXITCODE
+    $TestText = (@($TestOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine)
+    [System.IO.File]::WriteAllText(
+      $TestsLog,
+      ($TestText + [Environment]::NewLine),
+      (New-Object System.Text.UTF8Encoding($false))
+    )
+    $TestOutput | ForEach-Object { Write-Host ([string]$_) }
+    if ($TestExitCode -ne 0) {
+      Write-Warn ("Die Tests sind mit Exit-Code {0} fehlgeschlagen. Die letzten 80 Zeilen folgen:" -f $TestExitCode)
+      Get-Content -LiteralPath $TestsLog -Encoding UTF8 -Tail 80 | ForEach-Object { Write-Host $_ -ForegroundColor Yellow }
+      Fail ("Tasse-AI-Tests fehlgeschlagen (Exit-Code {0}). Vollständiges Testprotokoll: {1}" -f $TestExitCode, $TestsLog)
+    }
 
     Write-Step 'Erstelle den Produktionsbuild …'
     & $NpmCmd run build
