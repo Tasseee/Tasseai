@@ -761,6 +761,17 @@ function buildPacingFilterComplex(ranges) {
   filters.push(inputs + 'concat=n=' + list.length + ':v=1:a=1[vbase][abase]');
   return filters.join(';');
 }
+function mapOriginalTimeToEditedTime(time, clipStart, ranges) {
+  const value = Number(time), origin = Number(clipStart);
+  if (!Number.isFinite(value) || !Number.isFinite(origin) || !Array.isArray(ranges)) return null;
+  let offset = 0;
+  for (const range of ranges) {
+    const absoluteStart = origin + range.start, absoluteEnd = origin + range.end;
+    if (value >= absoluteStart && value <= absoluteEnd) return Math.max(0, offset + value - absoluteStart);
+    offset += range.end - range.start;
+  }
+  return null;
+}
 function clipSrtWithCuts(segments, start, end, ranges) {
   const list = Array.isArray(ranges) && ranges.length ? ranges : [{ start: 0, end: end - start }];
   const out = [];
@@ -1783,9 +1794,10 @@ class ClipStudioService {
       }
       emit({ type: 'export-progress', message: 'Untertitel, Cover, Caption und Hashtags für Clip ' + (i + 1) + '/' + selected.length + ' werden erstellt …' });
       const fallbackCoverAt = Math.max(0, Math.min(expectedDuration - 0.1, expectedDuration * 0.38));
-      const preferredCoverAt = typeof item.coverTime === 'number' && Number.isFinite(item.coverTime)
-        ? item.coverTime - item.start
-        : fallbackCoverAt;
+      const mappedCoverAt = typeof item.coverTime === 'number' && Number.isFinite(item.coverTime)
+        ? (pacing.cutCount ? mapOriginalTimeToEditedTime(item.coverTime, item.start, pacing.ranges) : item.coverTime - item.start)
+        : null;
+      const preferredCoverAt = Number.isFinite(mappedCoverAt) ? mappedCoverAt : fallbackCoverAt;
       const coverAt = clamp(preferredCoverAt, 0, Math.max(0, expectedDuration - 0.1), fallbackCoverAt);
       await run(tools.tools.ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-ss',
         coverAt.toFixed(3), '-i', videoPath, '-frames:v', '1', '-q:v', '2', coverPath], { timeout: 120000 });
@@ -1823,4 +1835,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, clipSrtWithCuts, buildKaraokeAss, createPacingEditList, buildPacingFilterComplex, parseSceneChanges, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, normaliseSubjectObservation, aggregateSubjectCenter, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, subtitleCuesForRange, VIDEO_EXT };
+module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, clipSrtWithCuts, buildKaraokeAss, createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, parseSceneChanges, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, normaliseSubjectObservation, aggregateSubjectCenter, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, subtitleCuesForRange, VIDEO_EXT };
