@@ -2034,3 +2034,48 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
   background:#f4d28d; box-shadow:0 0 5px rgba(244,210,141,.6);
 }
 .clip-caption-timeline-note { display:block; margin:0 0 4px; color:#7f8da3; font-size:7px; }
+
+
+/* Open-license B-roll and music controls inside Clip Studio. */
+.clip-media-library {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border, rgba(255,255,255,.10));
+  border-radius: 12px;
+  background: rgba(255,255,255,.025);
+  min-width: 0;
+}
+.clip-media-library-heading {
+  display: grid;
+  gap: 4px;
+}
+.clip-media-library-heading strong {
+  font-size: 13px;
+}
+.clip-media-library-heading small,
+.clip-media-credit {
+  color: var(--muted, #9298a8);
+  line-height: 1.45;
+}
+.clip-media-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.clip-media-row select,
+.clip-media-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.clip-media-credit {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .clip-media-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
