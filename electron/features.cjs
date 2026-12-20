@@ -628,7 +628,9 @@ class MultiAgentService {
           model: input.model,
           contextLength: input.contextLength || 4096,
           maxTokens: input.maxTokens || 4096,
-          maxSteps: input.maxSteps || 248,
+          maxSteps: input.maxSteps || 1000,
+          maxDurationMs: input.maxDurationMs || 7200000,
+          autoRunChecks: input.autoRunChecks === true,
         }, event => {
           if (event.type === 'complete') {
             send({ type: 'multiagent_progress', role: 'Implementer', status: 'completed', message: event.summary || 'Änderungsvorschläge wurden vorbereitet.' });
