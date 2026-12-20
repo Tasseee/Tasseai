@@ -11,8 +11,8 @@ const {
 test('coding chat uses a focused low-randomness inference profile', () => {
   const options = buildChatOptions({ mode: 'coding', contextLength: 16384, maxTokens: 3072 });
   assert.equal(options.num_ctx, 16384);
-  assert.equal(options.temperature, 0.2);
-  assert.equal(options.top_p, 0.9);
+  assert.equal(options.temperature, 0.18);
+  assert.equal(options.top_p, 0.92);
   assert.equal(options.num_predict, 3072);
   const highBudget = buildChatOptions({ mode: 'coding', contextLength: 131072, maxTokens: 32768 });
   assert.equal(highBudget.num_ctx, 131072);
@@ -28,7 +28,7 @@ test('thinking and research chat use separate balanced inference profiles', () =
 
 test('explicit inference settings are accepted only inside safe bounds', () => {
   assert.equal(buildChatOptions({ mode: 'coding', temperature: 0.35 }).temperature, 0.35);
-  assert.equal(buildChatOptions({ mode: 'coding', temperature: 9 }).temperature, 0.2);
+  assert.equal(buildChatOptions({ mode: 'coding', temperature: 9 }).temperature, 0.18);
   assert.equal(buildChatOptions({ mode: 'fast', contextLength: 90000 }).num_ctx, 90000);
   assert.equal(buildChatOptions({ mode: 'fast', contextLength: 200000 }).num_ctx, 131072);
   assert.equal(buildChatOptions({ mode: 'fast', maxTokens: 40000 }).num_predict, 32768);
