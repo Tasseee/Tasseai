@@ -137,3 +137,21 @@ test('the hidden clip tools are opened from settings, not exposed as a main navi
   assert.match(settings, /onClick=\{onOpenClips\}/);
   assert.doesNotMatch(app.slice(app.indexOf('const NAV_ITEMS = ['), app.indexOf('];', app.indexOf('const NAV_ITEMS = ['))), /clips|coding/);
 });
+
+
+test('coding studio exposes a local project audit and one-click batch approval', () => {
+  const view = read('src/views/CodingView.jsx');
+  const main = read('electron/main.cjs');
+  const preload = read('electron/preload.cjs');
+  const service = read('electron/services.cjs');
+  assert.match(view, /inspectWorkspace/);
+  assert.match(view, /Projekt-Scan/);
+  assert.match(view, /testFileCount/);
+  assert.match(view, /applyProposals/);
+  assert.match(view, /Alle \{proposals\.length\} übernehmen|Alle übernehmen/);
+  assert.match(main, /tasse:workspace:inspect/);
+  assert.match(main, /tasse:proposal:apply-many/);
+  assert.match(preload, /applyProposals/);
+  assert.match(service, /async inspect\(id\)/);
+  assert.match(service, /async applyMany\(ids\)/);
+});

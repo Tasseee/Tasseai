@@ -2380,3 +2380,37 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
   .welcome p { font-size:10px; }
   .suggestions { margin-block:7px; }
 }
+
+
+/* Project audit and safe multi-file approval. */
+.project-audit-panel {
+  display: grid;
+  gap: 12px;
+  margin: 10px 0 14px;
+  padding: 14px;
+  border: 1px solid rgba(145,161,188,.18);
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(28,38,57,.9), rgba(15,21,32,.96));
+}
+.project-audit-heading { display:flex; align-items:center; gap:9px; }
+.project-audit-heading > div { display:grid; gap:4px; flex:1; min-width:0; }
+.project-audit-heading strong { display:flex; align-items:center; gap:7px; color:#e4e9f4; font-size:12px; }
+.project-audit-heading strong svg { color:#b5aaff; }
+.project-audit-heading small { color:#8998ae; font-size:8px; }
+.project-audit-metrics { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px; }
+.project-audit-metrics > div { display:grid; gap:4px; padding:9px; border:1px solid rgba(145,161,188,.12); border-radius:8px; background:rgba(9,15,24,.55); }
+.project-audit-metrics strong { color:#e0d9ff; font:600 16px 'Space Grotesk'; }
+.project-audit-metrics small { color:#98a6bb; font-size:8px; }
+.project-audit-columns { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.project-audit-columns > div { min-width:0; padding:10px; border:1px solid rgba(145,161,188,.11); border-radius:8px; background:rgba(9,15,24,.34); }
+.project-audit-columns strong { color:#cfd7e6; font-size:9px; }
+.project-audit-columns p,.project-audit-columns small { display:block; margin:6px 0 0; color:#9daac0; font-size:8px; line-height:1.55; overflow-wrap:anywhere; }
+.project-audit-columns b { color:#d5cfff; }
+.beginner-result-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+@media(max-width:760px) {
+  .project-audit-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .project-audit-columns { grid-template-columns:1fr; }
+  .project-audit-heading { flex-wrap:wrap; }
+  .project-audit-heading > div { flex-basis:100%; }
+  .beginner-result-heading { align-items:flex-start; flex-direction:column; }
+}
