@@ -611,7 +611,9 @@ class AgentService {
             emit({ type: 'terminal_started', runId, command: action.command, cwdRelativePath: dir.relativePath, automatic: true });
             const { executeApprovedCommand } = require('./services.cjs');
             const runner = this.commandRunner || executeApprovedCommand;
-            const result = await runner(action.command, dir.absolutePath, 300000);
+            const remainingMs = req.deadlineAt ? Math.max(5000, req.deadlineAt - Date.now()) : 300000;
+            const result = await runner(action.command, dir.absolutePath, Math.min(300000, remainingMs), signal);
+            if (signal.aborted || result.cancelled) throw new DOMException('Abgebrochen', 'AbortError');
             hasTestProposal = true;
             testExecutionEvidence.push({ command: action.command, exitCode: result.exitCode ?? null, timedOut: result.timedOut === true, passed: result.exitCode === 0, stdoutTail: String(result.stdout || '').slice(-2500), stderrTail: String(result.stderr || '').slice(-1500) });
             const report = `AUTOMATISCHER TEST-/BUILD-LAUF: ${action.command}\nExit-Code: ${result.exitCode ?? 'unbekannt'}\nZeitlimit: ${result.timedOut ? 'erreicht' : 'nicht erreicht'}\nstdout:\n${String(result.stdout || '').slice(-12000)}\nstderr:\n${String(result.stderr || '').slice(-12000)}`;
