@@ -15,3 +15,5 @@ undefined
 - Mehrere ausschließlich lesende Websuche-/Webseitenaufrufe einer Tool-Runde können parallel laufen. PC-, Desktop- und sonstige Aktionen bleiben strikt sequenziell.
 - Strukturierte Agenten-Aufgaben dürfen den vollen Qwen3.8-Kontext von 262.144 Tokens verwenden, wenn das gewählte Hardwareprofil dies zulässt.
 - Die Antwortanweisung enthält eine stille Prüfung auf Vollständigkeit, Rechenfehler, Quellenbezug und unbelegte Aktionsbehauptungen.
+- Der Coding-Agent nutzt semantische Projekttreffer zusätzlich zu Manifesten und Dateiliste als untrusted Planungshinweise. Die Treffer werden nicht als vollständig gelesene Dateien markiert; vor Änderungen muss der Agent weiterhin die vollständige Datei lesen.
+- Der Coding-Agent kann bei ausdrücklich entsprechend groß gewähltem Hardwarekontext bis zu 262.144 Kontext-Tokens an Ollama übergeben; Dateiauswahl und Zeichenbudgets bleiben weiterhin begrenzt.
