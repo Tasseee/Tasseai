@@ -2256,12 +2256,43 @@ class ClipStudioService {
     const cameraInset = format === 'vertical' && framing === 'blur' && input.includeStreamerCam !== false ? job.cameraInset : null;
     const folder = path.join(output, 'TasseAI-Clips-' + new Date().toISOString().replace(/[:.]/g, '-'));
     await fs.mkdir(folder);
+    const mediaCredits = [];
+    const musicId = typeof input.musicId === 'string' ? input.musicId.slice(0, 120) : '';
+    const musicVolume = clamp(input.musicVolume, 4, 30, 16) / 100;
+    let musicDownload = null;
+    let musicAsset = null;
+    let musicWarning = null;
+    if (musicId) {
+      try {
+        musicDownload = await this.downloadCatalogAsset(musicId, folder);
+        musicAsset = musicDownload.asset;
+        mediaCredits.push({ kind: 'Musik', ...musicAsset });
+      } catch (error) {
+        musicWarning = 'Die ausgewählte Musik konnte nicht geladen werden: ' + (error.message || 'Unbekannter Fehler');
+        emit({ type: 'warning', message: musicWarning });
+      }
+    }
+    const brollSelections = input.brollByClip && typeof input.brollByClip === 'object' && !Array.isArray(input.brollByClip)
+      ? input.brollByClip : {};
+    const beatSyncRequested = input.beatSync !== false;
     const result = [];
     for (let i = 0; i < selected.length; i++) {
       const item = selected[i], name = String(i + 1).padStart(2, '0') + '-' + cleanName(item.title);
       const videoPath = path.join(folder, name + '.mp4');
       const coverPath = path.join(folder, name + '-cover.jpg');
       const srtPath = path.join(folder, String(i + 1).padStart(2, '0') + '-captions.srt');
+      const brollId = typeof brollSelections[item.id] === 'string' ? brollSelections[item.id].slice(0, 120) : '';
+      let brollDownload = null;
+      let brollWarning = null;
+      if (brollId) {
+        try {
+          brollDownload = await this.downloadCatalogAsset(brollId, folder);
+          mediaCredits.push({ kind: 'B-Roll · ' + item.title, ...brollDownload.asset });
+        } catch (error) {
+          brollWarning = 'B-Roll für „' + item.title + '“ konnte nicht geladen werden: ' + (error.message || 'Unbekannter Fehler');
+          emit({ type: 'warning', message: brollWarning });
+        }
+      }
       const burnSubtitles = input.burnSubtitles !== false;
       const pacing = input.jumpCuts === false
         ? { ranges: [{ start: 0, end: item.end - item.start }], cutCount: 0, removedSeconds: 0 }
