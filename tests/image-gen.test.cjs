@@ -1,0 +1,82 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  ImageGenService,
+  validateImageRequest,
+  clampInteger,
+} = require('../electron/image-gen.cjs');
+
+test('validiert Prompts und begrenzt Bildgröße und Parameter', () => {
+  assert.throws(() => validateImageRequest(null), /ungültig/i);
+  assert.throws(() => validateImageRequest({ prompt: ' ' }), /Prompt/i);
+  assert.throws(() => validateImageRequest({ prompt: 'x'.repeat(2001) }), /2.000/i);
+  assert.throws(() => validateImageRequest({ prompt: 'test', width: 1344, height: 1344 }), /Auflösung/i);
+  const request = validateImageRequest({ prompt: '  Test  ', width: 9999, height: 576, steps: 99, seed: -2 });
+  assert.equal(request.prompt, 'Test');
+  assert.equal(request.width, 1344);
+  assert.equal(request.steps, 60);
+  assert.equal(request.seed, -1);
+});
+
+test('clampInteger verwendet sichere Fallbacks', () => {
+  assert.equal(clampInteger(Number.NaN, 1, 10, 4), 4);
+  assert.equal(clampInteger(3.8, 1, 10, 4), 4);
+  assert.equal(clampInteger(-10, 1, 10, 4), 1);
+});
+
+test('Status und Bildgenerierung verwenden ausschließlich Loopback', async () => {
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith('/progress')) return new Response('{}', { status: 200 });
+    if (url.endsWith('/txt2img')) return Response.json({ images: [Buffer.from('fake-png').toString('base64')] });
+    throw new Error('Unexpected request: ' + url);
+  };
+  const service = new ImageGenService({ fetchImpl });
+  assert.equal((await service.status()).local, true);
+  const result = await service.generate({ prompt: 'a lighthouse', width: 512, height: 512 });
+  assert.match(result, /^data:image\/png;base64,/);
+  assert.equal(calls[0].url, 'http://127.0.0.1:7860/sdapi/v1/progress');
+  assert.equal(calls[1].url, 'http://127.0.0.1:7860/sdapi/v1/txt2img');
+  const sent = JSON.parse(calls[1].options.body);
+  assert.equal(sent.batch_size, 1);
+  assert.equal(sent.prompt, 'a lighthouse');
+});
+
+test('weist fehlerhafte Antworten und fehlenden Bildserver zurück', async () => {
+  const invalid = new ImageGenService({
+    fetchImpl: async () => Response.json({ images: ['<html>not an image</html>'] }),
+  });
+  await assert.rejects(invalid.generate({ prompt: 'test' }), /ungültige|Größe/i);
+  const offline = new ImageGenService({ fetchImpl: async () => { throw new TypeError('offline'); } });
+  await assert.rejects(offline.generate({ prompt: 'test' }), /nicht erreichbar/i);
+});
+
+test('Abbrechen beendet den aktiven Auftrag', async () => {
+  let interrupted = false;
+  let generationAborted = false;
+  const fetchImpl = (url, options = {}) => {
+    if (url.endsWith('/interrupt')) {
+      interrupted = true;
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    }
+    if (url.endsWith('/txt2img')) {
+      return new Promise((resolve, reject) => {
+        options.signal.addEventListener('abort', () => {
+          generationAborted = true;
+          reject(new Error('aborted'));
+        }, { once: true });
+      });
+    }
+    return Promise.resolve(new Response('{}', { status: 200 }));
+  };
+  const service = new ImageGenService({ fetchImpl });
+  const task = service.generate({ prompt: 'slow render' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(await service.cancel(), { cancelled: true });
+  await assert.rejects(task, /Abgebrochen/);
+  assert.equal(generationAborted, true);
+  assert.equal(interrupted, true);
+});

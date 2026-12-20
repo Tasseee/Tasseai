@@ -6,6 +6,7 @@ const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS, validat
 const { AgentService } = require('./agent.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
 const { ClipStudioService, VIDEO_EXT } = require('./clip-studio.cjs');
+const { ImageGenService } = require('./image-gen.cjs');
 const { ClipDownloadWatcher } = require('./download-watcher.cjs');
 const { YoutApiClient } = require('./yout-download.cjs');
 const { saveAssistantArtifact } = require('./artifacts.cjs');
@@ -25,6 +26,7 @@ let previewService;
 let hardwareService;
 let modelManager;
 let clipStudio;
+let imageGen;
 let clipDownloadWatcher;
 let youtApi;
 const activeChats = new Map();
@@ -110,6 +112,7 @@ function registerIpc() {
   hardwareService = new HardwareService();
   modelManager = new ModelManagerService();
   clipStudio = new ClipStudioService(app.getPath('userData'), ollama);
+  imageGen = new ImageGenService();
   youtApi = new YoutApiClient({
     userData: app.getPath('userData'),
     safeStorage,
@@ -310,6 +313,7 @@ function registerIpc() {
     'tasse:clip:yout-key:set', 'tasse:clip:yout-key:remove', 'tasse:clip:yout-usage-confirm', 'tasse:clip:yout-cancel',
     'tasse:clip:export', 'tasse:clip:auto-export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
     'tasse:file:save', 'tasse:pc:permission-status', 'tasse:pc:set-approval-mode',
+    'tasse:image:status', 'tasse:image:generate', 'tasse:image:cancel',
   ];
   for (const channel of channels) ipcMain.removeHandler(channel);
 
@@ -552,6 +556,9 @@ function registerIpc() {
   handle('tasse:preview:update', async (workspaceId, relativePath, content) => previewService.update(requireText(workspaceId, 'Workspace-ID', 100), requireText(relativePath, 'HTML-Dateipfad', 1024), content));
   handle('tasse:preview:stop', async workspaceId => previewService.stop(requireText(workspaceId, 'Workspace-ID', 100)));
   handle('tasse:file:save', async input => saveAssistantArtifact(input, dialog, mainWindow, app.getPath('downloads')));
+  handle('tasse:image:status', async () => imageGen.status());
+  handle('tasse:image:generate', async request => imageGen.generate(request));
+  handle('tasse:image:cancel', async () => imageGen.cancel());
   handle('tasse:clip:search-broll', async query => clipStudio.searchBroll(requireText(query, 'B-Roll-Suchbegriff', 120)));
   handle('tasse:clip:search-music', async query => clipStudio.searchMusic(requireText(query, 'Musik-Suchbegriff', 120)));
   handle('tasse:clip:status', async () => ({
@@ -687,6 +694,7 @@ function registerIpc() {
     for (const id of activeChats.keys()) activeChats.get(id)?.abort();
     for (const controller of activeModelPulls.values()) controller.abort();
     clipDownloadWatcher?.stop();
+    imageGen?.dispose();
     youtApi?.cancelAll();
     for (const id of clipStudio.active.keys()) { try { void clipStudio.cancel(id); } catch {} }
     for (const id of agent.runs.keys()) { try { agent.cancel(id); } catch {} }
