@@ -2414,3 +2414,102 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
   .project-audit-heading > div { flex-basis:100%; }
   .beginner-result-heading { align-items:flex-start; flex-direction:column; }
 }
+
+
+/* Local SVG visual artifacts: Mermaid flowcharts and data charts. */
+.visual-card {
+  width: min(100%, 820px);
+  margin: 13px 0;
+  overflow: hidden;
+  border: 1px solid rgba(145,161,188,.20);
+  border-radius: 12px;
+  background: linear-gradient(155deg, rgba(28,34,51,.96), rgba(15,20,31,.98));
+  box-shadow: 0 10px 28px rgba(0,0,0,.12);
+}
+.visual-card-header {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:40px;
+  padding:8px 11px;
+  border-bottom:1px solid rgba(145,161,188,.13);
+}
+.visual-card-header > span {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  color:#a99df7;
+  font-size:9px;
+  font-weight:700;
+  white-space:nowrap;
+}
+.visual-card-header > span i {
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:#9a8bff;
+  box-shadow:0 0 9px rgba(154,139,255,.55);
+}
+.visual-card-header strong {
+  min-width:0;
+  flex:1;
+  overflow:hidden;
+  color:#e4e8f2;
+  font-size:10px;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.visual-card-header button {
+  flex:0 0 auto;
+  padding:6px 9px;
+  border:1px solid rgba(145,161,188,.22);
+  border-radius:7px;
+  background:rgba(255,255,255,.035);
+  color:#c7cde0;
+  font-size:9px;
+}
+.visual-card-header button:hover { border-color:#8f82e8; color:#f0edff; }
+.visual-card-canvas {
+  max-width:100%;
+  overflow:auto;
+  padding:10px;
+  scrollbar-width:thin;
+}
+.visual-svg {
+  display:block;
+  width:100%;
+  min-width:420px;
+  height:auto;
+  max-height:620px;
+  overflow:visible;
+}
+.flowchart-svg { min-width:min(100%,520px); }
+.visual-node-shape {
+  fill:#24243a;
+  stroke:#8579dc;
+  stroke-width:1.6;
+}
+.visual-node-label {
+  fill:#f0effa;
+  font-size:12px;
+  font-weight:600;
+}
+.visual-edge-label {
+  fill:#b8c2d4;
+  font-size:10px;
+}
+.visual-grid-line { stroke:rgba(152,165,190,.18); stroke-width:1; stroke-dasharray:3 5; }
+.visual-axis-line { stroke:rgba(174,184,204,.42); stroke-width:1.1; }
+.visual-axis-label { fill:#a9b3c5; font-size:10px; }
+.visual-legend text { fill:#c4cbd9; font-size:10px; }
+.visual-pie-total { fill:#f0effa; font-size:23px; font-weight:700; }
+.visual-pie-subtitle { fill:#9ca8bc; font-size:10px; }
+.visual-export-source { position:absolute; width:0; height:0; overflow:hidden; pointer-events:none; }
+@media(max-width:620px) {
+  .visual-card-header { gap:6px; padding:7px 8px; }
+  .visual-card-header > span { font-size:8px; }
+  .visual-card-header strong { font-size:9px; }
+  .visual-card-header button { padding:5px 6px; font-size:8px; }
+  .visual-card-canvas { padding:6px; }
+  .visual-svg { min-width:520px; }
+}

@@ -25,3 +25,10 @@ undefined
 - Chat-, Tool- und strukturierte Anfragen halten das Modell 30 Minuten geladen, um erneute Modell-Ladevorgänge bei Folgeanfragen zu verringern.
 - Einstellungen zeigen über Ollamas Laufzeitstatus den GPU-/CPU-Anteil des geladenen Modells und bieten einen lokalen Warmup-Benchmark mit gemessener Ausgabe-Tokens/s und Prompt-Tokens/s.
 - Der Benchmark ist eine Messung des eigenen Rechners, kein versprochener Leistungswert.
+
+
+## Visuelle Antworten
+- Mermaid-Flowcharts mit gerichteten Kanten, Entscheidungs-, Rechteck- und Rund-Knoten werden lokal als SVG gerendert.
+- `chart`-Codeblöcke unterstützen Balken-, Linien- und Kreisdiagramme aus eingebettetem JSON.
+- Diagramme können als SVG exportiert werden. Darstellung und Export erfolgen lokal ohne Diagramm-Webdienst oder zusätzliche Laufzeitabhängigkeit.
+- Die Unterstützung ist bewusst auf Flowcharts und die genannten Charttypen begrenzt; Sequenzdiagramme, Gantt, ein eigenständiger Artifacts-Editor und Office-Dateigeneratoren sind noch nicht enthalten.

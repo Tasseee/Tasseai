@@ -13,6 +13,28 @@ Das Setup verwendet keinen `ollama pull` für das Startmodell. Dadurch wird der 
 
 **Hinweis:** Dieser Quellcode wurde in einer Linux-Entwicklungsumgebung statisch geprüft und getestet. Der Windows-PowerShell-Setupablauf, der Electron-Installer, der sichtbare Windows-Desktopstart und die GPU-Inferenz müssen auf deinem Windows-PC ausgeführt werden. Es wird nicht behauptet, dass diese Umgebungsprüfungen bereits hier erfolgt sind.
 
+## Visuelle Antworten und Diagramme
+
+- Mermaid-Flowcharts werden im Chat als echte SVG-Grafik dargestellt (aktuell `flowchart TD` und `flowchart LR`, mit normalen, runden und Entscheidungs-Knoten sowie beschrifteten Kanten).
+- Zahlenbasierte Charts werden aus einem `chart`-Codeblock mit JSON-Daten als Balken-, Linien- oder Kreisdiagramm gerendert. Die Daten bleiben Teil der Antwort und werden nicht an einen externen Diagrammdienst gesendet.
+- Jede Visualisierung kann direkt als SVG-Datei gespeichert werden. Die Ausgabe basiert auf lokalen SVG-Elementen und führt keinen Diagramm- oder HTML-Code aus.
+- Noch nicht enthalten sind vollständige Mermaid-Unterstützung (z. B. Sequenz- und Gantt-Diagramme), ein frei editierbarer Artifacts-Arbeitsbereich und native DOCX-/PPTX-/XLSX-Dokumentgeneratoren.
+
+Beispiel für einen Ablauf:
+
+```mermaid
+flowchart TD
+  A[Start] --> B{Eingabe gültig?}
+  B -->|Ja| C[Weiterarbeiten]
+  B -->|Nein| D[Fehler anzeigen]
+```
+
+Beispiel für ein Diagramm:
+
+```chart
+{"type":"bar","title":"Beispielwerte","labels":["A","B","C"],"datasets":[{"label":"Wert","data":[12,18,9]}]}
+```
+
 ## Die vier Chat-Modi
 
 - **Schnell:** normale Unterhaltung ohne erzwungenes Reasoning. Bei Faktenfragen und kurzen Themenbegriffen prüft Tasse AI automatisch passende öffentliche Webquellen; Begrüßungen und kreative Schreibaufträge bleiben lokal.
