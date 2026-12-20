@@ -498,3 +498,20 @@ test('package-manager-aware project scripts can be exposed only as explicit term
     { command: 'pnpm run build', cwd: 'web' },
   ]);
 });
+
+
+test('project script discovery excludes scripts with implicit pre/post lifecycle hooks', () => {
+  const { extractProjectScriptCommands } = require('../electron/agent.cjs');
+  const results = extractProjectScriptCommands(
+    ['package.json'],
+    { 'package.json': JSON.stringify({ scripts: {
+      test: 'vitest run',
+      pretest: 'node hidden-side-effect.js',
+      build: 'vite build',
+      postbuild: 'node another-side-effect.js',
+      lint: 'eslint .',
+    } }) },
+    ['package.json'],
+  );
+  assert.deepEqual(results, [{ command: 'npm run lint', cwd: '.' }]);
+});

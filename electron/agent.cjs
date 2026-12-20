@@ -791,8 +791,11 @@ function extractProjectScriptCommands(packagePaths, contentByPath, allFilePaths 
       : paths.has(prefix + 'pnpm-lock.yaml') ? 'pnpm'
         : paths.has(prefix + 'yarn.lock') ? 'yarn'
           : paths.has(prefix + 'bun.lock') || paths.has(prefix + 'bun.lockb') ? 'bun' : 'npm';
+    const scriptNames = new Set(Object.keys(scripts));
     for (const name of Object.keys(scripts)) {
       if (!/^[a-zA-Z0-9:_-]{1,60}$/.test(name) || /^(?:pre|post)(?:install|publish|version|prepare)$/i.test(name)) continue;
+      // Package managers implicitly run pre<name>/post<name> hooks. Keep these out of the one-click suggestion list.
+      if (scriptNames.has('pre' + name) || scriptNames.has('post' + name)) continue;
       if (!/(?:^|[:_-])(?:test|tests|lint|check|typecheck|type-check|build|validate)(?:$|[:_-])/i.test(name)) continue;
       if (/(?:deploy|release|publish|install|clean|reset|dev|start)/i.test(name)) continue;
       const command = manager === 'yarn' ? `yarn run ${name}`
