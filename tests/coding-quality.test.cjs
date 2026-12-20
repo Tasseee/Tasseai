@@ -487,7 +487,7 @@ test('package-manager-aware project scripts can be exposed only as explicit term
     ['package.json', 'web/package.json'],
     new Map([
       ['package.json', JSON.stringify({ scripts: { test: 'vitest run', lint: 'eslint .', deploy: 'publish', preinstall: 'dangerous' } })],
-      ['web/package.json', JSON.stringify({ packageManager: 'pnpm@9.0.0', scripts: { typecheck: 'tsc --noEmit', build: 'vite build', dev: 'vite' } })],
+      ['web/package.json', JSON.stringify({ scripts: { typecheck: 'tsc --noEmit', build: 'vite build', dev: 'vite' } })],
     ]),
     ['pnpm-lock.yaml', 'package.json', 'web/package.json'],
   );

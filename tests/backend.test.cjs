@@ -428,6 +428,7 @@ test('workspace project scan reports source languages, tests, scripts, TODOs and
   try {
     await fs.mkdir(path.join(f.root, 'src'), { recursive: true });
     await fs.mkdir(path.join(f.root, 'tests'), { recursive: true });
+    await fs.mkdir(path.join(f.root, 'web'), { recursive: true });
     await fs.writeFile(path.join(f.root, 'package.json'), JSON.stringify({
       name: 'demo-app',
       packageManager: 'pnpm@9.0.0',
@@ -436,6 +437,8 @@ test('workspace project scan reports source languages, tests, scripts, TODOs and
     }));
     await fs.writeFile(path.join(f.root, 'src', 'main.ts'), '// TODO: finish this feature\nexport const ready = true;\n');
     await fs.writeFile(path.join(f.root, 'tests', 'main.test.ts'), 'test("ready", () => {});');
+    await fs.writeFile(path.join(f.root, 'pnpm-lock.yaml'), 'lockfileVersion: \'9.0\'');
+    await fs.writeFile(path.join(f.root, 'web', 'package.json'), JSON.stringify({ name: 'nested-app', scripts: { test: 'vitest run' } }));
     await fs.writeFile(path.join(f.root, '.env'), 'TOKEN=must-not-be-read');
     const report = await f.workspaceService.inspect(f.workspace.id);
     assert.equal(report.fileCount, 3);
@@ -443,6 +446,7 @@ test('workspace project scan reports source languages, tests, scripts, TODOs and
     assert.equal(report.todoCount, 1);
     assert.deepEqual(report.frameworks.sort(), ['React', 'TypeScript', 'Vite']);
     assert.equal(report.packages[0].manager, 'pnpm');
+    assert.equal(report.packages.find(item => item.path === 'web/package.json')?.manager, 'pnpm');
     assert.deepEqual(report.packages[0].scripts.sort(), ['build', 'lint', 'test']);
     assert.ok(report.totalBytes > 0);
     assert.ok(!JSON.stringify(report).includes('must-not-be-read'));

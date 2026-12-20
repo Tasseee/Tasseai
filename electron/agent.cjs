@@ -776,6 +776,15 @@ function buildReviewDiff(diff, maxLines = 240, maxChars = 14000) {
 function extractProjectScriptCommands(packagePaths, contentByPath, allFilePaths = []) {
   const contents = contentByPath instanceof Map ? contentByPath : new Map(Object.entries(contentByPath || {}));
   const paths = new Set(Array.isArray(allFilePaths) ? allFilePaths : []);
+  const declaredManager = data => typeof data?.packageManager === 'string' && /^(npm|pnpm|yarn|bun)@/i.test(data.packageManager)
+    ? data.packageManager.split('@')[0].toLowerCase() : '';
+  const lockedManager = prefix => paths.has(prefix + 'pnpm-lock.yaml') ? 'pnpm'
+    : paths.has(prefix + 'yarn.lock') ? 'yarn'
+      : paths.has(prefix + 'bun.lock') || paths.has(prefix + 'bun.lockb') ? 'bun'
+        : paths.has(prefix + 'package-lock.json') || paths.has(prefix + 'npm-shrinkwrap.json') ? 'npm' : '';
+  let rootData = {};
+  try { rootData = JSON.parse(contents.get('package.json') || '{}'); } catch {}
+  const rootManager = declaredManager(rootData) || lockedManager('') || 'npm';
   const results = [];
   const seen = new Set();
   for (const packagePath of Array.isArray(packagePaths) ? packagePaths.slice(0, 20) : []) {
@@ -786,11 +795,7 @@ function extractProjectScriptCommands(packagePaths, contentByPath, allFilePaths 
     const scripts = data && data.scripts && typeof data.scripts === 'object' && !Array.isArray(data.scripts) ? data.scripts : {};
     const directory = require('node:path').posix.dirname(packagePath) || '.';
     const prefix = directory === '.' ? '' : directory + '/';
-    const manager = typeof data.packageManager === 'string' && /^(npm|pnpm|yarn|bun)@/i.test(data.packageManager)
-      ? data.packageManager.split('@')[0].toLowerCase()
-      : paths.has(prefix + 'pnpm-lock.yaml') ? 'pnpm'
-        : paths.has(prefix + 'yarn.lock') ? 'yarn'
-          : paths.has(prefix + 'bun.lock') || paths.has(prefix + 'bun.lockb') ? 'bun' : 'npm';
+    const manager = declaredManager(data) || lockedManager(prefix) || rootManager;
     const scriptNames = new Set(Object.keys(scripts));
     for (const name of Object.keys(scripts)) {
       if (!/^[a-zA-Z0-9:_-]{1,60}$/.test(name) || /^(?:pre|post)(?:install|publish|version|prepare)$/i.test(name)) continue;

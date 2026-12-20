@@ -153,6 +153,19 @@ class WorkspaceService {
     const manifests = files.filter(file => /(^|[/\\])(?:package[.]json|pyproject[.]toml|Cargo[.]toml|go[.]mod|pom[.]xml|build[.]gradle(?:[.]kts)?|[^/\\]+[.]csproj)$/i.test(file.relativePath)).slice(0, 20);
     const packages = [];
     const frameworks = new Set();
+    const packageFiles = new Set(files.map(file => file.relativePath));
+    const declaredManager = data => typeof data?.packageManager === 'string' && /^(npm|pnpm|yarn|bun)@/i.test(data.packageManager)
+      ? data.packageManager.split('@')[0].toLowerCase() : '';
+    const lockedManager = prefix => packageFiles.has(prefix + 'pnpm-lock.yaml') ? 'pnpm'
+      : packageFiles.has(prefix + 'yarn.lock') ? 'yarn'
+        : packageFiles.has(prefix + 'bun.lock') || packageFiles.has(prefix + 'bun.lockb') ? 'bun'
+          : packageFiles.has(prefix + 'package-lock.json') || packageFiles.has(prefix + 'npm-shrinkwrap.json') ? 'npm' : '';
+    let rootPackageData = {};
+    const rootPackageFile = files.find(file => file.relativePath === 'package.json');
+    if (rootPackageFile && (rootPackageFile.size || 0) <= 512 * 1024) {
+      try { rootPackageData = JSON.parse((await this.read(id, 'package.json')).content); } catch {}
+    }
+    const inheritedPackageManager = declaredManager(rootPackageData) || lockedManager('') || 'npm';
     for (const manifest of manifests.filter(file => /(^|[/\\])package[.]json$/i.test(file.relativePath))) {
       if ((manifest.size || 0) > 512 * 1024) continue;
       try {
@@ -168,11 +181,7 @@ class WorkspaceService {
         ]) if (Object.hasOwn(deps, needle)) frameworks.add(label);
         const directory = path.posix.dirname(manifest.relativePath);
         const lockPrefix = directory === '.' ? '' : directory + '/';
-        const manager = typeof data.packageManager === 'string' && /^(pnpm|yarn|bun)@/i.test(data.packageManager)
-          ? data.packageManager.split('@')[0].toLowerCase()
-          : files.some(file => file.relativePath === lockPrefix + 'pnpm-lock.yaml') ? 'pnpm'
-            : files.some(file => file.relativePath === lockPrefix + 'yarn.lock') ? 'yarn'
-              : files.some(file => file.relativePath === lockPrefix + 'bun.lockb' || file.relativePath === lockPrefix + 'bun.lock') ? 'bun' : 'npm';
+        const manager = declaredManager(data) || lockedManager(lockPrefix) || inheritedPackageManager;
         packages.push({
           path: manifest.relativePath,
           name: String(data.name || path.posix.basename(directory === '.' ? this.get(id).displayName : directory)).slice(0, 100),
