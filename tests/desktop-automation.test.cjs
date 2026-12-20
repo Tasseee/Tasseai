@@ -5,6 +5,7 @@ const {
   validateDesktopAutomationRequest,
   requiresExplicitDesktopApproval,
   executeDesktopAutomation,
+  executeApprovedCommand,
 } = require('../electron/services.cjs');
 
 test('desktop automation only accepts a small set of explicit, addressable actions', () => {
@@ -61,4 +62,21 @@ test('desktop window automation clearly refuses non-Windows platforms', async ()
   if (process.platform !== 'win32') {
     assert.throws(() => executeDesktopAutomation('list_windows'), /nur unter Windows/i);
   }
+});
+
+
+test('fixed allow-listed project checks honour cancellation before a process starts', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const result = await executeApprovedCommand('node --version', process.cwd(), 60000, controller.signal);
+  assert.equal(result.cancelled, true);
+  assert.equal(result.exitCode, null);
+  assert.match(result.stderr, /abgebrochen/i);
+});
+
+test('project check execution rejects commands outside the fixed allow-list', async () => {
+  await assert.rejects(
+    executeApprovedCommand('powershell -Command Remove-Item *', process.cwd()),
+    /nicht freigegeben/i,
+  );
 });
