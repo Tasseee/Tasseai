@@ -8,7 +8,7 @@ const path = require('node:path');
 const {
   parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
   visualSampleInterval, createVisualCandidates, sampleTranscriptForContext, snapClipToSpeech, selectDiverseCandidates, applyRankingFactors, buildSubtitleFilter, buildVerticalFilter, wrapSubtitleBlocks, buildTikTokPostGuide,
-  createPacingEditList, buildPacingFilterComplex, clipSrtWithCuts, buildKaraokeAss, parseSceneChanges,
+  createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, clipSrtWithCuts, buildKaraokeAss, parseSceneChanges,
   scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave
 } = require('../electron/clip-studio.cjs');
 
@@ -382,4 +382,12 @@ test('scene change parser extracts and deduplicates ffmpeg showinfo timestamps',
     10
   ), [0.5, 3.125]);
   assert.deepEqual(parseSceneChanges('pts_time:99.0', 10), []);
+});
+
+
+test('visual cover timestamps are remapped to the post-jump-cut timeline', () => {
+  const ranges = [{ start: 0, end: 2.14 }, { start: 5.86, end: 10 }];
+  assert.equal(mapOriginalTimeToEditedTime(1.5, 0, ranges), 1.5);
+  assert.equal(mapOriginalTimeToEditedTime(6.5, 0, ranges), 2.7800000000000002);
+  assert.equal(mapOriginalTimeToEditedTime(4, 0, ranges), null, 'a removed source moment has no edited timestamp');
 });
