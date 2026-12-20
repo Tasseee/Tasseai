@@ -26,7 +26,9 @@ test('export selects the AI-detected frame for a cover and keeps a safe fallback
   const source = fs.readFileSync(require.resolve('../electron/clip-studio.cjs'), 'utf8');
   assert.match(source, /item\.coverTime - item\.start/);
   assert.match(source, /'-ss', item\.start\.toFixed\(3\), '-i', job\.video\.path/);
-  assert.match(source, /buildSubtitleFilter\(path\.basename\(srtPath\), subtitleStyle\)/);
+  assert.match(source, /buildSubtitleFilter\(path\.basename\(assPath\), subtitleStyle\)/);
+  assert.match(source, /clipSrtWithCuts/);
+  assert.match(source, /jumpCutsApplied/);
   assert.doesNotMatch(source, /workingPath|working\.mp4/);
   assert.match(source, /fallbackCoverAt/);
   assert.match(source, /in einem Durchgang geschnitten und gestaltet/);
@@ -47,6 +49,9 @@ test('Clip Studio previews the actual cover image and can copy the post text', (
   assert.match(view, /Cinematic/);
   assert.match(view, /Cover-Bildzeitpunkt/);
   assert.match(view, /Caption \+ Hashtags kopieren/);
+  assert.match(view, /Nach der Analyse automatisch TikToks schneiden/);
+  assert.match(view, /Lange Pausen automatisch schneiden/);
+  assert.match(view, /creator.*Creator \/ Vlog/s);
   assert.ok(view.includes('const prepareTikTokUpload'));
   assert.ok(view.includes('await copyPostDetails(item);'));
   assert.ok(view.includes('await openOutput();'));
