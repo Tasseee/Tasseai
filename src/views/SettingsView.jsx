@@ -81,6 +81,13 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     window.tasse.hardware().then(value => { if (mounted) setHardware(value); }).catch(() => {});
     return () => { mounted = false; };
   }, []);
+  useEffect(() => {
+    if (!hardware?.suggestedContext || !hardware?.suggestedMaxTokens) return;
+    try {
+      if (!localStorage.getItem('tasse.context')) setContextValue(String(hardware.suggestedContext));
+      if (!localStorage.getItem('tasse.maxTokens')) setMaxTokensValue(String(hardware.suggestedMaxTokens));
+    } catch { /* Settings stay at their safe defaults when storage is unavailable. */ }
+  }, [hardware]);
 
   const applyBufferedEvents = useCallback(id => {
     const queued = bufferedPullEvents.current.get(id) || [];
