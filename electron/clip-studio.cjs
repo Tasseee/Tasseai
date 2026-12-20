@@ -6,11 +6,258 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { Readable, Transform } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
 const { pathToFileURL } = require('node:url');
 const { validateSupportedVideoUrl } = require('./video-url.cjs');
 const { fetchYouTubeCaptions } = require('./youtube-captions.cjs');
 
 const VIDEO_EXT = new Set([".mp4",".mov",".mkv",".webm",".avi",".m4v",".mpg",".mpeg",".m2v",".ts",".m2ts",".mts",".wmv",".flv",".3gp",".ogv",".vob",".mxf",".asf",".f4v"]);
+
+const MEDIA_LICENSE_ALLOWLIST = new Set(['cc0', 'pdm', 'by']);
+function cleanMediaText(value, maxLength = 180) {
+  return String(value || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+    .replace(/&#x([0-9a-f]{2,6});/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLength);
+}
+function buildOpenverseMusicSearchUrl(query, pageSize = 16) {
+  const url = new URL('https://api.openverse.org/v1/audio/');
+  url.searchParams.set('q', String(query || 'instrumental background music').slice(0, 120));
+  url.searchParams.set('license', 'cc0,pdm,by');
+  url.searchParams.set('license_type', 'commercial');
+  url.searchParams.set('category', 'music');
+  url.searchParams.set('page_size', String(Math.max(1, Math.min(20, Math.floor(Number(pageSize) || 16)))));
+  url.searchParams.set('mature', 'false');
+  return url.toString();
+}
+function mediaHostRoots(landingUrl, directUrl, source = '') {
+  const roots = new Set();
+  for (const candidate of [landingUrl, directUrl]) {
+    try { roots.add(new URL(candidate).hostname.toLowerCase()); } catch {}
+  }
+  const combined = String(source || '').toLowerCase() + ' ' + String(landingUrl || '').toLowerCase();
+  for (const root of ['wikimedia.org', 'archive.org', 'freesound.org', 'ccmixter.org', 'jamendo.com']) {
+    if (combined.includes(root)) roots.add(root);
+  }
+  return [...roots];
+}
+function isAllowedMediaHost(hostname, roots) {
+  const host = String(hostname || '').toLowerCase();
+  return (Array.isArray(roots) ? roots : []).some(root => {
+    const safeRoot = String(root || '').toLowerCase();
+    return safeRoot && (host === safeRoot || host.endsWith('.' + safeRoot));
+  });
+}
+function normaliseOpenverseAudio(row) {
+  if (!row || typeof row !== 'object') return null;
+  const license = String(row.license || '').toLowerCase();
+  if (!MEDIA_LICENSE_ALLOWLIST.has(license)) return null;
+  let mediaUrl, landingUrl;
+  try {
+    mediaUrl = new URL(row.url);
+    landingUrl = new URL(row.foreign_landing_url);
+  } catch { return null; }
+  if (mediaUrl.protocol !== 'https:' || landingUrl.protocol !== 'https:') return null;
+  if (!Number.isFinite(Number(row.duration)) || Number(row.duration) < 3 || Number(row.duration) > 900) return null;
+  const filetype = String(row.filetype || '').toLowerCase();
+  if (!['mp3', 'ogg', 'wav', 'flac', 'm4a'].includes(filetype)) return null;
+  const size = Number(row.filesize);
+  if (Number.isFinite(size) && size > 80 * 1024 * 1024) return null;
+  const id = 'music-' + String(row.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 90);
+  if (id === 'music-') return null;
+  return {
+    id, kind: 'music', title: cleanMediaText(row.title, 120) || 'Lizenzierter Musiktitel',
+    creator: cleanMediaText(row.creator, 100) || 'Unbekannt',
+    creatorUrl: typeof row.creator_url === 'string' ? row.creator_url : '',
+    source: cleanMediaText(row.provider || row.source, 80),
+    sourceUrl: landingUrl.toString(), url: mediaUrl.toString(),
+    license: license.toUpperCase(), licenseVersion: cleanMediaText(row.license_version, 20),
+    licenseUrl: typeof row.license_url === 'string' ? row.license_url : '',
+    attribution: cleanMediaText(row.attribution, 500),
+    duration: Number(row.duration), filetype, fileSize: Number.isFinite(size) ? size : null,
+    allowedHosts: mediaHostRoots(landingUrl.toString(), mediaUrl.toString(), row.source),
+    usage: license === 'cc0' || license === 'pdm' ? 'Public Domain / CC0' : 'CC BY: Namensnennung im Export erforderlich',
+  };
+}
+function buildCommonsVideoSearchUrl(query, limit = 18) {
+  const url = new URL('https://commons.wikimedia.org/w/api.php');
+  url.searchParams.set('action', 'query');
+  url.searchParams.set('generator', 'search');
+  url.searchParams.set('gsrsearch', 'filetype:video ' + String(query || 'nature').slice(0, 100));
+  url.searchParams.set('gsrnamespace', '6');
+  url.searchParams.set('gsrlimit', String(Math.max(1, Math.min(30, Math.floor(Number(limit) || 18)))));
+  url.searchParams.set('prop', 'imageinfo');
+  url.searchParams.set('iiprop', 'url|extmetadata|size|mime');
+  url.searchParams.set('format', 'json');
+  url.searchParams.set('formatversion', '2');
+  return url.toString();
+}
+function allowedCommonsLicense(value) {
+  const license = cleanMediaText(value, 80).toLowerCase();
+  if (!license || /\b(nc|nd|gfdl|non.?commercial|no.?derivatives)\b/.test(license)) return false;
+  return license.includes('cc0') || license.includes('public domain')
+    || /^cc by (2\.0|2\.5|3\.0|4\.0)$/.test(license);
+}
+function normaliseCommonsVideo(page) {
+  const info = page?.imageinfo?.[0];
+  if (!info || !String(info.mime || '').toLowerCase().startsWith('video/')) return null;
+  const meta = info.extmetadata || {};
+  const licenseName = cleanMediaText(meta.LicenseShortName?.value, 80);
+  if (!allowedCommonsLicense(licenseName)) return null;
+  let mediaUrl, landingUrl;
+  try {
+    mediaUrl = new URL(info.url);
+    landingUrl = new URL(info.descriptionurl || ('https://commons.wikimedia.org/wiki/' + encodeURIComponent(page.title || '')));
+  } catch { return null; }
+  if (mediaUrl.protocol !== 'https:' || landingUrl.protocol !== 'https:' || !mediaUrl.hostname.endsWith('wikimedia.org')) return null;
+  const mime = String(info.mime).toLowerCase();
+  const filetype = mime === 'video/mp4' ? 'mp4' : mime === 'video/webm' ? 'webm' : mime === 'video/ogg' ? 'ogv' : '';
+  if (!filetype || Number(info.size) > 180 * 1024 * 1024) return null;
+  const title = cleanMediaText(String(page.title || '').replace(/^File:/i, ''), 120);
+  const creator = cleanMediaText(meta.Artist?.value || meta.Credit?.value || meta.Attribution?.value, 140);
+  const licenseCode = licenseName.toLowerCase().includes('cc0') ? 'CC0'
+    : licenseName.toLowerCase().includes('public domain') ? 'Public Domain' : licenseName;
+  return {
+    id: 'broll-' + String(page.pageid || crypto.createHash('sha1').update(title + mediaUrl.toString()).digest('hex')).slice(0, 80),
+    kind: 'broll', title: title || 'Wikimedia Commons Video', creator: creator || 'Unbekannt',
+    source: 'Wikimedia Commons', sourceUrl: landingUrl.toString(), url: mediaUrl.toString(),
+    previewUrl: typeof info.thumburl === 'string' ? info.thumburl : '',
+    license: licenseCode, licenseUrl: cleanMediaText(meta.LicenseUrl?.value, 300),
+    attribution: creator ? 'Video: ' + creator + ' · ' + title + ' · ' + licenseCode : title + ' · ' + licenseCode,
+    filetype, fileSize: Number(info.size) || null, duration: null,
+    allowedHosts: ['wikimedia.org'], usage: licenseCode === 'CC0' || licenseCode === 'Public Domain'
+      ? 'Public Domain / CC0' : 'CC BY: Namensnennung im Export erforderlich',
+  };
+}
+function buildWordTokenList(segments) {
+  return (Array.isArray(segments) ? segments : []).flatMap(row =>
+    String(row?.text || '').normalize('NFKC').toLocaleLowerCase('de')
+      .match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)?/gu) || []);
+}
+function wordTokenMatchRatio(referenceSegments, alignedSegments) {
+  const reference = buildWordTokenList(referenceSegments);
+  const aligned = buildWordTokenList(alignedSegments);
+  if (!reference.length || !aligned.length) return 0;
+  let cursor = 0, matched = 0;
+  for (const word of reference) {
+    const limit = Math.min(aligned.length, cursor + 5);
+    let found = -1;
+    for (let index = cursor; index < limit; index += 1) {
+      if (aligned[index] === word) { found = index; break; }
+    }
+    if (found >= 0) { matched += 1; cursor = found + 1; }
+  }
+  return matched / reference.length;
+}
+function groupWordSegments(wordSegments, options = {}) {
+  const maxChars = Math.max(12, Math.min(42, Number(options.maxChars) || 30));
+  const maxWords = Math.max(2, Math.min(12, Number(options.maxWords) || 7));
+  const maxGap = Math.max(0.12, Math.min(0.9, Number(options.maxGap) || 0.42));
+  const input = (Array.isArray(wordSegments) ? wordSegments : [])
+    .filter(row => Number.isFinite(Number(row?.start)) && Number.isFinite(Number(row?.end))
+      && Number(row.end) > Number(row.start) && String(row.text || '').trim())
+    .slice().sort((a, b) => Number(a.start) - Number(b.start));
+  const output = [];
+  let group = [];
+  const flush = () => {
+    if (!group.length) return;
+    output.push({
+      start: group[0].start, end: group[group.length - 1].end,
+      text: group.map(row => row.text).join(' ').replace(/\s+([,.;:!?])/g, '$1').replace(/([([{])\s+/g, '$1').trim(),
+    });
+    group = [];
+  };
+  for (const row of input) {
+    const text = String(row.text).trim();
+    const previous = group[group.length - 1];
+    const currentText = group.map(item => item.text).join(' ');
+    const punctuationOnly = /^[,.;:!?…)\]}]+$/u.test(text);
+    const startsNew = previous && (
+      Number(row.start) - Number(previous.end) > maxGap
+      || group.length >= maxWords
+      || (currentText.length + text.length + 1 > maxChars && !punctuationOnly)
+      || /[.!?…]$/u.test(previous.text)
+    );
+    if (startsNew) flush();
+    if (punctuationOnly && group.length) {
+      group[group.length - 1] = { ...group[group.length - 1], text: group[group.length - 1].text + text, end: Math.max(group[group.length - 1].end, row.end) };
+    } else {
+      group.push({ start: Number(row.start), end: Number(row.end), text });
+    }
+  }
+  flush();
+  return output;
+}
+function snapToBeatGrid(time, beatGrid, tolerance = 0.14) {
+  const value = Number(time);
+  const beats = Array.isArray(beatGrid?.beats) ? beatGrid.beats : [];
+  if (!Number.isFinite(value) || !beats.length) return value;
+  let best = value, distance = Infinity;
+  for (const beat of beats) {
+    const delta = Math.abs(Number(beat) - value);
+    if (delta < distance) { best = Number(beat); distance = delta; }
+    if (Number(beat) > value + tolerance) break;
+  }
+  return distance <= tolerance ? best : value;
+}
+function buildMusicMixFilter(duration, volume = 0.16, normalize = true, musicInput = 1, voiceInput = '[abase]') {
+  const seconds = Number(duration);
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  const music = '[' + Math.max(1, Math.floor(Number(musicInput) || 1)) + ':a]atrim=duration=' + seconds.toFixed(3)
+    + ',asetpts=PTS-STARTPTS,volume=' + clamp(volume, 0.04, 0.35, 0.16).toFixed(3) + '[bgmusic]';
+  const voice = String(voiceInput || '[abase]');
+  const mix = voice + '[bgmusic]amix=inputs=2:duration=first:dropout_transition=2,'
+    + 'alimiter=limit=0.95' + (normalize ? ',loudnorm=I=-16:TP=-1.5:LRA=11' : '') + '[aout]';
+  return music + ';' + mix;
+}
+async function downloadApprovedMedia(asset, destination, options = {}) {
+  if (!asset || !Array.isArray(asset.allowedHosts) || !asset.allowedHosts.length) throw new Error('Das Medienobjekt hat keine geprüfte Downloadquelle.');
+  const maxBytes = Math.max(1024, Math.min(220 * 1024 * 1024, Number(options.maxBytes) || 100 * 1024 * 1024));
+  const signal = options.signal || AbortSignal.timeout(90000);
+  let current = new URL(asset.url);
+  let response = null;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    if (current.protocol !== 'https:' || !isAllowedMediaHost(current.hostname, asset.allowedHosts)) {
+      throw new Error('Die Medienquelle liegt außerhalb des freigegebenen Lizenz-Hosts.');
+    }
+    response = await fetch(current, { redirect: 'manual', signal, headers: { 'User-Agent': 'TasseAI/0.5.1 media-library' } });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('location');
+      if (!location) throw new Error('Die Medienquelle lieferte eine ungültige Weiterleitung.');
+      current = new URL(location, current);
+      continue;
+    }
+    break;
+  }
+  if (!response || !response.ok || !response.body) throw new Error('Die lizenzierte Mediendatei konnte nicht geladen werden.');
+  const contentLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) throw new Error('Die Mediendatei ist größer als das erlaubte Download-Limit.');
+  const expectedType = asset.kind === 'music' ? 'audio/' : 'video/';
+  const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+  if (contentType && !contentType.includes(expectedType) && !contentType.includes('application/octet-stream')) {
+    throw new Error('Die Downloadquelle lieferte nicht den erwarteten Medien-Dateityp.');
+  }
+  const temporary = destination + '.' + crypto.randomUUID() + '.part';
+  let bytes = 0;
+  const limiter = new Transform({
+    transform(chunk, encoding, callback) {
+      bytes += chunk.length;
+      if (bytes > maxBytes) callback(new Error('Die Mediendatei überschreitet das Download-Limit.'));
+      else callback(null, chunk);
+    },
+  });
+  try {
+    await pipeline(Readable.fromWeb(response.body), limiter, fsSync.createWriteStream(temporary, { flags: 'wx' }), { signal });
+    if (bytes < 1024) throw new Error('Die heruntergeladene Mediendatei ist leer oder unvollständig.');
+    await fs.rename(temporary, destination);
+    return { path: destination, bytes };
+  } catch (error) {
+    await fs.rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
 const PROFILES = {
   universal: 'Finde klare Höhepunkte: überraschende Wendungen, starke Aussagen, Geschichten, Humor, Emotion, nützliche Erkenntnisse oder eine Pointe.',
   gaming: 'Gaming-/Minecraft-Profil: lustige Reaktionen, unerwartete Ereignisse, knappe Situationen, Erfolge, Fehlschläge, Clutches, Team-Momente und spannende Storys. Erfinde keine Spielereignisse.',
