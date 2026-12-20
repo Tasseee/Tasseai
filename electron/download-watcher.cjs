@@ -95,8 +95,8 @@ class ClipDownloadWatcher {
         if (!this.active) break;
         this.queueCandidate(String(entry));
       }
-    } catch {
-      // fs.watch remains active; transient directory-read failures are retried on the next poll.
+    } catch (error) {
+      this.emit('scan-warning', { message: 'Der Downloads-Ordner konnte nicht eingelesen werden: ' + (error?.message || 'unbekannter Fehler') });
     } finally {
       this.scanning = false;
     }
@@ -129,8 +129,14 @@ class ClipDownloadWatcher {
     for (let attempt = 0; attempt < this.stableChecks * 4; attempt += 1) {
       if (!this.active) return false;
       let info;
-      try { info = await this.stat(filePath); } catch { return false; }
-      if (!info.isFile() || info.isSymbolicLink() || info.mtimeMs < this.startedAt - 10000) return false;
+      try { info = await this.stat(filePath); } catch (error) {
+        this.emit('candidate-waiting', { fileName: path.basename(filePath), reason: 'stat failed: ' + (error?.message || 'unknown') });
+        return false;
+      }
+      if (!info.isFile() || info.isSymbolicLink() || info.mtimeMs < this.startedAt - 10000) {
+        this.emit('candidate-waiting', { fileName: path.basename(filePath), reason: 'not a recent regular file', size: info.size, modifiedAt: info.mtimeMs, startedAt: this.startedAt });
+        return false;
+      }
       const downloading = await this.hasTemporarySibling(filePath);
       if (downloading || info.size < this.minimumBytes || info.size !== previousSize) stableCount = 0;
       else stableCount += 1;
@@ -148,7 +154,10 @@ class ClipDownloadWatcher {
       while (this.active && this.queue.length) {
         const filePath = this.queue.shift();
         try {
-          if (!await this.waitUntilStable(filePath)) continue;
+          if (!await this.waitUntilStable(filePath)) {
+            if (this.active) this.emit('candidate-waiting', { fileName: path.basename(filePath), reason: 'file did not reach stable size checks' });
+            continue;
+          }
           if (!this.active) break;
           const realPath = await fs.realpath(filePath);
           const normalisePath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
