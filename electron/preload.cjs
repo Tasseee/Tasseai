@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   runTerminal: (id) => ipcRenderer.invoke('tasse:terminal:run', id),
   discardTerminal: (id) => ipcRenderer.invoke('tasse:terminal:discard', id),
   onAgentEvent: (callback) => subscribe('tasse:agent:event', callback),
+  searchClipBroll: (query) => ipcRenderer.invoke('tasse:clip:search-broll', query),
+  searchClipMusic: (query) => ipcRenderer.invoke('tasse:clip:search-music', query),
   clipStatus: () => ipcRenderer.invoke('tasse:clip:status'),
   saveYoutApiKey: (key) => ipcRenderer.invoke('tasse:clip:yout-key:set', key),
   removeYoutApiKey: () => ipcRenderer.invoke('tasse:clip:yout-key:remove'),
