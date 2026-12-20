@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Cpu, Download, FileUp, HardDrive, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
 
-const MODEL_NAME = 'qwen3:4b';
+const UPGRADE_MODEL_NAME = 'qwen3.8:27b-q8_0';
+const LEGACY_MODEL_NAME = 'qwen3:4b';
 const MODEL_CATALOG = [
-  { name: 'qwen3:4b', title: 'Qwen3 4B', purpose: 'Allgemeiner Chat, Nachdenken und vielseitiges Coding', size: 'ca. 2,5 GB', tier: 'small', recommended: true },
+  { name: UPGRADE_MODEL_NAME, title: 'Qwen3.8 27B · Q8', purpose: 'Empfohlenes Allround-Modell: Reasoning, Coding, Tools und Bildverständnis mit höherer Präzision als Q4', size: 'ca. 30 GB', tier: 'ultra', recommended: true },
+  { name: 'qwen3:4b', title: 'Qwen3 4B', purpose: 'Kleines Startmodell für Geräte mit wenig Speicher', size: 'ca. 2,5 GB', tier: 'small' },
   { name: 'qwen2.5-coder:3b', title: 'Qwen2.5-Coder 3B', purpose: 'Leichtes Coding-Modell für Rechner mit 6 GB VRAM', size: 'ca. 1,9 GB', tier: 'small' },
   { name: 'starcoder2:3b', title: 'StarCoder2 3B', purpose: 'Codevervollständigung und mehrere Programmiersprachen', size: 'ca. 1,8 GB', tier: 'small' },
   { name: 'deepseek-coder:6.7b', title: 'DeepSeek Coder 6.7B', purpose: 'Größeres Coding-Modell; kann auf 6 GB VRAM teilweise CPU nutzen', size: 'ca. 3,8 GB', tier: 'medium' },
   { name: 'qwen2.5-coder:7b', title: 'Qwen2.5-Coder 7B', purpose: 'Stärkeres Coding-Modell für mittlere bis stärkere Rechner', size: 'ca. 4,7 GB', tier: 'medium' },
   { name: 'qwen3.6:27b', title: 'Qwen3.6 27B', purpose: 'Stärkeres Reasoning und Coding für leistungsfähige Rechner', size: 'ca. 18–19 GB', tier: 'large' },
-  { name: 'qwen3.8:27b', title: 'Qwen3.8 27B', purpose: 'Starkes Allround-Modell mit Coding, Bildverständnis und Werkzeugnutzung', size: 'ca. 18–19 GB', tier: 'large' },
+  { name: 'qwen3.8:27b', title: 'Qwen3.8 27B · Q4', purpose: 'Kompaktere Quantisierung des Allround-Modells', size: 'ca. 18–19 GB', tier: 'large' },
   { name: 'qwen3-coder:30b', title: 'Qwen3-Coder 30B', purpose: 'Spezialisiertes Coding-Modell für Agent-Aufgaben', size: 'ca. 19 GB', tier: 'large' },
   { name: 'qwen3-coder-next:latest', title: 'Qwen3-Coder-Next', purpose: 'Großes Agent-Coding-Modell; nur mit sehr viel freiem Speicher sinnvoll', size: 'ca. 52 GB', tier: 'ultra' },
 ];
@@ -27,8 +29,11 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   const [importModel, setImportModel] = useState('tasse-local:latest');
   const [importing, setImporting] = useState(false);
   const [hardware, setHardware] = useState(null);
+  const [upgradeBusy, setUpgradeBusy] = useState(false);
+  const [upgradeVerifying, setUpgradeVerifying] = useState(false);
   const installed = useMemo(() => (health?.models || []).map(model => model.name), [health]);
   const activePullId = useRef(null);
+  const upgradeRequested = useRef(false);
   const bufferedPullEvents = useRef(new Map());
 
   const setContextValue = value => {
@@ -46,6 +51,36 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     setSuccess('Hardware-Empfehlung übernommen: ' + hardware.suggestedContext.toLocaleString('de-DE') + ' Kontext-Tokens und ' + hardware.suggestedMaxTokens.toLocaleString('de-DE') + ' Antwort-Tokens.');
   };
 
+  const finishUpgrade = useCallback(async () => {
+    try {
+      setPullStatus('Lokaler Antworttest und Modellwechsel laufen …');
+      const result = await window.tasse.upgradeDefaultModel();
+      if (result?.cancelled) {
+        setSuccess('Upgrade nicht bestätigt. Das bisherige Modell bleibt erhalten.');
+        return;
+      }
+      localStorage.setItem('tasse.chatModel', UPGRADE_MODEL_NAME);
+      localStorage.setItem('tasse.codingModel', 'auto');
+      setContext('32768');
+      setMaxTokens('16384');
+      localStorage.setItem('tasse.context', '32768');
+      localStorage.setItem('tasse.maxTokens', '16384');
+      setSuccess(result.previousModelDeleted
+        ? `Qwen3.8 Q8 ist geprüft und aktiv. ${LEGACY_MODEL_NAME} wurde entfernt.`
+        : 'Qwen3.8 Q8 ist geprüft und als Standardmodell aktiviert.');
+    } catch (e) {
+      setError(e.message || 'Der lokale Modellwechsel konnte nicht vollständig abgeschlossen werden.');
+    } finally {
+      upgradeRequested.current = false;
+      setUpgradeBusy(false);
+      setUpgradeVerifying(false);
+      setPulling(null);
+      setPullStatus('');
+      setPullPercent(0);
+      try { await onRefresh(); } catch {}
+    }
+  }, [onRefresh]);
+
   const handlePullEvent = useCallback(event => {
     if (!activePullId.current) {
       const queue = bufferedPullEvents.current.get(event.id) || [];
@@ -59,21 +94,34 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
       setPullPercent(progress.total > 0 ? Math.min(100, Math.round((progress.completed / progress.total) * 100)) : 0);
     }
     if (event.type === 'complete') {
-      setSuccess(`Modell ${event.result?.model || ''} wurde lokal installiert.`);
       activePullId.current = null;
-      setPulling(null); setPullStatus(''); setPullPercent(0);
-      void onRefresh();
+      if (upgradeRequested.current && event.result?.model === UPGRADE_MODEL_NAME) {
+        setUpgradeVerifying(true);
+        setPullStatus('Download fertig · prüfe das Modell vor dem Austausch …');
+        setPullPercent(100);
+        void finishUpgrade();
+      } else {
+        setSuccess(`Modell ${event.result?.model || ''} wurde lokal installiert.`);
+        setPulling(null); setPullStatus(''); setPullPercent(0);
+        void onRefresh();
+      }
     }
     if (event.type === 'error') {
       setError(event.message || 'Modell-Download fehlgeschlagen.');
       activePullId.current = null;
+      upgradeRequested.current = false;
+      setUpgradeBusy(false);
+      setUpgradeVerifying(false);
       setPulling(null); setPullStatus(''); setPullPercent(0);
     }
     if (event.type === 'cancelled') {
       activePullId.current = null;
+      upgradeRequested.current = false;
+      setUpgradeBusy(false);
+      setUpgradeVerifying(false);
       setPulling(null); setPullStatus('Download abgebrochen.'); setPullPercent(0);
     }
-  }, [onRefresh]);
+  }, [finishUpgrade, onRefresh]);
 
   useEffect(() => window.tasse.onModelEvent(handlePullEvent), [handlePullEvent]);
   useEffect(() => {
@@ -105,8 +153,29 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     } catch (e) { setError(e.message || 'Modell-Download konnte nicht gestartet werden.'); setPullStatus(''); }
   }
 
+  async function upgradeDefaultModel() {
+    if (!health?.ok || pulling || importing || upgradeBusy) return;
+    setError(''); setSuccess('');
+    setPullStatus('Verbinde dich mit Ollama und starte den Modell-Download …');
+    setPullPercent(0);
+    upgradeRequested.current = true;
+    setUpgradeBusy(true);
+    setUpgradeVerifying(false);
+    try {
+      const result = await window.tasse.pullModel(UPGRADE_MODEL_NAME);
+      activePullId.current = result.id;
+      setPulling(result.id);
+      applyBufferedEvents(result.id);
+    } catch (e) {
+      upgradeRequested.current = false;
+      setUpgradeBusy(false);
+      setError(e.message || 'Qwen3.8 Q8 konnte nicht heruntergeladen werden.');
+      setPullStatus('');
+    }
+  }
+
   async function cancelDownload() {
-    if (!pulling) return;
+    if (!pulling || upgradeVerifying) return;
     try { await window.tasse.cancelModelPull(pulling); }
     catch (e) { setError(e.message || 'Download konnte nicht abgebrochen werden.'); }
   }
@@ -173,7 +242,8 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               <option value="32768">32.768 Tokens – viel RAM/VRAM erforderlich</option>
               <option value="65536">65.536 Tokens – High-End-Hardware</option>
               <option value="98304">98.304 Tokens – sehr viel RAM/VRAM</option>
-              <option value="131072">131.072 Tokens – maximale Kontextgröße</option>
+              <option value="131072">131.072 Tokens – großer Kontext</option>
+              <option value="262144">262.144 Tokens – maximaler Qwen3.8-Kontext</option>
             </select>
           </div>
           <div className="setting-row">
@@ -194,23 +264,33 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
 
         <section className="settings-card">
           <div className="settings-title"><div className="settings-icon blue"><HardDrive size={18}/></div><div><h2>Lokaler Modellmanager</h2><p>Modelle herunterladen, prüfen, importieren und entfernen.</p></div><span className="connection online">{installed.length} installiert</span></div>
+          <div className="hardware-recommendation-row model-upgrade-card">
+            <div>
+              <strong>Großes Modell-Upgrade · Qwen3.8 27B Q8</strong>
+              <p>Ca. 30 GB Download · unterstützt 256K Kontext · Text- und Bildeingabe. Tasse AI lädt das Modell zuerst vollständig, testet danach eine echte lokale Antwort und entfernt erst bei Erfolg ausschließlich qwen3:4b.</p>
+              <small>Deine anderen Modelle, Projekte und Dateien bleiben erhalten.</small>
+            </div>
+            <button className="approve-button" onClick={upgradeDefaultModel} disabled={!health?.ok || Boolean(pulling) || importing || upgradeBusy}>
+              <Download size={13}/>{upgradeBusy ? 'Upgrade läuft …' : installed.includes(UPGRADE_MODEL_NAME) ? 'Modell testen & umstellen' : 'Installieren & umstellen'}
+            </button>
+          </div>
           <div className="model-catalog">
             {MODEL_CATALOG.map(model => {
               const isInstalled = installed.includes(model.name);
               return <article className={`model-option ${model.tier === 'ultra' ? 'model-option-ultra' : model.tier === 'large' ? 'model-option-large' : ''}`} key={model.name}>
                 <div className="model-info"><div className="model-name">{model.title} {model.recommended && <span className="installed"><CheckCircle2 size={12}/> Startmodell</span>} {isInstalled && <span className="installed"><CheckCircle2 size={12}/> Installiert</span>}</div><p>{model.purpose}</p><small>{model.name} · {model.size}</small></div>
-                {isInstalled ? <button className="quiet-button" onClick={() => removeModel(model.name)} disabled={busyDelete === model.name || installed.length <= 1}><Trash2 size={12}/> {busyDelete === model.name ? 'Lösche …' : 'Entfernen'}</button> : <button className="approve-button" onClick={() => downloadModel(model.name)} disabled={!health?.ok || Boolean(pulling) || importing}><Download size={12}/> Herunterladen</button>}
+                {isInstalled ? <button className="quiet-button" onClick={() => removeModel(model.name)} disabled={busyDelete === model.name || installed.length <= 1 || upgradeBusy}><Trash2 size={12}/> {busyDelete === model.name ? 'Lösche …' : 'Entfernen'}</button> : <button className="approve-button" onClick={() => downloadModel(model.name)} disabled={!health?.ok || Boolean(pulling) || importing || upgradeBusy}><Download size={12}/> Herunterladen</button>}
               </article>;
             })}
           </div>
-          {pulling && <div className="model-download-progress"><div className="download-status"><span>{pullStatus || 'Download läuft …'}</span><strong>{pullPercent ? `${pullPercent}%` : ''}</strong></div><div className="progress-track"><i style={{ width: `${pullPercent}%` }}/></div><button className="quiet-button" onClick={cancelDownload}>Download abbrechen</button></div>}
+          {(pulling || upgradeBusy) && <div className="model-download-progress"><div className="download-status"><span>{pullStatus || 'Download läuft …'}</span><strong>{pullPercent ? `${pullPercent}%` : ''}</strong></div><div className="progress-track"><i style={{ width: `${pullPercent}%` }}/></div><button className="quiet-button" onClick={cancelDownload} disabled={!pulling || upgradeVerifying}>Download abbrechen</button></div>}
           <div className="custom-model-form">
             <input value={customModel} onChange={event => setCustomModel(event.target.value)} placeholder="Lokaler Ollama-Tag, z. B. qwen2.5-coder:3b" aria-label="Eigenen Ollama-Modellnamen" maxLength={120}/>
-            <button className="secondary-button" disabled={!health?.ok || Boolean(pulling) || !customModel.trim()} onClick={() => downloadModel(customModel.trim())}><Download size={13}/> Modell herunterladen</button>
+            <button className="secondary-button" disabled={!health?.ok || Boolean(pulling) || upgradeBusy || !customModel.trim()} onClick={() => downloadModel(customModel.trim())}><Download size={13}/> Modell herunterladen</button>
           </div>
           <div className="gguf-import-row">
             <div><strong>GGUF-Datei lokal importieren</strong><small>Hilfreich, wenn Ollamas Registry-Download blockiert ist. Die Datei bleibt an ihrem Speicherort.</small></div>
-            <div className="gguf-import-controls"><input value={importModel} onChange={event => setImportModel(event.target.value)} aria-label="Name des importierten Modells" maxLength={100}/><button className="secondary-button" disabled={importing || Boolean(pulling) || !health?.ok} onClick={importGGUF}><FileUp size={13}/>{importing ? 'Import läuft …' : 'GGUF auswählen'}</button></div>
+            <div className="gguf-import-controls"><input value={importModel} onChange={event => setImportModel(event.target.value)} aria-label="Name des importierten Modells" maxLength={100}/><button className="secondary-button" disabled={importing || Boolean(pulling) || upgradeBusy || !health?.ok} onClick={importGGUF}><FileUp size={13}/>{importing ? 'Import läuft …' : 'GGUF auswählen'}</button></div>
           </div>
           {installed.length > 0 && <div className="installed-model-list"><strong>Auf diesem PC installierte Modelle</strong>{installed.map(name => <div key={name}><span>{name}</span><button className="quiet-button" disabled={installed.length <= 1 || busyDelete === name} onClick={() => removeModel(name)}><Trash2 size={12}/> Entfernen</button></div>)}</div>}
           <p className="settings-footnote">Modelle werden lokal auf deinem PC gespeichert. Der Download benötigt Internet, die spätere Inferenz läuft lokal. GGUF-Import verwendet Ollama create statt eines Registry-Pulls.</p>

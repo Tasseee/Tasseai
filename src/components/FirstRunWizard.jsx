@@ -55,6 +55,7 @@ export default function FirstRunWizard({ health, onOpenSettings, onDismiss }) {
   }, [refresh]);
 
   const modelReady = Boolean(health?.ok && health?.models?.length);
+  const qwen38Ready = Boolean(health?.models?.some(item => item.name === 'qwen3.8:27b-q8_0'));
   const missingTools = clipStatus?.tools
     ? Object.values(clipStatus.tools).filter(item => !item.available).length
     : 4;
@@ -82,6 +83,11 @@ export default function FirstRunWizard({ health, onOpenSettings, onDismiss }) {
             <span/>
             <div><strong>{modelReady ? health.models.length + ' lokales KI-Modell(e) gefunden' : 'Noch kein lokales KI-Modell gefunden'}</strong><small>{modelReady ? health.models.map(item => item.name).slice(0, 3).join(', ') : 'Ein Modell wird für Chat und Code-Hilfe benötigt. Der Modellmanager zeigt passende Startmodelle.'}</small></div>
             {!modelReady && <button onClick={onOpenSettings}>Modell einrichten</button>}
+          </div>
+          <div className={qwen38Ready ? 'setup-check-row ready' : 'setup-check-row'}>
+            <span/>
+            <div><strong>{qwen38Ready ? 'Qwen3.8 27B Q8 ist installiert' : 'Großes KI-Modell verfügbar: Qwen3.8 27B Q8'}</strong><small>{qwen38Ready ? 'Das Modell kann nach dem lokalen Funktionstest als Standard aktiviert werden.' : 'Ca. 30 GB Download. Öffne den Modellmanager, um es zu installieren und qwen3:4b nach erfolgreichem Test zu ersetzen.'}</small></div>
+            {!qwen38Ready && <button onClick={onOpenSettings}>Modell-Upgrade</button>}
           </div>
           <div className={clipStatus?.ready ? 'setup-check-row ready' : 'setup-check-row'}>
             <span/>

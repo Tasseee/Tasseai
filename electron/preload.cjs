@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   pullModel: (model) => ipcRenderer.invoke('tasse:model:pull', model),
   cancelModelPull: (id) => ipcRenderer.invoke('tasse:model:cancel-pull', id),
   deleteModel: (model) => ipcRenderer.invoke('tasse:model:delete', model),
+  upgradeDefaultModel: () => ipcRenderer.invoke('tasse:model:upgrade-default'),
   importGGUF: (modelName) => ipcRenderer.invoke('tasse:model:import-gguf', modelName),
   onModelEvent: (callback) => subscribe('tasse:model:event', callback),
   startPreview: (workspaceId, relativePath, content) => ipcRenderer.invoke('tasse:preview:start', workspaceId, relativePath, content),

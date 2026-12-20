@@ -137,3 +137,13 @@
 - Linux: Unit-Tests, Renderer-Build und Node-Syntaxprüfung bestanden.
 - Windows: Unit-Tests, Renderer-Build, 3-Minuten-Video-Smoke-Test und Node-Syntaxprüfung bestanden.
 - Die CI-Tests ersetzen keinen zusätzlichen Live-Test auf dem konkreten Nutzer-PC mit dessen installierten Modellen, Programmen und Berechtigungen.
+
+
+## Lokales Modell-Upgrade: Qwen3.8 27B Q8
+- Qwen3.8 27B in Q8-Quantisierung ist als empfohlenes Allround-Modell ergänzt (ca. 30 GB; Ollama weist 256K Kontext sowie Text- und Bildeingabe aus).
+- Das Chat-Standardmodell und die automatische Modellpriorität bevorzugen Qwen3.8 Q8; der Coding-Agent darf weiterhin ein installiertes spezialisiertes Coder-Modell vorziehen.
+- Qwen3.8 wird bei der Bildauswahl als Vision-Modell erkannt; die maximale an Ollama übermittelte Kontextgröße wurde auf 256K angehoben.
+- Der Modellmanager bietet einen geführten Upgrade-Schritt: Download, lokaler Antworttest, danach Austausch ausschließlich von `qwen3:4b`.
+- Schlägt Download oder Antworttest fehl, bleibt das alte Modell installiert. Andere Modelle und Projektdateien werden nicht gelöscht.
+- Beim erfolgreichen Upgrade werden 32.768 Kontext-Tokens und 16.384 Antwort-Tokens als Ausgangswerte gesetzt; größere Kontextfenster sind in den Einstellungen auswählbar.
+- Vor dem Austausch erscheint ein Bestätigungsdialog. Das Upgrade startet nicht ungefragt beim App-Start.

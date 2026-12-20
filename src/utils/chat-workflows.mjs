@@ -38,7 +38,7 @@ export function suggestProjectName(text) {
 
 export function isVisionModel(model) {
   const name = String(model || '').toLowerCase();
-  return /vision|llava|moondream|bakllava|gemma3|qwen\d+(?:\.\d+)?vl|(?:^|[-_.])vl(?:[-_.:]|$)/i.test(name);
+  return /vision|llava|moondream|bakllava|gemma3|qwen3\.8(?::|$)|qwen\d+(?:\.\d+)?vl|(?:^|[-_.])vl(?:[-_.:]|$)/i.test(name);
 }
 
 export function shouldStartImageGeneration(text, imageMode = false) {

@@ -307,7 +307,7 @@ function registerIpc() {
     'tasse:git:status', 'tasse:git:diff', 'tasse:git:log', 'tasse:git:commit',
     'tasse:pc:open-project', 'tasse:pc:open-file', 'tasse:pc:launch-app',
     'tasse:multiagent:start', 'tasse:multiagent:cancel',
-    'tasse:model:pull', 'tasse:model:cancel-pull', 'tasse:model:delete', 'tasse:model:import-gguf',
+    'tasse:model:pull', 'tasse:model:cancel-pull', 'tasse:model:delete', 'tasse:model:upgrade-default', 'tasse:model:import-gguf',
     'tasse:preview:start', 'tasse:preview:update', 'tasse:preview:stop', 'tasse:system:hardware',
     'tasse:clip:status', 'tasse:clip:set-tool', 'tasse:clip:pick-video', 'tasse:clip:pick-output', 'tasse:clip:download-event', 'tasse:clip:stop-download-watch',
     'tasse:clip:open-source-page', 'tasse:clip:analyze', 'tasse:clip:feedback', 'tasse:clip:cancel',
@@ -600,6 +600,23 @@ function registerIpc() {
     });
     if (!approved) return { cancelled: true };
     return ollama.deleteModel(model);
+  });
+  handle('tasse:model:upgrade-default', async () => {
+    const target = 'qwen3.8:27b-q8_0';
+    const legacy = 'qwen3:4b';
+    const current = await ollama.health();
+    if (!current.ok || !(current.models || []).some(item => item.name === target)) {
+      throw new Error('Qwen3.8 Q8 muss zuerst vollständig heruntergeladen werden.');
+    }
+    const removesLegacy = (current.models || []).some(item => item.name === legacy);
+    const approved = await confirmMainProcessAction({
+      title: 'Tasse AI auf Qwen3.8 Q8 umstellen?',
+      message: removesLegacy ? 'Nach einem erfolgreichen lokalen Antworttest wird nur qwen3:4b entfernt.' : 'Das neue Modell wird lokal getestet und als Standard festgelegt.',
+      detail: 'Andere installierte Modelle und deine Projektdateien bleiben unverändert. Schlägt der Test fehl, bleibt das alte Modell erhalten.',
+      confirmLabel: 'Upgrade abschließen',
+    });
+    if (!approved) return { cancelled: true };
+    return ollama.upgradeDefaultModel();
   });
   handle('tasse:model:import-gguf', async modelName => {
     const name = requireText(modelName, 'Modellname', 100);
