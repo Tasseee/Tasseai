@@ -1057,7 +1057,7 @@ function normalizeToolArguments(value) {
   } catch { return {}; }
 }
 function safeModel(value) { if (typeof value !== 'string' || !/^[a-zA-Z0-9._:-]{1,120}$/.test(value) || /cloud/i.test(value)) throw new Error('Ungültiger Modellname. Tasse AI erlaubt ausschließlich lokal installierte Modelle, keine Cloud-Modellrouten.'); return value; }
-function modelSupportsThinking(value) { const base = String(value || '').split(':')[0].toLowerCase(); return base === 'qwen3' || base.startsWith('qwen3-') || base === 'deepseek-r1' || base.startsWith('deepseek-r1-'); }
+function modelSupportsThinking(value) { const base = String(value || '').split(':')[0].toLowerCase(); return /^qwen3(?:\\.\\d+)?$/.test(base) || base === 'deepseek-r1' || base.startsWith('deepseek-r1-'); }
 function clamp(v,min,max,fallback) { return Number.isFinite(v) ? Math.max(min,Math.min(max,Math.floor(v))) : fallback; }
 
 const SAFE_COMMANDS = {

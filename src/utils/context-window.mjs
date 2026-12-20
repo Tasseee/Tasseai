@@ -24,7 +24,7 @@ export function selectContextWindow(messages, contextLength = 4096) {
     ? messages.filter(message => message && ['system', 'user', 'assistant'].includes(message.role) && typeof message.content === 'string' && message.content.trim())
     : [];
   if (!source.length) return [];
-  const budget = Math.max(10000, Math.min(120000, (Number(contextLength) || 4096) * 3));
+  const budget = Math.max(12000, Math.min(420000, Math.floor((Number(contextLength) || 4096) * 3.2)));
   const recentBudget = Math.floor(budget * 0.84);
   const selected = [];
   let used = 0;

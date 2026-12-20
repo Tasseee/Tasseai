@@ -326,45 +326,53 @@ class PcActionService {
 }
 
 
+function recommendHardwareProfile(ramGiB, gpus = []) {
+  const ram = Number.isFinite(Number(ramGiB)) ? Math.max(0, Number(ramGiB)) : 0;
+  const gpuMemory = Array.isArray(gpus) ? Math.max(0, ...gpus.map(gpu => Number.isFinite(Number(gpu?.vramGiB)) ? Number(gpu.vramGiB) : 0)) : 0;
+  let suggestedContext = 4096;
+  if (ram >= 192 || (gpuMemory >= 48 && ram >= 64)) suggestedContext = 131072;
+  else if (ram >= 128 || (gpuMemory >= 32 && ram >= 64)) suggestedContext = 65536;
+  else if (ram >= 96 || (gpuMemory >= 24 && ram >= 48)) suggestedContext = 32768;
+  else if (ram >= 64 || (gpuMemory >= 16 && ram >= 32)) suggestedContext = 16384;
+  else if (ram >= 32 || (gpuMemory >= 8 && ram >= 24)) suggestedContext = 8192;
+  const suggestedMaxTokens = suggestedContext >= 131072 ? 32768 : suggestedContext >= 65536 ? 24576 : suggestedContext >= 32768 ? 16384 : suggestedContext >= 16384 ? 8192 : suggestedContext >= 8192 ? 6144 : 4096;
+  const recommendation = suggestedContext >= 65536 ? 'ultra' : suggestedContext >= 32768 ? 'large' : suggestedContext >= 16384 ? 'medium' : suggestedContext >= 8192 ? 'balanced' : 'small';
+  return { recommendation, suggestedContext, suggestedMaxTokens, detectedVramGiB: gpuMemory };
+}
+
 class HardwareService {
   async inspect() {
-    const cpus = os.cpus() || [];
-    const ramBytes = os.totalmem();
-    const ramFreeBytes = os.freemem();
+    const cpus = os.cpus() || [], ramBytes = os.totalmem(), ramFreeBytes = os.freemem();
     const ramUsedBytes = Math.max(0, ramBytes - ramFreeBytes);
     const profile = {
-      platform: process.platform, architecture: process.arch,
-      cpuModel: cpus[0]?.model || 'Unbekannt', logicalCores: cpus.length,
+      platform: process.platform, architecture: process.arch, cpuModel: cpus[0]?.model || 'Unbekannt', logicalCores: cpus.length,
       ramBytes, ramFreeBytes, ramUsedBytes,
-      ramGiB: Math.round((ramBytes / (1024 ** 3)) * 10) / 10,
-      ramUsedGiB: Math.round((ramUsedBytes / (1024 ** 3)) * 10) / 10,
-      ramUsagePercent: ramBytes > 0 ? Math.round((ramUsedBytes / ramBytes) * 1000) / 10 : null,
+      ramGiB: Math.round(ramBytes / (1024 ** 3) * 10) / 10,
+      ramFreeGiB: Math.round(ramFreeBytes / (1024 ** 3) * 10) / 10,
+      ramUsedGiB: Math.round(ramUsedBytes / (1024 ** 3) * 10) / 10,
+      ramUsagePercent: ramBytes > 0 ? Math.round(ramUsedBytes / ramBytes * 1000) / 10 : null,
       gpus: [], nvidiaSmiAvailable: false,
     };
     try {
       const { stdout } = await execFileAsync('nvidia-smi', ['--query-gpu=name,memory.total,memory.used,utilization.gpu', '--format=csv,noheader,nounits'], {
         windowsHide: true, timeout: 2500, maxBuffer: 16 * 1024, shell: false,
       });
-      const metric = value => {
-        const parsed = Number(String(value || '').trim());
-        return Number.isFinite(parsed) ? parsed : null;
-      };
+      const metric = value => { const parsed = Number(String(value || '').trim()); return Number.isFinite(parsed) ? parsed : null; };
       profile.gpus = String(stdout).split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
         const [name, total, used, utilization] = line.split(',').map(value => value.trim());
         const vramMiB = metric(total), vramUsedMiB = metric(used), gpuUtilizationPercent = metric(utilization);
+        const vramFreeMiB = vramMiB !== null && vramUsedMiB !== null ? Math.max(0, vramMiB - vramUsedMiB) : null;
         return {
-          name: name || 'NVIDIA GPU',
-          vramMiB, vramGiB: vramMiB === null ? null : Math.round(vramMiB / 1024 * 10) / 10,
+          name: name || 'NVIDIA GPU', vramMiB, vramGiB: vramMiB === null ? null : Math.round(vramMiB / 1024 * 10) / 10,
           vramUsedMiB, vramUsedGiB: vramUsedMiB === null ? null : Math.round(vramUsedMiB / 1024 * 10) / 10,
+          vramFreeMiB, vramFreeGiB: vramFreeMiB === null ? null : Math.round(vramFreeMiB / 1024 * 10) / 10,
           vramUsagePercent: vramMiB > 0 && vramUsedMiB !== null ? Math.min(100, Math.max(0, Math.round(vramUsedMiB / vramMiB * 1000) / 10)) : null,
           gpuUtilizationPercent: gpuUtilizationPercent === null ? null : Math.min(100, Math.max(0, gpuUtilizationPercent)),
         };
       });
       profile.nvidiaSmiAvailable = profile.gpus.length > 0;
     } catch { /* NVIDIA telemetry is optional; CPU/RAM remains available. */ }
-    const vramGiB = profile.gpus.reduce((sum, gpu) => sum + (gpu.vramGiB || 0), 0);
-    profile.recommendation = vramGiB >= 16 || profile.ramGiB >= 64 ? 'large' : vramGiB >= 8 || profile.ramGiB >= 32 ? 'medium' : 'small';
-    profile.suggestedContext = profile.recommendation === 'large' ? 16384 : profile.recommendation === 'medium' ? 8192 : 4096;
+    Object.assign(profile, recommendHardwareProfile(profile.ramGiB, profile.gpus));
     return profile;
   }
 }
@@ -708,4 +716,4 @@ class MultiAgentService {
   }
 }
 
-module.exports = { JsonStore, ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService, searchDuckDuckGo, parseSearchResults, isProtectedPreviewPath, isPublicIp, assertPublicResearchUrl, fetchPublicResearchPage, selectReviewerModel, ALLOWED_APPS };
+module.exports = { JsonStore, ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService, searchDuckDuckGo, parseSearchResults, isProtectedPreviewPath, isPublicIp, assertPublicResearchUrl, fetchPublicResearchPage, selectReviewerModel, recommendHardwareProfile, ALLOWED_APPS };

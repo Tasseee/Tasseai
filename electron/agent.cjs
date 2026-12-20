@@ -304,14 +304,15 @@ class AgentService {
       // Give the planner real framework/version/configuration context before it
       // chooses an implementation plan. Only known project manifests are read.
       const projectContext = [];
-      const contextBudget = clamp(req.contextLength * 1.15, 2400, 6500, 4000);
+      const contextLimits = projectContextLimits(req.contextLength);
+      const contextBudget = contextLimits.budget;
       let contextUsed = 0;
-      for (const relativePath of selectProjectContextFiles(files.map(file => file.relativePath), 6)) {
+      for (const relativePath of selectProjectContextFiles(files.map(file => file.relativePath), contextLimits.fileLimit)) {
         if (cancelled() || contextUsed >= contextBudget - 400) break;
         try {
           const file = await this.workspaces.read(req.workspaceId, relativePath);
           const remaining = contextBudget - contextUsed - 300;
-          const excerptLimit = Math.min(2200, remaining);
+          const excerptLimit = Math.min(contextLimits.excerptLimit, remaining);
           if (excerptLimit < 400) break;
           const complete = file.content.length <= excerptLimit;
           const content = complete ? file.content : file.content.slice(0, excerptLimit);
@@ -885,8 +886,14 @@ function hasReadContentInContext(context, relativePath) {
   return Array.isArray(context) && context.some(message => message.role === 'user' && message.content.includes(marker) && message.content.includes('<file-content>'));
 }
 function clamp(value, min, max, fallback) { return Number.isFinite(value) ? Math.max(min, Math.min(max, Math.floor(value))) : fallback; }
+function projectContextLimits(contextLength) {
+  const context = Math.max(4096, Math.min(131072, Math.floor(Number(contextLength) || 4096)));
+  return { budget: Math.max(12000, Math.min(240000, Math.floor(context * 2.4))),
+    fileLimit: Math.max(6, Math.min(24, Math.ceil(context / 8192) * 2)),
+    excerptLimit: Math.max(2200, Math.min(12000, Math.floor(context * 0.12))) };
+}
 function fitMessages(messages, contextLength) {
-  const maxChars = Math.max(18000, Math.min(150000, Math.floor(contextLength * 3.2)));
+  const maxChars = Math.max(18000, Math.min(420000, Math.floor(contextLength * 3.2)));
   if (!Array.isArray(messages) || messages.length === 0) return [];
   if (messages.length === 1) {
     if (messages[0].content.length > maxChars) throw new Error('Das Systemprompt überschreitet das gewählte Kontextfenster. Erhöhe den Kontext.');
@@ -929,7 +936,7 @@ function fitMessages(messages, contextLength) {
 }
 
 module.exports = {
-  AgentService, parseAction, fitMessages, hasReadContentInContext, selectProjectContextFiles, MAX_STEPS, MAX_DURATION_MS, MAX_BATCH_PROPOSALS,
+  AgentService, parseAction, fitMessages, hasReadContentInContext, selectProjectContextFiles, projectContextLimits, MAX_STEPS, MAX_DURATION_MS, MAX_BATCH_PROPOSALS,
   validateCompletionReview, taskNeedsImplementation, buildReviewDiff,
   PLAN_SCHEMA, ACTION_SCHEMA, REVIEW_SCHEMA, COMPLETION_SCHEMA, COMPLETION_SYSTEM, REVIEW_SYSTEM,
 };

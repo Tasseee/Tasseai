@@ -1748,7 +1748,7 @@ class ClipStudioService {
     }
     const id = crypto.randomUUID(), controller = new AbortController();
     const job = { id, video, status: 'running', segments: [], wordSegments: [], wordAlignmentSource: 'estimated', beatGrid: null, candidates: [], subtitleSource: null, controller, createdAt: Date.now(), visionModel, model,
-      contextLength: clamp(input.contextLength, 4096, 65536, 4096), maxTokens: clamp(input.maxTokens, 256, 16384, 4096),
+      contextLength: clamp(input.contextLength, 4096, 131072, 4096), maxTokens: clamp(input.maxTokens, 256, 32768, 8192),
       cameraObservations: [], subjectObservations: [], cameraInset: null, sampledFrameCount: 0, visualSummaries: [], sceneChanges: [], videoAnalysis: null,
       directory: path.join(this.root, 'jobs', id) };
     this.jobs.set(id, job); this.active.set(id, controller);
