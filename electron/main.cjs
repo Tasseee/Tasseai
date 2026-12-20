@@ -342,11 +342,11 @@ function registerIpc() {
       if (!m || !['system','user','assistant'].includes(m.role) || typeof m.content !== 'string' || m.content.length > 100000) throw new Error('Ungültige Chat-Nachricht.');
       return { role:m.role, content:m.content };
     });
-    const mode = ['fast', 'think', 'research', 'coding'].includes(input.mode) ? input.mode : 'fast';
+    const mode = ['fast', 'think', 'research', 'coding', 'security'].includes(input.mode) ? input.mode : 'fast';
     const pcActionsRequested = input.pcActionsRequested === true;
     const autoResearch = !pcActionsRequested && mode !== 'research' && input.autoResearch === true;
     const id = cryptoId(); const controller = new AbortController(); activeChats.set(id, controller);
-    const opts = { model, mode, contextLength: Number(input.contextLength) || 4096, thinking: mode !== 'fast' || input.thinking === true, maxTokens: Math.max(256, Math.min(16384, Number(input.maxTokens) || (mode === 'research' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 3072 : 1536))), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
+    const opts = { model, mode, contextLength: Number(input.contextLength) || 4096, thinking: mode !== 'fast' || input.thinking === true, maxTokens: Math.max(256, Math.min(32768, Number(input.maxTokens) || (mode === 'research' || mode === 'security' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 8192 : 1536))), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
     const onDelta = delta => send('tasse:chat:event', { type: 'delta', id, delta });
     if (mode === 'think') send('tasse:chat:event', { type: 'progress', id, progress: { stage: 'thinking', message: 'Tasse AI denkt über die Frage nach …' } });
     const onProgress = progress => send('tasse:chat:event', { type: 'progress', id, progress });
@@ -413,7 +413,9 @@ function registerIpc() {
       model,
       contextLength: Number(input.contextLength) || 4096,
       maxTokens: Number(input.maxTokens) || 4096,
-      maxSteps: Number(input.maxSteps) || 248,
+      maxSteps: Number(input.maxSteps) || 1000,
+      maxDurationMs: Number(input.maxDurationMs) || 7200000,
+      autoRunChecks: input.autoRunChecks === true,
     }, event => send('tasse:agent:event', event)) };
   });
   handle('tasse:agent:cancel', async id => agent.cancel(requireText(id,'Agent-Lauf-ID',100)));
