@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { createOllamaUsage, addOllamaRoundUsage, finalizeOllamaUsage } = require('./ollama-metrics.cjs');
 
 const OLLAMA_BASE = 'http://127.0.0.1:11434';
 const MAX_FILE_BYTES = 512 * 1024;
@@ -894,19 +895,40 @@ class OllamaService {
       keep_alive: '30m',
       options: buildChatOptions(opts),
     }, signal);
-    const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ''; let total = 0;
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const usage = createOllamaUsage();
+    let buffer = '';
+    let total = 0;
+    const consumeLine = line => {
+      if (!line.trim()) return;
+      const item = JSON.parse(line);
+      if (item.error) throw new Error(item.error);
+      addOllamaRoundUsage(usage, item);
+      const piece = item.message?.content || '';
+      if (piece) {
+        total += piece.length;
+        if (total > 500000) throw new Error('Antwort überschreitet das Größenlimit.');
+        onDelta(piece);
+      }
+    };
     try {
       while (true) {
-        const { value, done } = await reader.read(); if (done) break;
-        buffer += decoder.decode(value, { stream:true }); let n;
-        while ((n = buffer.indexOf('\n')) >= 0) {
-          const line = buffer.slice(0,n).trim(); buffer = buffer.slice(n+1); if (!line) continue;
-          const item = JSON.parse(line); if (item.error) throw new Error(item.error);
-          const piece = item.message?.content || ''; if (piece) { total += piece.length; if (total > 500000) throw new Error('Antwort überschreitet das Größenlimit.'); onDelta(piece); }
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newline;
+        while ((newline = buffer.indexOf('\n')) >= 0) {
+          consumeLine(buffer.slice(0, newline));
+          buffer = buffer.slice(newline + 1);
         }
       }
-      buffer += decoder.decode(); if (buffer.trim()) { const item = JSON.parse(buffer.trim()); if (item.error) throw new Error(item.error); const piece=item.message?.content||''; if(piece) onDelta(piece); }
-    } finally { reader.releaseLock(); }
+      buffer += decoder.decode();
+      if (buffer.trim()) consumeLine(buffer.trim());
+    } finally {
+      reader.releaseLock();
+    }
+    return { usage: finalizeOllamaUsage(usage) };
   }
   async chatWithTools(messages, opts, onDelta = () => {}, onProgress = () => {}, signal, desktopActionHandler) {
     const model = safeModel(opts.model);
@@ -1099,6 +1121,7 @@ class OllamaService {
     const maxToolCalls = 10;
     let toolCallCount = 0;
     let streamedCharacters = 0;
+    const usageTotals = createOllamaUsage();
     const actionResults = [];
     const rememberSource = source => {
       const url = typeof source.url === 'string' ? source.url : '';
@@ -1246,6 +1269,7 @@ class OllamaService {
             if (!line) continue;
             const item = JSON.parse(line);
             if (item.error) throw new Error(item.error);
+            addOllamaRoundUsage(usageTotals, item);
             const message = item.message || {};
             const piece = typeof message.content === 'string' ? message.content : '';
             if (piece) {
@@ -1261,6 +1285,7 @@ class OllamaService {
         if (buffer.trim()) {
           const item = JSON.parse(buffer.trim());
           if (item.error) throw new Error(item.error);
+          addOllamaRoundUsage(usageTotals, item);
           const message = item.message || {};
           const piece = typeof message.content === 'string' ? message.content : '';
           if (piece) {
@@ -1317,6 +1342,7 @@ class OllamaService {
     return {
       sources: [...sources.values()].map(({ title, url, snippet, pageStatus }) => ({ title, url, snippet, pageStatus })),
       actions: actionResults,
+      usage: finalizeOllamaUsage(usageTotals),
     };
   }
   async completeJson(model, messages, contextLength, signal, schema, requestOptions = {}) {

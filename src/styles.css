@@ -2541,3 +2541,20 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
   .token-plan-stats { gap:5px; }
   .token-plan-stats small { font-size:7px; }
 }
+
+
+/* Actual Ollama telemetry is kept separate from estimated token planning. */
+.token-usage-card {
+  display:grid;
+  gap:8px;
+  max-width:760px;
+  margin:8px 0 3px;
+  padding:10px 12px;
+  border:1px solid rgba(95,190,154,.25);
+  border-radius:10px;
+  background:linear-gradient(145deg,rgba(18,39,39,.72),rgba(17,25,33,.88));
+}
+.token-usage-card .token-plan-heading span { color:#80c8ad; }
+.token-usage-card .token-plan-heading span svg { color:#80c8ad; }
+.token-usage-card .token-plan-heading strong { color:#b8e4d4; }
+@media(max-width:520px) { .token-usage-card { padding:8px 9px; } }
