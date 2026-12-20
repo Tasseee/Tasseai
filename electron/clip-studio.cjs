@@ -211,6 +211,19 @@ function buildMusicMixFilter(duration, volume = 0.16, normalize = true, musicInp
     + 'alimiter=limit=0.95' + (normalize ? ',loudnorm=I=-16:TP=-1.5:LRA=11' : '') + '[aout]';
   return music + ';' + mix;
 }
+function buildBrollOverlayFilter(inputIndex, width, height, start, duration, inputLabel = '[v]', outputLabel = '[vbroll]') {
+  const index = Math.max(1, Math.floor(Number(inputIndex) || 1));
+  const w = Math.round(clamp(width, 2, 3840, 1080) / 2) * 2;
+  const h = Math.round(clamp(height, 2, 3840, 1920) / 2) * 2;
+  const at = clamp(start, 0, 86400, 0);
+  const length = clamp(duration, 0.5, 12, 2.8);
+  const end = at + length;
+  return '[' + index + ':v]trim=start=0:duration=' + length.toFixed(3)
+    + ',setpts=PTS-STARTPTS,scale=' + w + ':' + h
+    + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h
+    + ',setsar=1[broll];' + inputLabel + '[broll]overlay=0:0:shortest=0:enable='
+    + "'between(t," + at.toFixed(3) + ',' + end.toFixed(3) + ")'" + outputLabel;
+}
 async function downloadApprovedMedia(asset, destination, options = {}) {
   if (!asset || !Array.isArray(asset.allowedHosts) || !asset.allowedHosts.length) throw new Error('Das Medienobjekt hat keine geprüfte Downloadquelle.');
   const maxBytes = Math.max(1024, Math.min(220 * 1024 * 1024, Number(options.maxBytes) || 100 * 1024 * 1024));
