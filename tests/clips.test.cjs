@@ -373,6 +373,8 @@ test('karaoke ASS subtitles create timed word highlights and valid ASS event sec
   assert.match(ass, /\[Events\]/);
   assert.match(ass, /Dialogue: 0,0:00:00\./);
   assert.match(ass, /\{\\k\d+\}Das/);
+  assert.match(buildKaraokeAss([{ start: 0, end: 2, text: 'Style Test' }], 0, 2, null, 'clean'), /Style: Default,Arial,56/);
+  assert.match(buildKaraokeAss([{ start: 0, end: 2, text: 'Style Test' }], 0, 2, null, 'boxed'), /BorderStyle=3|,3,8,0,2/);
   assert.match(buildSubtitleFilter('captions.ass'), /^ass=filename=/);
 });
 
