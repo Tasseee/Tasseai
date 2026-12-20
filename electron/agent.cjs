@@ -279,6 +279,7 @@ class AgentService {
     const unresolvedReviewPaths = new Set();
     let hasCodeProposal = false;
     let hasTestProposal = false;
+    let hasPendingTerminalProposal = false;
     let testReminderSent = false;
     let completionReviewAttempts = 0;
     const proposalEvidence = [];
@@ -481,7 +482,15 @@ class AgentService {
           const pending = completion.verificationPending.length
             ? '\nNoch nicht ausgeführte Prüfungen: ' + completion.verificationPending.join('; ')
             : '';
-          emit({ type: 'complete', runId, summary: (action.summary + '\n\nUnabhängige Abnahme: ' + completion.summary + pending).slice(0, 2500) });
+          const finalSummary = (action.summary + '\n\nUnabhängige Abnahme: ' + completion.summary + pending).slice(0, 2500);
+          if (proposalEvidence.length || hasPendingTerminalProposal) {
+            const approvalNotes = [];
+            if (proposalEvidence.length) approvalNotes.push(`${proposalEvidence.length} Dateiänderungsvorschlag${proposalEvidence.length === 1 ? '' : 'e'} warten auf deine Prüfung und Freigabe. Keine dieser Änderungen wurde übernommen.`);
+            if (hasPendingTerminalProposal) approvalNotes.push('Mindestens ein Terminal-Befehl wartet auf deine ausdrückliche Bestätigung und wurde noch nicht ausgeführt.');
+            emit({ type: 'needs_approval', runId, summary: (finalSummary + '\n\nFreigabe erforderlich: ' + approvalNotes.join(' ')).slice(0, 3000) });
+          } else {
+            emit({ type: 'complete', runId, summary: finalSummary });
+          }
           return;
         }
 
@@ -648,6 +657,7 @@ class AgentService {
           }
           const proposal = { id: crypto.randomUUID(), workspaceId: req.workspaceId, command: action.command, cwdRelativePath: dir.relativePath, createdAt: Date.now() };
           this.terminalProposals.set(proposal.id, proposal);
+          hasPendingTerminalProposal = true;
           if (['npm test', 'npm run build'].includes(action.command)) hasTestProposal = true;
           emit({ type: 'terminal_proposal', runId, proposal });
           messages.push({ role: 'user', content: `TOOL-ERGEBNIS: Terminal-Vorschlag ${proposal.command} wurde erstellt. Er wurde NICHT ausgeführt. Nur der Nutzer kann ihn einzeln bestätigen.` });

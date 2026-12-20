@@ -1169,6 +1169,15 @@ function requiresExplicitPcCommandApproval(command) {
 
 
 const DESKTOP_CLICK_TYPES = new Set(['Button', 'MenuItem', 'TabItem', 'Hyperlink', 'CheckBox', 'RadioButton']);
+function selectPcActionHandler(requested, handler) {
+  return requested === true && typeof handler === 'function' ? handler : undefined;
+}
+function desktopClickPattern(controlType) {
+  if (!DESKTOP_CLICK_TYPES.has(controlType)) throw new Error('Dieser Typ von Bedienelement darf nicht automatisch betätigt werden.');
+  if (controlType === 'CheckBox') return 'TogglePattern';
+  if (controlType === 'RadioButton' || controlType === 'TabItem') return 'SelectionItemPattern';
+  return 'InvokePattern';
+}
 const DESKTOP_RISK_WORDS = /(?:delete|remove|löschen|entfernen|send|senden|abschicken|submit|purchase|buy|kaufen|bestellen|pay|bezahl|überweis|transfer|password|passwort|kennwort|bank|konto|billing|zahlung|subscribe|abonnieren|publish|veröffentlichen|share|teilen|shutdown|restart|format|uninstall|deinstall|account|sign.?out|abmelden|e-?mail|username|benutzername|adresse|address|telefon|phone|mobile|geburtsdatum|date of birth|iban|credit|credit.?card|pin|token|secret|auth)/i;
 const DESKTOP_ROUTINE_BUTTONS = /^(?:ok|öffnen|open|datei öffnen|open file|weiter|next|start|starten|speichern|save|speichern unter|save as|durchsuchen|browse|suchen|search|zurück|back|schließen|close|abbrechen|cancel)$/i;
 
@@ -1200,6 +1209,7 @@ function validateDesktopAutomationRequest(operation, args = {}) {
     const controlType = typeof args.control_type === 'string' ? args.control_type : '';
     if (!DESKTOP_CLICK_TYPES.has(controlType)) throw new Error('Dieser Typ von Bedienelement darf nicht automatisch betätigt werden.');
     request.control_type = controlType;
+    request.control_pattern = desktopClickPattern(controlType);
   } else {
     const text = typeof args.text === 'string' ? args.text : '';
     if (!text || text.length > 1000 || text.includes('\0')) {
@@ -1305,13 +1315,19 @@ function executeDesktopAutomation(operation, args = {}) {
     "    $target = Get-DesktopTarget $window $request",
     "    $current = $target.Current",
     "    if ($request.operation -eq 'click') {",
-    "      if ($request.control_type -eq 'CheckBox' -or $request.control_type -eq 'RadioButton') {",
-    "        $pattern = $target.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)",
-    "        $pattern.Toggle()",
-    "      }",
-    "      else {",
-    "        $pattern = $target.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)",
-    "        $pattern.Invoke()",
+    "      switch ([string]$request.control_pattern) {",
+    "        'TogglePattern' {",
+    "          $pattern = $target.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)",
+    "          $pattern.Toggle()",
+    "        }",
+    "        'SelectionItemPattern' {",
+    "          $pattern = $target.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)",
+    "          $pattern.Select()",
+    "        }",
+    "        default {",
+    "          $pattern = $target.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)",
+    "          $pattern.Invoke()",
+    "        }",
     "      }",
     "      $result = @{ ok = $true; action = 'click'; window_title = [string]$window.Current.Name; element_name = [string]$current.Name; control_type = [string]$request.control_type }",
     "    }",
@@ -1396,4 +1412,4 @@ function executePcCommand(command, cwd, timeoutMs = 120000) {
   });
 }
 
-module.exports = { WorkspaceService, ProposalService, OllamaService, normalizeRelative, lineDiff, SAFE_COMMANDS, executeApprovedCommand, validatePcCommand, requiresExplicitPcCommandApproval, validateDesktopAutomationRequest, requiresExplicitDesktopApproval, executeDesktopAutomation, executePcCommand, sha256, modelSupportsThinking, buildChatOptions, normalizeJsonResponse };
+module.exports = { WorkspaceService, ProposalService, OllamaService, normalizeRelative, lineDiff, SAFE_COMMANDS, executeApprovedCommand, validatePcCommand, requiresExplicitPcCommandApproval, validateDesktopAutomationRequest, requiresExplicitDesktopApproval, desktopClickPattern, selectPcActionHandler, executeDesktopAutomation, executePcCommand, sha256, modelSupportsThinking, buildChatOptions, normalizeJsonResponse };

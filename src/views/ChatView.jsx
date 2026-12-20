@@ -219,7 +219,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       setResearchStatus('Ein Projektbefehl wartet auf deine Bestätigung.');
     } else if (event.type === 'step') {
       setResearchStatus(event.label || 'Coding-Agent arbeitet am Projekt …');
-    } else if (event.type === 'complete' || event.type === 'needs_attention' || event.type === 'error' || event.type === 'cancelled') {
+    } else if (event.type === 'complete' || event.type === 'needs_approval' || event.type === 'needs_attention' || event.type === 'error' || event.type === 'cancelled') {
       codingRunEndedEarlyRef.current.add(event.runId);
       const summary = event.summary || event.message || (event.type === 'cancelled' ? 'Coding-Auftrag abgebrochen.' : 'Coding-Auftrag beendet.');
       if (messageId) setMessages(old => old.map(item => item.id === messageId ? { ...item, content: summary } : item));
@@ -611,6 +611,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
           : item));
         setBusy(false);
         setResearchStatus('');
+        setError(e.message || 'Coding-Agent konnte nicht gestartet werden.');
       }
     }
   }, [chatWorkspace, connected, modelAvailable, resolvedCodingModel]);

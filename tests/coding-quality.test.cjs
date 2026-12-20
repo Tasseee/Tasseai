@@ -288,7 +288,11 @@ test('one multi-file response creates separately reviewed proposals for every re
   assert.equal(emitted.filter(event => event.type === 'proposal').length, 2);
   assert.equal(emitted.filter(event => event.type === 'self_review' && event.status === 'pass').length, 2);
   assert.ok(emitted.some(event => event.type === 'step' && /2 zusammenhängende Dateiänderungen/.test(event.label)));
-  assert.ok(emitted.some(event => event.type === 'complete'));
+  assert.ok(emitted.some(event => event.type === 'needs_approval'));
+  assert.ok(!emitted.some(event => event.type === 'complete'));
+  const approvalEvent = emitted.find(event => event.type === 'needs_approval');
+  assert.match(approvalEvent.summary, /Dateiänderungsvorschläge? warten|Dateiänderungsvorschläge warten/i);
+  assert.match(approvalEvent.summary, /nicht übernommen/i);
   assert.equal(outputs.length, 0);
 });
 

@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const {
   validateDesktopAutomationRequest,
   requiresExplicitDesktopApproval,
+  desktopClickPattern,
+  selectPcActionHandler,
   executeDesktopAutomation,
   executeApprovedCommand,
 } = require('../electron/services.cjs');
@@ -25,7 +27,7 @@ test('desktop automation only accepts a small set of explicit, addressable actio
     validateDesktopAutomationRequest('click', {
       process_id: 123, window_title: 'Chrome', automation_id: 'new-tab', element_name: 'New tab', control_type: 'Button',
     }),
-    { operation: 'click', process_id: 123, window_title: 'Chrome', automation_id: 'new-tab', element_name: 'New tab', control_type: 'Button' },
+    { operation: 'click', process_id: 123, window_title: 'Chrome', automation_id: 'new-tab', element_name: 'New tab', control_type: 'Button', control_pattern: 'InvokePattern' },
   );
 });
 
@@ -79,4 +81,23 @@ test('project check execution rejects commands outside the fixed allow-list', as
     () => executeApprovedCommand('powershell -Command Remove-Item *', process.cwd()),
     /nicht freigegeben/i,
   );
+});
+
+
+test('PC tools are exposed to the local model only after explicit PC-mode selection', () => {
+  const handler = () => ({ ok: true });
+  assert.equal(selectPcActionHandler(false, handler), undefined);
+  assert.equal(selectPcActionHandler(undefined, handler), undefined);
+  assert.equal(selectPcActionHandler(true, handler), handler);
+  assert.equal(selectPcActionHandler(true, null), undefined);
+});
+
+test('Windows UI Automation maps each clickable control to its supported pattern', () => {
+  assert.equal(desktopClickPattern('Button'), 'InvokePattern');
+  assert.equal(desktopClickPattern('MenuItem'), 'InvokePattern');
+  assert.equal(desktopClickPattern('Hyperlink'), 'InvokePattern');
+  assert.equal(desktopClickPattern('TabItem'), 'SelectionItemPattern');
+  assert.equal(desktopClickPattern('RadioButton'), 'SelectionItemPattern');
+  assert.equal(desktopClickPattern('CheckBox'), 'TogglePattern');
+  assert.throws(() => desktopClickPattern('Text'), /nicht automatisch betätigt/i);
 });

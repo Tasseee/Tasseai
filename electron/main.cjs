@@ -2,7 +2,7 @@ const { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell } = r
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
-const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS, validatePcCommand, requiresExplicitPcCommandApproval, validateDesktopAutomationRequest, requiresExplicitDesktopApproval, executeDesktopAutomation, executePcCommand } = require('./services.cjs');
+const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS, validatePcCommand, requiresExplicitPcCommandApproval, validateDesktopAutomationRequest, requiresExplicitDesktopApproval, selectPcActionHandler, executeDesktopAutomation, executePcCommand } = require('./services.cjs');
 const { AgentService } = require('./agent.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
 const { ClipStudioService, VIDEO_EXT } = require('./clip-studio.cjs');
@@ -369,13 +369,14 @@ function registerIpc() {
     const onDelta = delta => send('tasse:chat:event', { type: 'delta', id, delta });
     if (mode === 'think') send('tasse:chat:event', { type: 'progress', id, progress: { stage: 'thinking', message: 'Tasse AI denkt über die Frage nach …' } });
     const onProgress = progress => send('tasse:chat:event', { type: 'progress', id, progress });
+    const desktopActionHandler = selectPcActionHandler(pcActionsRequested, executeDesktopTool);
     const operation = pcActionsRequested
-      ? ollama.chatWithTools(messages, opts, onDelta, onProgress, controller.signal, executeDesktopTool)
+      ? ollama.chatWithTools(messages, opts, onDelta, onProgress, controller.signal, desktopActionHandler)
       : mode === 'research'
         ? ollama.deepResearch(messages, opts, onProgress, onDelta, controller.signal)
         : autoResearch
           ? ollama.quickResearch(messages, opts, onProgress, onDelta, controller.signal)
-          : ollama.chatWithTools(messages, opts, onDelta, onProgress, controller.signal, executeDesktopTool);
+          : ollama.chatWithTools(messages, opts, onDelta, onProgress, controller.signal, desktopActionHandler);
     void operation
       .then(result => send('tasse:chat:event', { type: 'complete', id, result: mode === 'research' || autoResearch || (Array.isArray(result?.sources) && result.sources.length > 0) || (Array.isArray(result?.actions) && result.actions.length > 0) ? result : undefined }))
       .catch(error => send('tasse:chat:event', { type: controller.signal.aborted ? 'cancelled' : 'error', id, message: error.message || 'Chat fehlgeschlagen.' }))

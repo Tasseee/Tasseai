@@ -306,7 +306,7 @@ export default function CodingView({ health }) {
     if (activeRunRef.current && activeRunRef.current !== event.runId) return;
     setEvents(current => [...current.slice(-149), event]);
     if (event.type === 'proposal') setProposals(current => [event.proposal, ...current.filter(item => item.id !== event.proposal.id)]);
-    if (event.type === 'complete' || event.type === 'error' || event.type === 'cancelled' || event.type === 'needs_attention') {
+    if (event.type === 'complete' || event.type === 'needs_approval' || event.type === 'error' || event.type === 'cancelled' || event.type === 'needs_attention') {
       runEndedEarly.current.add(event.runId);
       activeRunRef.current = null;
       pendingRun.current = false;
@@ -683,6 +683,7 @@ export default function CodingView({ health }) {
                     : event.type === 'multiagent_review' ? <div><strong>Reviewer-Bericht</strong><p>{event.review.summary}</p>{event.review.risks?.map((risk, riskIndex) => <small key={riskIndex}>Risiko: {risk}</small>)}{event.review.followUps?.map((item, followIndex) => <small key={`f-${followIndex}`}>Prüfen: {item}</small>)}</div>
                     : event.type === 'completion_review' ? <div><strong>Unabhängige Abschlussprüfung{event.attempt ? ' · Versuch ' + event.attempt + '/3' : ''}</strong><p>{event.summary || event.message}</p>{event.missingRequirements?.map((item, index) => <small key={index}>Noch offen: {item}</small>)}{event.nextActions?.map((item, index) => <small key={'next-' + index}>Nächster Schritt: {item}</small>)}</div>
                      : event.type === 'needs_attention' ? <div><strong>Noch nicht abgeschlossen</strong><p>{event.summary}</p>{event.missingRequirements?.map((item, index) => <small key={index}>Offen: {item}</small>)}</div>
+                     : event.type === 'needs_approval' ? <div><strong>Wartet auf deine Freigabe</strong><p>{event.summary}</p></div>
                      : event.type === 'complete' ? <div><strong>Abgeschlossen</strong><p>{event.summary}</p></div>
                     : event.type === 'error' ? <div><strong>Fehler</strong><p>{event.message}</p></div>
                     : <div><strong>Abgebrochen</strong></div>}
