@@ -289,8 +289,8 @@ test('voice mode uses local offline Whisper transcription instead of Chromium Sp
 
 test('Electron microphone permissions allow only audio for Tasse AI main window', () => {
   const main = read('electron/main.cjs');
-  assert.match(main, /session\.defaultSession\.setPermissionCheckHandler/);
-  assert.match(main, /session\.defaultSession\.setPermissionRequestHandler/);
+  assert.match(main, /appSession\.setPermissionCheckHandler/);
+  assert.match(main, /appSession\.setPermissionRequestHandler/);
   assert.match(main, /permission === 'media'/);
   assert.match(main, /mediaTypes\.includes\('audio'\) && !mediaTypes\.includes\('video'\)/);
   assert.match(main, /details\?\.isMainFrame === true/);
