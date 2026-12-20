@@ -299,8 +299,8 @@ function registerIpc() {
   // Events are pushed only to the single trusted main window.
   const channels = [
     'tasse:ollama:health', 'tasse:ollama:models', 'tasse:chat:start', 'tasse:chat:cancel',
-    'tasse:workspace:pick', 'tasse:workspace:create-default', 'tasse:workspace:recent', 'tasse:workspace:tree', 'tasse:workspace:read',
-    'tasse:proposal:list', 'tasse:proposal:create', 'tasse:proposal:apply', 'tasse:proposal:discard', 'tasse:proposal:undo',
+    'tasse:workspace:pick', 'tasse:workspace:create-default', 'tasse:workspace:recent', 'tasse:workspace:tree', 'tasse:workspace:read', 'tasse:workspace:inspect',
+    'tasse:proposal:list', 'tasse:proposal:create', 'tasse:proposal:apply', 'tasse:proposal:apply-many', 'tasse:proposal:discard', 'tasse:proposal:undo',
     'tasse:agent:start', 'tasse:agent:cancel', 'tasse:terminal:run', 'tasse:terminal:discard', 'tasse:open:ollama',
     'tasse:history:list', 'tasse:history:get', 'tasse:history:save', 'tasse:history:delete',
     'tasse:memory:list', 'tasse:memory:add', 'tasse:memory:update', 'tasse:memory:delete',
@@ -414,6 +414,7 @@ function registerIpc() {
   handle('tasse:workspace:recent', async () => (await readHistory()).map(({displayName,openedAt})=>({displayName,openedAt})));
   handle('tasse:workspace:tree', async id => workspaces.tree(requireText(id,'Workspace-ID',100)));
   handle('tasse:workspace:read', async (id, rel) => workspaces.read(requireText(id,'Workspace-ID',100),requireText(rel,'Dateipfad',1024)));
+  handle('tasse:workspace:inspect', async id => workspaces.inspect(requireText(id, 'Workspace-ID', 100)));
   handle('tasse:proposal:list', async id => proposals.list(id));
   handle('tasse:proposal:create', async (id, rel, content, revision) => proposals.propose(requireText(id,'Workspace-ID',100),requireText(rel,'Dateipfad',1024),content,revision));
   handle('tasse:proposal:apply', async rawId => {
@@ -427,6 +428,24 @@ function registerIpc() {
     });
     if (!approved) return { cancelled: true };
     return proposals.apply(id);
+  });
+  handle('tasse:proposal:apply-many', async rawIds => {
+    if (!Array.isArray(rawIds) || rawIds.length < 1 || rawIds.length > 50) throw new Error('Bitte wähle zwischen 1 und 50 Änderungsvorschlägen aus.');
+    const ids = rawIds.map(id => requireText(id, 'Vorschlags-ID', 100));
+    if (new Set(ids).size !== ids.length) throw new Error('Doppelte Änderungsvorschläge können nicht gesammelt übernommen werden.');
+    const descriptions = ids.map(id => proposals.describeProposal(id));
+    const workspaceId = descriptions[0].workspaceId;
+    if (descriptions.some(item => item.workspaceId !== workspaceId)) throw new Error('Sammel-Freigaben sind nur innerhalb eines Projekts möglich.');
+    const workspace = workspaces.get(workspaceId);
+    const preview = descriptions.slice(0, 20).map(item => `${item.isNewFile ? 'NEU' : 'ÄNDERN'} · ${item.relativePath} · ${item.changedLines} Diff-Zeilen`).join('\\n');
+    const approved = await confirmMainProcessAction({
+      title: 'Mehrere Projektdateien übernehmen?',
+      message: `${descriptions.length} Änderungsvorschläge für „${workspace.displayName}“ gemeinsam übernehmen?`,
+      detail: `${preview}${descriptions.length > 20 ? `\\n… und ${descriptions.length - 20} weitere Dateien` : ''}\\n\\nAlle Dateien werden zuerst geprüft und gesichert. Schlägt das Schreiben fehl, versucht Tasse AI bereits begonnene Änderungen zurückzusetzen. Für jede Datei bleibt ein eigener Undo-Eintrag verfügbar.`,
+      confirmLabel: 'Alle Änderungen übernehmen',
+    });
+    if (!approved) return { cancelled: true };
+    return proposals.applyMany(ids);
   });
   handle('tasse:proposal:discard', async id => proposals.discard(requireText(id,'Vorschlags-ID',100)));
   handle('tasse:proposal:undo', async rawId => {
