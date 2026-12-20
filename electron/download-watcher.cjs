@@ -13,8 +13,6 @@ class ClipDownloadWatcher {
     this.directory = path.resolve(options.directory || path.join(require('node:os').homedir(), 'Downloads'));
     this.inspectVideo = options.inspectVideo;
     this.onEvent = typeof options.onEvent === 'function' ? options.onEvent : () => {};
-    this.onScan = typeof options.onScan === 'function' ? options.onScan : () => {};
-    this.onCandidateCheck = typeof options.onCandidateCheck === 'function' ? options.onCandidateCheck : () => {};
     this.watchFactory = options.watchFactory || fsSync.watch;
     this.stat = options.stat || fs.lstat;
     this.readDirectory = options.readDirectory || fs.readdir;
@@ -92,28 +90,27 @@ class ClipDownloadWatcher {
     this.scanning = true;
     try {
       const entries = await this.readDirectory(this.directory);
-      try { this.onScan(entries.map(entry => String(entry))); } catch {}
       for (const entry of entries) {
         if (!this.active) break;
         this.queueCandidate(String(entry));
       }
-    } catch (error) {
-      this.emit('scan-warning', { message: 'Der Downloads-Ordner konnte nicht eingelesen werden: ' + (error?.message || 'unbekannter Fehler') });
+    } catch {
+      // A transient read error is retried by the next directory scan.
     } finally {
       this.scanning = false;
     }
   }
 
   queueCandidate(filename) {
+    if (!this.active) return;
     const safeName = path.basename(String(filename).replace(/\\/g, '/'));
+    if (!safeName || safeName.startsWith('.') || !VIDEO_EXTENSIONS.has(path.extname(safeName).toLowerCase())) return;
     const filePath = path.resolve(this.directory, safeName);
-    const reason = !this.active ? 'inactive'
-      : (!safeName || safeName.startsWith('.') ? 'hidden-or-empty'
-        : (!VIDEO_EXTENSIONS.has(path.extname(safeName).toLowerCase()) ? 'unsupported-extension'
-          : (path.dirname(filePath).toLowerCase() !== this.directory.toLowerCase() ? 'outside-download-directory'
-            : (this.queued.has(filePath) ? 'already-queued' : 'queued'))));
-    try { this.onCandidateCheck({ filename: String(filename), safeName, filePath, directory: this.directory, reason, active: this.active, processing: this.processing }); } catch {}
-    if (reason !== 'queued') return;
+    const candidateDirectory = path.dirname(filePath);
+    const sameDirectory = process.platform === 'win32'
+      ? candidateDirectory.toLowerCase() === this.directory.toLowerCase()
+      : candidateDirectory === this.directory;
+    if (!sameDirectory || this.queued.has(filePath)) return;
     this.queued.add(filePath);
     this.queue.push(filePath);
     if (!this.processing) void this.processQueue();
@@ -135,14 +132,8 @@ class ClipDownloadWatcher {
     for (let attempt = 0; attempt < this.stableChecks * 4; attempt += 1) {
       if (!this.active) return false;
       let info;
-      try { info = await this.stat(filePath); } catch (error) {
-        this.emit('candidate-waiting', { fileName: path.basename(filePath), reason: 'stat failed: ' + (error?.message || 'unknown') });
-        return false;
-      }
-      if (!info.isFile() || info.isSymbolicLink() || info.mtimeMs < this.startedAt - 10000) {
-        this.emit('candidate-waiting', { fileName: path.basename(filePath), reason: 'not a recent regular file', size: info.size, modifiedAt: info.mtimeMs, startedAt: this.startedAt });
-        return false;
-      }
+      try { info = await this.stat(filePath); } catch { return false; }
+      if (!info.isFile() || info.isSymbolicLink() || info.mtimeMs < this.startedAt - 10000) return false;
       const downloading = await this.hasTemporarySibling(filePath);
       if (downloading || info.size < this.minimumBytes || info.size !== previousSize) stableCount = 0;
       else stableCount += 1;
@@ -160,10 +151,7 @@ class ClipDownloadWatcher {
       while (this.active && this.queue.length) {
         const filePath = this.queue.shift();
         try {
-          if (!await this.waitUntilStable(filePath)) {
-            if (this.active) this.emit('candidate-waiting', { fileName: path.basename(filePath), reason: 'file did not reach stable size checks' });
-            continue;
-          }
+          if (!await this.waitUntilStable(filePath)) continue;
           if (!this.active) break;
           const realPath = await fs.realpath(filePath);
           const realDirectory = await fs.realpath(this.directory);
