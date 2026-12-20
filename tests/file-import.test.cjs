@@ -126,7 +126,7 @@ test('malformed office archives fail closed and old binary Office formats are no
     await fs.writeFile(file, Buffer.from([0,1,2,3]));
     const result = await readChatFile(file);
     assert.equal(result.kind, 'document');
-    assert.match(result.note, /altes Office-Binärformat/);
+    assert.match(result.note, /alte Office-Binärformat/);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
