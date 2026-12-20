@@ -166,9 +166,11 @@ class ClipDownloadWatcher {
           }
           if (!this.active) break;
           const realPath = await fs.realpath(filePath);
+          const realDirectory = await fs.realpath(this.directory);
           const normalisePath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
-          if (normalisePath(path.dirname(realPath)) !== normalisePath(this.directory)) continue;
-          const video = await this.inspectVideo(realPath);
+          if (normalisePath(path.dirname(realPath)) !== normalisePath(realDirectory)) continue;
+          // Keep the original in-directory path for callers; realpath is only used for canonical containment validation.
+          const video = await this.inspectVideo(filePath);
           if (!video || typeof video !== 'object' || !video.path) continue;
           if (!this.active) break;
           this.emit('complete', { video });
