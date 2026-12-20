@@ -16,6 +16,8 @@ const {
   PLAN_SCHEMA,
   COMPLETION_SCHEMA,
   buildReviewDiff,
+  projectContextLimits,
+  fitMessages,
 } = require('../electron/agent.cjs');
 
 const plan = ['Projekt untersuchen', 'Funktionen implementieren', 'Integration und Tests prüfen'];
@@ -447,4 +449,29 @@ test('a failed automatic test blocks finish until the same command passes on a l
   assert.equal(emitted.filter(event => event.type === 'terminal_result').length, 2);
   assert.ok(emitted.some(event => event.type === 'complete'));
   assert.equal(outputs.length, 0);
+});
+
+
+test('coding context and project-manifest reads scale with high-memory hardware settings', () => {
+  const modest = projectContextLimits(4096);
+  const upgraded = projectContextLimits(65536);
+  const extreme = projectContextLimits(131072);
+  assert.equal(modest.fileLimit, 6);
+  assert.ok(upgraded.fileLimit >= 16);
+  assert.ok(upgraded.budget > modest.budget * 10);
+  assert.equal(extreme.fileLimit, 24);
+  assert.equal(extreme.budget, 240000);
+  assert.ok(extreme.excerptLimit > upgraded.excerptLimit);
+});
+
+test('agent message fitting uses the larger selected context instead of truncating at 150k characters', () => {
+  const manifest = 'x'.repeat(180000);
+  const fitted = fitMessages([
+    { role: 'system', content: 'SYSTEM' },
+    { role: 'user', content: 'Aufgabe\n\nPROJEKTDATEIEN\n' + manifest },
+    { role: 'assistant', content: 'Plan' },
+    { role: 'user', content: 'Nächster Schritt' },
+  ], 65536);
+  assert.ok(fitted[1].content.length > 150000);
+  assert.equal(fitted.at(-1).content, 'Nächster Schritt');
 });

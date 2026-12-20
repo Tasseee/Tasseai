@@ -356,7 +356,9 @@ test('terminal allowlist contains only npm scripts that exist in this project', 
 test('Ollama enables native reasoning for Qwen3 and DeepSeek-R1, but not unsupported coder models', () => {
   const { modelSupportsThinking } = require('../electron/services.cjs');
   assert.equal(modelSupportsThinking('qwen3:4b'), true);
-  assert.equal(modelSupportsThinking('qwen3-coder:30b'), true);
+  assert.equal(modelSupportsThinking('qwen3.6:27b'), true);
+  assert.equal(modelSupportsThinking('qwen3.8:27b'), true);
+  assert.equal(modelSupportsThinking('qwen3-coder:30b'), false);
   assert.equal(modelSupportsThinking('deepseek-r1:8b'), true);
   assert.equal(modelSupportsThinking('qwen2.5-coder:3b'), false);
   assert.equal(modelSupportsThinking('starcoder2:3b'), false);

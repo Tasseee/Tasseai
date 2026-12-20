@@ -40,3 +40,16 @@ test('context selection handles an empty chat and an oversized final message', a
   assert.ok(selected.at(-1).content.includes('Start'));
   assert.ok(selected.at(-1).content.includes('Ende'));
 });
+
+
+test('high context settings retain substantially more recent conversation content', async () => {
+  const { selectContextWindow } = await import('../src/utils/context-window.mjs');
+  const messages = Array.from({ length: 10 }, (_, index) => ({
+    role: index % 2 ? 'assistant' : 'user',
+    content: 'Turn ' + index + ' ' + 'project details and code context. '.repeat(900),
+  }));
+  const modest = selectContextWindow(messages, 4096);
+  const upgraded = selectContextWindow(messages, 65536);
+  const size = value => value.reduce((sum, item) => sum + item.content.length, 0);
+  assert.ok(size(upgraded) > size(modest) * 2);
+});

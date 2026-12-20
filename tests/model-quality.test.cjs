@@ -64,7 +64,7 @@ test('automatic model selection prefers reasoning-capable models for chat and co
   const { chooseChatModel, chooseAgentModel } = await import('../src/utils/model-selection.mjs');
   const installed = ['llava:7b', 'qwen2.5-coder:3b', 'qwen3:4b', 'qwen3:8b'];
   assert.equal(chooseChatModel(installed), 'qwen3:8b');
-  assert.equal(chooseAgentModel('auto', installed), 'qwen3:8b');
+  assert.equal(chooseAgentModel('auto', installed), 'qwen2.5-coder:3b');
   assert.equal(chooseAgentModel('qwen2.5-coder:3b', installed), 'qwen2.5-coder:3b');
 });
 
@@ -81,4 +81,14 @@ test('automatic selection falls back to installed usable models and avoids visio
   assert.equal(chooseAgentModel('auto', ['llava:7b', 'qwen2.5-coder:3b']), 'qwen2.5-coder:3b');
   assert.equal(chooseAgentModel('auto', ['custom-local:latest']), 'custom-local:latest');
   assert.equal(chooseChatModel([]), '');
+});
+
+
+test('automatic selection prefers newly installed local Qwen coding and reasoning models', async () => {
+  const { chooseChatModel, chooseAgentModel } = await import('../src/utils/model-selection.mjs');
+  const installed = ['qwen3:8b', 'qwen3.8:27b', 'qwen3-coder:30b', 'qwen3-coder-next:latest', 'qwen2.5vl:3b'];
+  assert.equal(chooseChatModel(installed), 'qwen3.8:27b');
+  assert.equal(chooseAgentModel('auto', installed), 'qwen3-coder-next:latest');
+  assert.equal(chooseAgentModel('qwen3-coder-next:latest', installed), 'qwen3-coder-next:latest');
+  assert.equal(chooseAgentModel('qwen2.5vl:3b', installed), '');
 });
