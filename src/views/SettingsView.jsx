@@ -154,6 +154,8 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
               <option value="16384">16.384 Tokens – stärkere Hardware</option>
               <option value="32768">32.768 Tokens – viel RAM/VRAM erforderlich</option>
               <option value="65536">65.536 Tokens – High-End-Hardware</option>
+              <option value="98304">98.304 Tokens – sehr viel RAM/VRAM</option>
+              <option value="131072">131.072 Tokens – maximale Kontextgröße</option>
             </select>
           </div>
           <div className="setting-row">
@@ -162,7 +164,9 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
               <option value="2048">2.048 Tokens</option>
               <option value="4096">4.096 Tokens</option>
               <option value="8192">8.192 Tokens · mehr Speicher</option>
-              <option value="16384">16.384 Tokens · sehr hoher Speicherbedarf</option>
+              <option value="16384">16.384 Tokens · hoher Speicherbedarf</option>
+              <option value="24576">24.576 Tokens · sehr hoher Speicherbedarf</option>
+              <option value="32768">32.768 Tokens · Maximum, viel Speicher</option>
             </select>
           </div>
           <div className="privacy-card"><ShieldCheck size={17}/><div><strong>Keine externen LLM-APIs</strong><p>Chat, Coding und Agenten laufen über Ollama auf 127.0.0.1. Deep Research nutzt öffentliche Websuche; es wird kein Cloud-KI-Modell aufgerufen.</p></div></div>
