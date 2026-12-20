@@ -414,34 +414,66 @@ export default function ClipStudioView({ health }) {
           return;
         }
         setProgress(nextCandidates.length + ' Highlights gefunden. TikTok-Clips werden jetzt exportiert …');
-        void window.tasse.autoExportClips({
-          jobId: event.jobId,
-          clipIds: nextCandidates.map(item => item.id),
-          format: 'vertical',
-          framing,
-          subtitleStyle,
-          renderQuality,
-          frameRate: exportFps,
-          normalizeAudio,
-          burnSubtitles,
-          edits: {},
-          includeStreamerCam,
-          effectPreset,
-          zoomPreset,
-          jumpCuts,
-          musicId,
-          musicVolume: Number(musicVolume),
-          beatSync,
-          brollByClip,
-        }).then(result => {
+        void (async () => {
+          const nextBrollByClip = { ...brollByClip };
+          const searchedBroll = [];
+          const mediaSearchWarnings = [];
+          if (autoBroll) {
+            for (const item of nextCandidates.slice(0, 5)) {
+              if (nextBrollByClip[item.id]) continue;
+              const searchKey = event.jobId + ':' + item.id;
+              autoBrollSearchRef.current.add(searchKey);
+              const query = [item.title, item.caption, item.reason].filter(Boolean).join(' ').slice(0, 100);
+              try {
+                const suggestions = await window.tasse.searchClipBroll(query);
+                if (Array.isArray(suggestions) && suggestions.length) {
+                  nextBrollByClip[item.id] = suggestions[0].id;
+                  searchedBroll.push(...suggestions);
+                }
+              } catch (searchError) {
+                mediaSearchWarnings.push(searchError.message || 'Die automatische B-Roll-Suche war nicht verfügbar.');
+              }
+            }
+            if (searchedBroll.length) {
+              setBrollResults(current => {
+                const unique = new Map(current.map(item => [item.id, item]));
+                for (const item of searchedBroll) unique.set(item.id, item);
+                return [...unique.values()].slice(0, 80);
+              });
+              setBrollByClip(nextBrollByClip);
+            }
+          }
+          setProgress(nextCandidates.length + ' Highlights gefunden. Lizenz-Medien und TikTok-Export werden vorbereitet …');
+          const result = await window.tasse.autoExportClips({
+            jobId: event.jobId,
+            clipIds: nextCandidates.map(item => item.id),
+            format: 'vertical',
+            framing,
+            subtitleStyle,
+            renderQuality,
+            frameRate: exportFps,
+            normalizeAudio,
+            burnSubtitles,
+            edits: {},
+            includeStreamerCam,
+            effectPreset,
+            zoomPreset,
+            jumpCuts,
+            musicId,
+            musicVolume: Number(musicVolume),
+            beatSync,
+            brollByClip: nextBrollByClip,
+          });
           setExports(result?.clips || []);
           setOutputDirectory(result?.outputDirectory || '');
-          const exportWarnings = [...new Set((result?.clips || []).flatMap(item => [item.subtitleWarning, item.cameraOverlayWarning, item.musicWarning, item.brollWarning]).filter(Boolean))];
+          const exportWarnings = [...new Set([...(result?.clips || []).flatMap(item =>
+            [item.subtitleWarning, item.cameraOverlayWarning, item.musicWarning, item.brollWarning]
+          ), ...mediaSearchWarnings].filter(Boolean))];
           if (exportWarnings.length) setWarning(exportWarnings.join(' '));
           setProgress((result?.clips || []).length + ' TikTok-Clips wurden erstellt. Du findest sie im Ausgabeordner.');
           autoLinkPipelineRef.current = false; autoExportRef.current = false;
           setBusy(false); setAnalysisRunning(false);
-        }).catch(error => {
+        })().catch(error => {
           autoLinkPipelineRef.current = false; autoExportRef.current = false;
           setBusy(false); setAnalysisRunning(false);
           setError(error.message || 'Der automatische Clip-Export ist fehlgeschlagen.');
@@ -465,7 +497,7 @@ export default function ClipStudioView({ health }) {
       setBusy(false); setAnalysisRunning(false); setProgress('Analyse abgebrochen.');
     }
     if (type === 'export-complete') setOutputDirectory(event.outputDirectory || '');
-  }), [jobId, startAnalysisForVideo, framing, subtitleStyle, renderQuality, exportFps, normalizeAudio, burnSubtitles, includeStreamerCam, effectPreset, zoomPreset, jumpCuts, musicId, musicVolume, beatSync, brollByClip]);
+  }), [jobId, startAnalysisForVideo, framing, subtitleStyle, renderQuality, exportFps, normalizeAudio, burnSubtitles, includeStreamerCam, effectPreset, zoomPreset, jumpCuts, musicId, musicVolume, beatSync, brollByClip, autoBroll]);
 
   const toggleSelected = id => setSelected(current => current.includes(id)
     ? current.filter(value => value !== id) : [...current, id]);
