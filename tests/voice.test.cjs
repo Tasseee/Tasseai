@@ -20,7 +20,7 @@ test('accepts bounded local WebM and OGG recordings and normalizes MIME paramete
 
 test('rejects unknown audio MIME types, data URLs and malformed base64', () => {
   const base64 = Buffer.alloc(1024, 7).toString('base64');
-  assert.throws(() => decodeVoiceAudioInput({ mimeType: 'audio/mpeg', base64 }), /Format/);
+  assert.throws(() => decodeVoiceAudioInput({ mimeType: 'audio/mpeg', base64 }), /Audioformat/);
   assert.throws(() => decodeVoiceAudioInput({ mimeType: 'audio/webm', base64: 'data:audio/webm;base64,' + base64 }), /ungültig/);
   assert.throws(() => decodeVoiceAudioInput({ mimeType: 'audio/webm', base64: '%%%not-base64%%%' }), /ungültig/);
 });
