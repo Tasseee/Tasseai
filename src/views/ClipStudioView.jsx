@@ -58,9 +58,21 @@ export default function ClipStudioView({ health }) {
   const [normalizeAudio, setNormalizeAudio] = useState(true);
   const [jumpCuts, setJumpCuts] = useState(true);
   const [autoTikTok, setAutoTikTok] = useState(true);
+  const [autoBroll, setAutoBroll] = useState(true);
+  const [brollResults, setBrollResults] = useState([]);
+  const [brollByClip, setBrollByClip] = useState({});
+  const [brollBusy, setBrollBusy] = useState(false);
+  const [musicTracks, setMusicTracks] = useState([]);
+  const [musicQuery, setMusicQuery] = useState('instrumental background music');
+  const [musicId, setMusicId] = useState('');
+  const [musicBusy, setMusicBusy] = useState(false);
+  const [musicVolume, setMusicVolume] = useState('16');
+  const [beatSync, setBeatSync] = useState(true);
   const [editorClipId, setEditorClipId] = useState('');
   const [previewPosition, setPreviewPosition] = useState(0);
   const previewRef = useRef(null);
+  const autoBrollSearchRef = useRef(new Set());
+  const autoMusicSearchRef = useRef(new Set());
   const [jobId, setJobId] = useState('');
   const [candidates, setCandidates] = useState([]);
   const [candidateStats, setCandidateStats] = useState(null);
@@ -417,6 +429,10 @@ export default function ClipStudioView({ health }) {
           effectPreset,
           zoomPreset,
           jumpCuts,
+          musicId,
+          musicVolume: Number(musicVolume),
+          beatSync,
+          brollByClip,
         }).then(result => {
           setExports(result?.clips || []);
           setOutputDirectory(result?.outputDirectory || '');
@@ -449,7 +465,7 @@ export default function ClipStudioView({ health }) {
       setBusy(false); setAnalysisRunning(false); setProgress('Analyse abgebrochen.');
     }
     if (type === 'export-complete') setOutputDirectory(event.outputDirectory || '');
-  }), [jobId, startAnalysisForVideo, framing, subtitleStyle, renderQuality, exportFps, normalizeAudio, burnSubtitles, includeStreamerCam, effectPreset, zoomPreset, jumpCuts]);
+  }), [jobId, startAnalysisForVideo, framing, subtitleStyle, renderQuality, exportFps, normalizeAudio, burnSubtitles, includeStreamerCam, effectPreset, zoomPreset, jumpCuts, musicId, musicVolume, beatSync, brollByClip]);
 
   const toggleSelected = id => setSelected(current => current.includes(id)
     ? current.filter(value => value !== id) : [...current, id]);
@@ -475,6 +491,32 @@ export default function ClipStudioView({ health }) {
     return field === 'hashtags' ? (item.hashtags || []).join(' ') : item[field];
   };
   const editorCandidate = candidates.find(item => item.id === editorClipId) || candidates[0] || null;
+  const selectedBroll = brollResults.find(item => item.id === brollByClip[editorCandidate?.id]) || null;
+  const searchBrollForClip = useCallback(async item => {
+    if (!item?.id || !jobId || brollBusy) return;
+    const query = [candidateValue(item, 'title'), candidateValue(item, 'caption'), candidateValue(item, 'reason')]
+      .filter(Boolean).join(' ').slice(0, 100);
+    setBrollBusy(true);
+    try {
+      const results = await window.tasse.searchClipBroll(query);
+      setBrollResults(Array.isArray(results) ? results : []);
+      setBrollByClip(current => {
+        if (!autoBroll || current[item.id]) return current;
+        return results?.length ? { ...current, [item.id]: results[0].id } : current;
+      });
+    } catch (e) {
+      setWarning(e.message || 'Die offene B-Roll-Suche war nicht verfügbar.');
+    } finally { setBrollBusy(false); }
+  }, [jobId, brollBusy, autoBroll, candidateEdits]);
+  const searchMusicLibrary = useCallback(async (query = musicQuery) => {
+    setMusicBusy(true);
+    try {
+      const results = await window.tasse.searchClipMusic(query || 'instrumental background music');
+      setMusicTracks(Array.isArray(results) ? results : []);
+    } catch (e) {
+      setWarning(e.message || 'Die lizenzierte Musikbibliothek war nicht verfügbar.');
+    } finally { setMusicBusy(false); }
+  }, [musicQuery]);
   const editorStart = editorCandidate ? Number(candidateValue(editorCandidate, 'start')) : 0;
   const editorEnd = editorCandidate ? Number(candidateValue(editorCandidate, 'end')) : 0;
   const editorCoverTime = editorCandidate
@@ -488,6 +530,22 @@ export default function ClipStudioView({ health }) {
   const previewZoom = zoomPreset === 'slow-in' ? 1 + 0.10 * editorProgress
     : zoomPreset === 'slow-out' ? 1.10 - 0.10 * editorProgress
       : zoomPreset === 'punch-in' ? (editorProgress < 0.22 ? 1 + 0.12 * editorProgress / 0.22 : 1.12) : 1;
+
+  useEffect(() => {
+    if (!jobId || !editorCandidate || !autoBroll) return;
+    const key = jobId + ':' + editorCandidate.id;
+    if (autoBrollSearchRef.current.has(key)) return;
+    autoBrollSearchRef.current.add(key);
+    void searchBrollForClip(editorCandidate);
+  }, [jobId, editorCandidate?.id, autoBroll, searchBrollForClip]);
+
+  useEffect(() => {
+    if (!jobId || !videoAnalysis?.category || autoMusicSearchRef.current.has(jobId)) return;
+    autoMusicSearchRef.current.add(jobId);
+    const query = 'instrumental background music ' + videoAnalysis.category;
+    setMusicQuery(query);
+    void searchMusicLibrary(query);
+  }, [jobId, videoAnalysis?.category, searchMusicLibrary]);
 
   useEffect(() => {
     const element = previewRef.current;
@@ -557,7 +615,7 @@ export default function ClipStudioView({ health }) {
     if (!jobId || !selected.length || busy) return;
     setBusy(true); setError(''); setProgress('Export wird vorbereitet …'); setOutputDirectory('');
     try {
-      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, framing, subtitleStyle, renderQuality, frameRate: exportFps, normalizeAudio, burnSubtitles, edits: candidateEdits, includeStreamerCam, effectPreset, zoomPreset, jumpCuts });
+      const result = await window.tasse.exportClips({ jobId, clipIds: selected, format, framing, subtitleStyle, renderQuality, frameRate: exportFps, normalizeAudio, burnSubtitles, edits: candidateEdits, includeStreamerCam, effectPreset, zoomPreset, jumpCuts, musicId, musicVolume: Number(musicVolume), beatSync, brollByClip });
       if (result) {
         setExports(result.clips || []);
         setOutputDirectory(result.outputDirectory || '');
@@ -910,6 +968,20 @@ export default function ClipStudioView({ health }) {
               <label className="clip-export-toggle"><input type="checkbox" checked={burnSubtitles} onChange={event => setBurnSubtitles(event.target.checked)}/><span><strong>Untertitel einbrennen</strong><small>Immer sichtbar, zusätzlich als SRT exportiert</small></span></label>
               <label className="clip-export-toggle"><input type="checkbox" checked={normalizeAudio} onChange={event => setNormalizeAudio(event.target.checked)}/><span><strong>Sprachlautstärke angleichen</strong><small>Verhindert starke Lautstärkesprünge zwischen Clips</small></span></label>
               <label className="clip-export-toggle"><input type="checkbox" checked={jumpCuts} onChange={event => setJumpCuts(event.target.checked)}/><span><strong>Lange Pausen automatisch schneiden</strong><small>Erkennt längere Lücken zwischen Transkript-Passagen und hält Bild, Ton und Untertitel synchron.</small></span></label>
+              <div className="clip-media-library">
+                <div className="clip-media-library-heading"><strong>B-Roll automatisch suchen</strong><small>Zusätzliche Videos aus Wikimedia Commons, nur mit geprüften CC0-, Public-Domain- oder CC-BY-Lizenzen.</small></div>
+                <label className="clip-export-toggle"><input type="checkbox" checked={autoBroll} onChange={event => setAutoBroll(event.target.checked)}/><span><strong>B-Roll-Vorschläge automatisch finden</strong><small>Die Suche nutzt Titel und Beschreibung des aktuell geöffneten Clips. Du kannst den Vorschlag abwählen.</small></span></label>
+                <div className="clip-media-row"><select value={brollByClip[editorCandidate?.id] || ''} onChange={event => editorCandidate && setBrollByClip(current => ({ ...current, [editorCandidate.id]: event.target.value }))} disabled={!editorCandidate || !brollResults.length}><option value="">Kein B-Roll für diesen Clip</option>{brollResults.map(item => <option value={item.id} key={item.id}>{item.title} · {item.license}</option>)}</select><button type="button" className="secondary-button" onClick={() => editorCandidate && searchBrollForClip(editorCandidate)} disabled={!editorCandidate || brollBusy}>{brollBusy ? 'Suche …' : 'Erneut suchen'}</button></div>
+                {selectedBroll && <small className="clip-media-credit">Ausgewählt: {selectedBroll.title} · {selectedBroll.creator} · {selectedBroll.license}. Quelle und Lizenz werden im Export dokumentiert.</small>}
+              </div>
+              <div className="clip-media-library">
+                <div className="clip-media-library-heading"><strong>Lizenzierte Musikbibliothek</strong><small>Openverse-Suche. TasseAI übernimmt nur CC0, Public Domain und CC BY; Namensnennung wird bei CC BY im Export gespeichert.</small></div>
+                <div className="clip-media-row"><input type="text" value={musicQuery} maxLength="120" onChange={event => setMusicQuery(event.target.value)} placeholder="z. B. instrumental upbeat"/><button type="button" className="secondary-button" onClick={() => searchMusicLibrary(musicQuery)} disabled={musicBusy}>{musicBusy ? 'Suche …' : 'Musik suchen'}</button></div>
+                <label><span>Musiktitel</span><select value={musicId} onChange={event => setMusicId(event.target.value)}><option value="">Keine Hintergrundmusik</option>{musicTracks.map(item => <option value={item.id} key={item.id}>{item.title} — {item.creator} · {item.license}</option>)}</select></label>
+                {musicId && <small className="clip-media-credit">{musicTracks.find(item => item.id === musicId)?.usage || 'Offene Lizenz'} · Lizenzdaten und Urheber werden im Exportpaket mitgespeichert.</small>}
+                <label><span>Musik-Lautstärke · {musicVolume}%</span><input type="range" min="4" max="30" step="1" value={musicVolume} onChange={event => setMusicVolume(event.target.value)} disabled={!musicId}/></label>
+                <label className="clip-export-toggle"><input type="checkbox" checked={beatSync} onChange={event => setBeatSync(event.target.checked)} disabled={!videoAnalysis?.beatGrid?.bpm}/><span><strong>Übergänge am Beat ausrichten</strong><small>{videoAnalysis?.beatGrid?.bpm ? 'Erkanntes Tempo: ca. ' + videoAnalysis.beatGrid.bpm + ' BPM · B-Roll-Cutaways rasten auf nahe Beats ein.' : 'Kein zuverlässiges Beat-Raster erkannt.'}</small></span></label>
+              </div>
               <label className="clip-export-toggle"><input type="checkbox" checked={includeStreamerCam} onChange={event => setIncludeStreamerCam(event.target.checked)} disabled={format !== 'vertical' || framing !== 'blur' || !videoAnalysis?.cameraDetected}/><span><strong>Facecam extra platzieren</strong><small>{videoAnalysis?.cameraDetected ? 'Erkannte Webcam wird als eigenes Feld im Hochformat platziert.' : 'Nur bei sicher erkannter Streamer-Kamera verfügbar.'}</small></span></label>
             </div>
           </section>}
