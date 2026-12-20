@@ -18,11 +18,8 @@ const {
 } = require('../electron/clip-studio.cjs');
 
 function executable(name) {
-  const candidates = [
-    process.env.FFMPEG_PATH,
-    process.env.FFPROBE_PATH,
-    name,
-  ].filter(Boolean);
+  const override = name === 'ffmpeg' ? process.env.FFMPEG_PATH : process.env.FFPROBE_PATH;
+  const candidates = [override, name].filter(Boolean);
   for (const candidate of candidates) {
     const probe = spawnSync(candidate, ['-version'], { encoding: 'utf8', windowsHide: true });
     if (!probe.error && probe.status === 0) return candidate;
