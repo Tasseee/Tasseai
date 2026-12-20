@@ -812,12 +812,16 @@ function assTime(seconds) {
   const centiseconds = Math.floor((value - Math.floor(value)) * 100);
   return hours + ':' + String(minutes).padStart(2, '0') + ':' + String(whole).padStart(2, '0') + '.' + String(centiseconds).padStart(2, '0');
 }
-function buildKaraokeAss(segments, start, end, ranges) {
+function buildKaraokeAss(segments, start, end, ranges, style = 'tiktok') {
   const list = Array.isArray(ranges) && ranges.length ? ranges : [{ start: 0, end: end - start }];
   const lines = [
     '[Script Info]', 'ScriptType: v4.00+', 'WrapStyle: 2', 'ScaledBorderAndShadow: yes', 'PlayResX: 1080', 'PlayResY: 1920', '',
     '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    'Style: Default,Arial,64,&H00FFFFFF,&H0000FFFF,&H00101018,&H80000000,-1,0,0,0,100,100,0,0,1,5,1,2,110,110,390,1', '',
+    ({
+      tiktok: 'Style: Default,Arial,64,&H00FFFFFF,&H0000FFFF,&H00101018,&H80000000,-1,0,0,0,100,100,0,0,1,5,1,2,110,110,390,1',
+      clean: 'Style: Default,Arial,56,&H00FFFFFF,&H0000E8FF,&H00101018,&H80000000,-1,0,0,0,100,100,0,0,1,3,1,2,100,100,320,1',
+      boxed: 'Style: Default,Arial,60,&H00FFFFFF,&H0000AAFF,&H00101018,&H900B0D14,-1,0,0,0,100,100,0,0,3,8,0,2,120,120,340,1',
+    })[Object.prototype.hasOwnProperty.call({ tiktok: 1, clean: 1, boxed: 1 }, style) ? style : 'tiktok'], '',
     '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
   ];
   let offset = 0;
@@ -1708,7 +1712,7 @@ class ClipStudioService {
         : clipSrt(job.segments, item.start, item.end);
       if (subtitles) await fs.writeFile(srtPath, subtitles, 'utf8');
       const assPath = path.join(folder, String(i + 1).padStart(2, '0') + '-captions.ass');
-      const assCaptions = burnSubtitles ? buildKaraokeAss(job.segments, item.start, item.end, pacing.ranges) : '';
+      const assCaptions = burnSubtitles ? buildKaraokeAss(job.segments, item.start, item.end, pacing.ranges, subtitleStyle) : '';
       if (assCaptions) await fs.writeFile(assPath, assCaptions, 'utf8');
       const requestedSubtitleFilter = burnSubtitles && assCaptions ? buildSubtitleFilter(path.basename(assPath), subtitleStyle) : '';
       emit({ type: 'export-progress', message: 'Clip ' + (i + 1) + '/' + selected.length + ' wird in einem Durchgang geschnitten und gestaltet …' });
