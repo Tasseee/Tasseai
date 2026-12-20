@@ -70,7 +70,9 @@ function beginnerEventTitle(event) {
     ? 'Hat einen möglichen Fehler gefunden und verbessert den Vorschlag …'
     : event.status === 'pass' ? 'Die zusätzliche Prüfung ist abgeschlossen.' : 'Prüft die Änderung noch genauer …';
   if (event.type === 'proposal') return 'Eine Änderung ist bereit – du kannst sie jetzt prüfen.';
-  if (event.type === 'terminal_proposal') return 'Ein Test steht bereit. Du entscheidest, ob er gestartet wird.';
+  if (event.type === 'terminal_started') return 'Führt den freigegebenen Test-/Build-Befehl aus …';
+  if (event.type === 'terminal_result') return event.exitCode === 0 ? 'Der automatische Test-/Build-Lauf war erfolgreich.' : 'Der automatische Test-/Build-Lauf meldet einen Fehler; Tasse AI wertet die Ausgabe aus.';
+  if (event.type === 'terminal_proposal') return 'Ein Terminal-Befehl steht zur Einzelbestätigung bereit.';
   if (event.type === 'multiagent_progress') return event.role === 'Reviewer' ? 'Eine zweite KI-Prüfung läuft …' : 'Mehrere KI-Schritte arbeiten an deiner Aufgabe …';
   if (event.type === 'completion_review') return event.ready === false ? 'Tasse AI hat noch offene Anforderungen gefunden und arbeitet weiter …' : 'Prüft, ob alle Anforderungen wirklich erfüllt sind …';
   if (event.type === 'needs_attention') return 'Noch nicht fertig: ' + (event.summary || 'Weitere Arbeitsschritte sind offen.');
@@ -85,6 +87,8 @@ function agentActivityLabel(event) {
   if (event.type === 'search') return `Durchsuche das Projekt nach „${event.query}“`;
   if (event.type === 'file_read') return `Lese ${event.relativePath}`;
   if (event.type === 'completion_review') return 'Vergleicht alle Anforderungen mit den Änderungsvorschlägen';
+  if (event.type === 'terminal_started') return `Führe ${event.command} im Projektordner aus`;
+  if (event.type === 'terminal_result') return `${event.command}: ${event.exitCode === 0 ? 'erfolgreich' : 'Fehler · Exit ' + (event.exitCode ?? 'unbekannt')}`;
   if (event.type === 'needs_attention') return 'Aufgabe noch offen – Abschlussprüfung fehlt';
   if (event.type === 'self_review') {
     if (event.status === 'revise') return `Review hat Punkte gefunden – ${event.relativePath} wird überarbeitet`;
@@ -671,6 +675,8 @@ export default function CodingView({ health }) {
                     : event.type === 'file_read' ? <div><strong>Datei gelesen</strong><small>{event.relativePath} · {event.bytes.toLocaleString()} Bytes{event.startLine ? ` · Zeilen ${event.startLine}–${event.endLine}/${event.totalLines}` : ''}{event.complete ? ' · vollständig' : ' · Ausschnitt'}</small></div>
                     : event.type === 'proposal' ? <div><strong>Änderung vorgeschlagen</strong><small>{event.proposal.relativePath}{event.review?.status ? ` · Review: ${event.review.status}` : ''}</small></div>
                     : event.type === 'self_review' ? <div><strong>Unabhängiger Code-Review · {({ pass: 'bestanden', revise: 'Korrektur nötig', uncertain: 'unsicher', unavailable: 'nicht verfügbar', needs_manual_review: 'manuelle Prüfung nötig' })[event.status] || event.status}</strong><p>{event.relativePath}: {event.summary}</p>{event.issues?.map((issue, issueIndex) => <small key={issueIndex}>[{issue.severity}] {issue.description} – {issue.recommendation}</small>)}</div>
+                    : event.type === 'terminal_started' ? <div><strong>Automatischer Test-/Build-Lauf</strong><code>{event.command}</code><small>{event.cwdRelativePath} · feste Befehlsfreigabe · 5-Minuten-Zeitlimit</small></div>
+                    : event.type === 'terminal_result' ? <div><strong>{event.command} · {event.exitCode === 0 ? 'bestanden' : 'Fehler'}</strong><small>Exit-Code: {event.exitCode ?? 'unbekannt'}{event.timedOut ? ' · Zeitlimit erreicht' : ''}</small><pre className="auto-terminal-output">{(String(event.stdout || '') + '\n' + String(event.stderr || '')).slice(-6000)}</pre></div>
                     : event.type === 'terminal_proposal' ? <div><strong>Terminal-Vorschlag</strong><code>{event.proposal.command}</code><div className="terminal-actions"><button onClick={() => runTerminal(event.proposal)} disabled={busy}><Play size={12}/> Einzeln bestätigen</button><button onClick={() => discardTerminal(event.proposal)} disabled={busy}>Verwerfen</button></div></div>
                     : event.type === 'multiagent_progress' ? <div><strong>{event.role}: {event.status === 'started' ? 'arbeitet' : 'fertig'}</strong><p>{event.message}</p></div>
                     : event.type === 'multiagent_review' ? <div><strong>Reviewer-Bericht</strong><p>{event.review.summary}</p>{event.review.risks?.map((risk, riskIndex) => <small key={riskIndex}>Risiko: {risk}</small>)}{event.review.followUps?.map((item, followIndex) => <small key={`f-${followIndex}`}>Prüfen: {item}</small>)}</div>
