@@ -64,7 +64,7 @@ test('automatic model selection prefers reasoning-capable models for chat and co
   const { chooseChatModel, chooseAgentModel } = await import('../src/utils/model-selection.mjs');
   const installed = ['llava:7b', 'qwen2.5-coder:3b', 'qwen3:4b', 'qwen3:8b'];
   assert.equal(chooseChatModel(installed), 'qwen3:8b');
-  assert.equal(chooseAgentModel('auto', installed), 'qwen2.5-coder:3b');
+  assert.equal(chooseAgentModel('auto', installed), 'qwen3:8b');
   assert.equal(chooseAgentModel('qwen2.5-coder:3b', installed), 'qwen2.5-coder:3b');
 });
 
