@@ -2380,13 +2380,14 @@ class ClipStudioService {
       const missingSubtitleFilter = error => /No such filter|Unknown filter|subtitles.*not found|libass|ass filter/i.test(String(error && error.message || error));
       let rendered = false;
       let cameraOverlayApplied = false;
+      let smartReframeApplied = false;
       let burnedInSubtitles = false;
+      const subjectCenter = format !== 'original'
+        ? aggregateSubjectCenter(job.subjectObservations, item.start, item.end) : null;
 
       for (let attempt = 0; attempt < 3 && !rendered; attempt += 1) {
         const subtitleFilter = useBurnedSubtitles ? requestedSubtitleFilter : '';
         const sourceVideo = pacingFilter ? '[vbase]' : '[0:v]';
-        const subjectCenter = format !== 'original'
-          ? aggregateSubjectCenter(job.subjectObservations, item.start, item.end) : null;
         const graphParts = [];
         if (pacingFilter) graphParts.push(pacingFilter);
         let finalVideoLabel = '[v]';
@@ -2401,6 +2402,7 @@ class ClipStudioService {
           );
           graphParts.push(smartCameraFilter || regularOutputFilter);
           cameraOverlayApplied = Boolean(smartCameraFilter);
+          smartReframeApplied = Boolean(subjectCenter && !smartCameraFilter);
         } else {
           const filters = [
             buildMotionFilter(job.video.width, job.video.height, zoomPreset, effectiveFrameRate),
@@ -2493,7 +2495,7 @@ class ClipStudioService {
         brollAtSeconds, brollBeatSynced, beatGrid: musicBeatGrid ? { bpm: musicBeatGrid.bpm, confidence: musicBeatGrid.confidence } : null,
         wordAlignmentSource: job.wordAlignmentSource, assFileName: assCaptions ? path.basename(assPath) : null,
         jumpCutsApplied: Boolean(pacing.cutCount), jumpCutCount: pacing.cutCount, removedSilenceSeconds: pacing.removedSeconds,
-        smartReframeApplied: Boolean(subjectCenter && format !== 'original' && !smartCameraFilter),
+        smartReframeApplied,
         fileName: path.basename(videoPath), coverFileName: path.basename(coverPath),
         coverSource: typeof item.coverTime === 'number' && Number.isFinite(item.coverTime) ? 'visual-highlight' : 'clip-still',
         coverAtSeconds: coverAt,
