@@ -1357,6 +1357,7 @@ function buildTikTokPostGuide(clips, context = null, mediaCredits = []) {
     mediaCredits.forEach((asset, index) => {
       lines.push(
         String(index + 1) + '. ' + safe(asset.title || 'Mediendatei'),
+        '   Datei: ' + safe(asset.fileName || ''),
         '   Verwendung: ' + safe(asset.kind || 'Medium'),
         '   Urheber: ' + safe(asset.creator || 'Unbekannt'),
         '   Lizenz: ' + safe(asset.license || 'Unbekannt') + (asset.licenseVersion ? ' ' + safe(asset.licenseVersion) : ''),
@@ -2285,7 +2286,7 @@ class ClipStudioService {
         musicDownload = await this.downloadCatalogAsset(musicId, folder);
         downloadedAssets.set(musicId, musicDownload);
         musicAsset = musicDownload.asset;
-        mediaCredits.push({ kind: 'Musik', ...musicAsset });
+        mediaCredits.push({ kind: 'Musik', fileName: musicDownload.fileName, ...musicAsset });
       } catch (error) {
         musicWarning = 'Die ausgewählte Musik konnte nicht geladen werden: ' + (error.message || 'Unbekannter Fehler');
         emit({ type: 'warning', message: musicWarning });
@@ -2324,7 +2325,7 @@ class ClipStudioService {
           brollDownload = downloadedAssets.get(brollId) || await this.downloadCatalogAsset(brollId, folder);
           downloadedAssets.set(brollId, brollDownload);
           if (!mediaCredits.some(asset => asset.id === brollDownload.asset.id)) {
-            mediaCredits.push({ kind: 'B-Roll · ' + item.title, ...brollDownload.asset });
+            mediaCredits.push({ kind: 'B-Roll · ' + item.title, fileName: brollDownload.fileName, ...brollDownload.asset });
           }
         } catch (error) {
           brollWarning = 'B-Roll für „' + item.title + '“ konnte nicht geladen werden: ' + (error.message || 'Unbekannter Fehler');
@@ -2490,8 +2491,10 @@ class ClipStudioService {
         cameraOverlayApplied, cameraOverlayWarning, cameraLocation: cameraOverlayApplied ? cameraInset?.location || null : null,
         burnedInSubtitles, subtitleWarning, musicApplied: Boolean(musicDownload), musicWarning,
         musicTitle: musicAsset?.title || null, musicLicense: musicAsset?.license || null, musicSourceUrl: musicAsset?.sourceUrl || null,
+        musicFileName: musicDownload?.fileName || null,
         brollApplied: Boolean(brollDownload), brollWarning, brollTitle: brollDownload?.asset?.title || null,
         brollLicense: brollDownload?.asset?.license || null, brollSourceUrl: brollDownload?.asset?.sourceUrl || null,
+        brollFileName: brollDownload?.fileName || null,
         brollAtSeconds, brollBeatSynced, beatGrid: musicBeatGrid ? { bpm: musicBeatGrid.bpm, confidence: musicBeatGrid.confidence } : null,
         wordAlignmentSource: job.wordAlignmentSource, assFileName: assCaptions ? path.basename(assPath) : null,
         jumpCutsApplied: Boolean(pacing.cutCount), jumpCutCount: pacing.cutCount, removedSilenceSeconds: pacing.removedSeconds,
@@ -2511,6 +2514,7 @@ class ClipStudioService {
       'Prüfe den Lizenzdatensatz und die Quelldatei vor Veröffentlichung erneut. Bei CC BY müssen Urheber, Lizenz und Änderungen korrekt angegeben werden.', '',
       ...mediaCredits.flatMap((asset, index) => [
         (index + 1) + '. ' + (asset.title || 'Mediendatei'),
+        'Datei: ' + (asset.fileName || ''),
         'Verwendung: ' + (asset.kind || 'Medium'),
         'Urheber: ' + (asset.creator || 'Unbekannt'),
         'Lizenz: ' + (asset.license || 'Unbekannt') + (asset.licenseVersion ? ' ' + asset.licenseVersion : ''),
