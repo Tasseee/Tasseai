@@ -13,6 +13,9 @@ test.before(async () => {
     shouldStartCodingTask,
     shouldStartImageGeneration,
     buildImagePrompt,
+    shouldAutoCreateWorkspace,
+    suggestProjectName,
+    isVisionModel,
   } = await import('../src/utils/chat-workflows.mjs'));
 });
 
@@ -40,4 +43,23 @@ test('erkennt Bildaufträge und ergänzt nur bekannte Stilvorgaben', () => {
   assert.equal(shouldStartImageGeneration('Burg im Sonnenuntergang', true), true);
   assert.equal(buildImagePrompt('Burg', 'anime'), 'Burg, polished anime illustration, expressive colors, clean line art');
   assert.equal(buildImagePrompt('Burg', 'unknown'), 'Burg');
+});
+
+test('erkennt neue Coding-Aufträge auch bei Tippfehlern in HTML', () => {
+  const prompt = 'Erstelle mir eine httml datei mache mir ein komplexes spiel';
+  assert.equal(shouldStartCodingTask(prompt, 'fast'), true);
+  assert.equal(shouldAutoCreateWorkspace(prompt), true);
+  assert.equal(shouldAutoCreateWorkspace('Fixe den Bug in meinem bestehenden Projekt'), false);
+  assert.equal(suggestProjectName(prompt), 'TasseAI-Spielprojekt');
+});
+test('erstellt neue Projektordner für Apps, Spiele und Websites, aber nicht für bestehende Projekte', () => {
+  assert.equal(shouldAutoCreateWorkspace('Baue eine neue Website von Grund auf'), true);
+  assert.equal(shouldAutoCreateWorkspace('Schreibe eine HTML-Datei'), true);
+  assert.equal(shouldAutoCreateWorkspace('Erstelle eine neue Datei in diesem Projekt'), false);
+  assert.equal(suggestProjectName('Schreibe eine HTML-Website'), 'TasseAI-Website');
+});
+test('erkennt lokale Vision-Modelle für importierte Bilder', () => {
+  assert.equal(isVisionModel('qwen2.5vl:3b'), true);
+  assert.equal(isVisionModel('llava:7b'), true);
+  assert.equal(isVisionModel('qwen3:8b'), false);
 });

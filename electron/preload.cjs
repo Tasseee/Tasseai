@@ -45,6 +45,8 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   updatePreview: (workspaceId, relativePath, content) => ipcRenderer.invoke('tasse:preview:update', workspaceId, relativePath, content),
   stopPreview: (workspaceId) => ipcRenderer.invoke('tasse:preview:stop', workspaceId),
   pickWorkspace: () => ipcRenderer.invoke('tasse:workspace:pick'),
+  createDefaultWorkspace: (name) => ipcRenderer.invoke('tasse:workspace:create-default', name),
+  pickChatFiles: () => ipcRenderer.invoke('tasse:file:pick-import'),
   recentWorkspaces: () => ipcRenderer.invoke('tasse:workspace:recent'),
   getTree: (id) => ipcRenderer.invoke('tasse:workspace:tree', id),
   readFile: (id, rel) => ipcRenderer.invoke('tasse:workspace:read', id, rel),

@@ -66,6 +66,7 @@ class ImageGenService {
   constructor(options = {}) {
     this.fetchImpl = options.fetchImpl || globalThis.fetch;
     this.localBase = options.localBase || LOCAL;
+    this.localCandidates = [...new Set(options.localCandidates || [this.localBase, 'http://127.0.0.1:7861', 'http://127.0.0.1:7862'])];
     this.timeoutMs = clampInteger(options.timeoutMs, 1000, 180000, 180000);
     this.active = null;
   }
@@ -96,16 +97,21 @@ class ImageGenService {
   }
 
   async status() {
-    try {
-      const response = await this.fetchWithTimeout(
-        this.localBase + '/sdapi/v1/progress',
-        { method: 'GET' },
-        1500,
-      );
-      return { local: response.ok, endpoint: this.localBase };
-    } catch {
-      return { local: false, endpoint: this.localBase };
+    const checks = await Promise.allSettled(this.localCandidates.map(async endpoint => {
+      const response = await this.fetchWithTimeout(endpoint + '/sdapi/v1/progress', { method: 'GET' }, 900);
+      return response.ok ? endpoint : null;
+    }));
+    const available = checks.find(result => result.status === 'fulfilled' && result.value);
+    if (available) {
+      this.localBase = available.value;
+      return { local: true, endpoint: this.localBase, provider: 'Stable Diffusion WebUI / Forge' };
     }
+    return {
+      local: false,
+      endpoint: this.localCandidates[0] || LOCAL,
+      provider: 'Stable Diffusion WebUI / Forge',
+      message: 'Kein lokaler Bildserver gefunden. Starte Forge oder Stable Diffusion WebUI mit aktivierter --api auf Port 7860, 7861 oder 7862.',
+    };
   }
 
   async generate(raw) {

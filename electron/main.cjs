@@ -10,6 +10,7 @@ const { ImageGenService } = require('./image-gen.cjs');
 const { ClipDownloadWatcher } = require('./download-watcher.cjs');
 const { YoutApiClient } = require('./yout-download.cjs');
 const { saveAssistantArtifact } = require('./artifacts.cjs');
+const { readChatFile } = require('./file-import.cjs');
 
 let mainWindow;
 let disposeIpc = () => {};
@@ -298,7 +299,7 @@ function registerIpc() {
   // Events are pushed only to the single trusted main window.
   const channels = [
     'tasse:ollama:health', 'tasse:ollama:models', 'tasse:chat:start', 'tasse:chat:cancel',
-    'tasse:workspace:pick', 'tasse:workspace:recent', 'tasse:workspace:tree', 'tasse:workspace:read',
+    'tasse:workspace:pick', 'tasse:workspace:create-default', 'tasse:workspace:recent', 'tasse:workspace:tree', 'tasse:workspace:read',
     'tasse:proposal:list', 'tasse:proposal:create', 'tasse:proposal:apply', 'tasse:proposal:discard', 'tasse:proposal:undo',
     'tasse:agent:start', 'tasse:agent:cancel', 'tasse:terminal:run', 'tasse:terminal:discard', 'tasse:open:ollama',
     'tasse:history:list', 'tasse:history:get', 'tasse:history:save', 'tasse:history:delete',
@@ -312,7 +313,7 @@ function registerIpc() {
     'tasse:clip:open-source-page', 'tasse:clip:analyze', 'tasse:clip:feedback', 'tasse:clip:cancel',
     'tasse:clip:yout-key:set', 'tasse:clip:yout-key:remove', 'tasse:clip:yout-usage-confirm', 'tasse:clip:yout-cancel',
     'tasse:clip:export', 'tasse:clip:auto-export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
-    'tasse:file:save', 'tasse:pc:permission-status', 'tasse:pc:set-approval-mode',
+    'tasse:file:save', 'tasse:file:pick-import', 'tasse:pc:permission-status', 'tasse:pc:set-approval-mode',
     'tasse:image:status', 'tasse:image:generate', 'tasse:image:cancel',
   ];
   for (const channel of channels) ipcMain.removeHandler(channel);
@@ -342,9 +343,23 @@ function registerIpc() {
   handle('tasse:chat:start', async (input) => {
     if (!input || typeof input !== 'object' || !Array.isArray(input.messages) || input.messages.length < 1 || input.messages.length > 100) throw new Error('Chat-Anfrage ist ungültig.');
     const model = requireText(input.model || 'qwen3:4b', 'Modell', 120);
+    let totalImageBytes = 0;
     const messages = input.messages.map(m => {
       if (!m || !['system','user','assistant'].includes(m.role) || typeof m.content !== 'string' || m.content.length > 100000) throw new Error('Ungültige Chat-Nachricht.');
-      return { role:m.role, content:m.content };
+      const message = { role:m.role, content:m.content };
+      if (m.images !== undefined) {
+        if (m.role !== 'user' || !Array.isArray(m.images) || m.images.length > 4) throw new Error('Bildanhänge in der Chat-Nachricht sind ungültig.');
+        const images = m.images.map(encoded => {
+          if (typeof encoded !== 'string' || encoded.length > 11200000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Ein Bildanhang enthält ungültige Daten oder überschreitet 8 MB.');
+          const bytes = Buffer.from(encoded, 'base64');
+          if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error('Ein Bildanhang überschreitet 8 MB.');
+          totalImageBytes += bytes.length;
+          if (totalImageBytes > 16 * 1024 * 1024) throw new Error('Bildanhänge überschreiten zusammen 16 MB.');
+          return encoded;
+        });
+        if (images.length) message.images = images;
+      }
+      return message;
     });
     const mode = ['fast', 'think', 'research', 'coding', 'security'].includes(input.mode) ? input.mode : 'fast';
     const pcActionsRequested = input.pcActionsRequested === true;
@@ -373,6 +388,26 @@ function registerIpc() {
     if(result.canceled || !result.filePaths[0]) return null;
     const chosen = await workspaces.register(result.filePaths[0]);
     await saveHistory({ path:result.filePaths[0], id:chosen.id, displayName:chosen.displayName, openedAt:Date.now() });
+    return chosen;
+  });
+  handle('tasse:workspace:create-default', async rawName => {
+    const requested = typeof rawName === 'string' ? rawName : '';
+    const safeName = requested.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9 _-]/g, '').trim().replace(/[\\s_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)
+      || 'TasseAI-Projekt';
+    const baseDirectory = path.join(app.getPath('documents'), 'Tasse AI Projekte');
+    await fs.mkdir(baseDirectory, { recursive: true });
+    const baseRealPath = await fs.realpath(baseDirectory);
+    let projectPath = '';
+    for (let index = 1; index <= 100; index += 1) {
+      const suffix = index === 1 ? '' : '-' + index;
+      const candidate = path.join(baseRealPath, safeName + suffix);
+      try { await fs.mkdir(candidate, { recursive: false }); projectPath = candidate; break; }
+      catch (error) { if (error.code !== 'EEXIST') throw error; }
+    }
+    if (!projectPath) throw new Error('Es konnte kein freier Projektordner angelegt werden.');
+    const chosen = await workspaces.register(projectPath);
+    await saveHistory({ path:projectPath, id:chosen.id, displayName:chosen.displayName, openedAt:Date.now() });
     return chosen;
   });
   handle('tasse:workspace:recent', async () => (await readHistory()).map(({displayName,openedAt})=>({displayName,openedAt})));
@@ -556,6 +591,30 @@ function registerIpc() {
   handle('tasse:preview:update', async (workspaceId, relativePath, content) => previewService.update(requireText(workspaceId, 'Workspace-ID', 100), requireText(relativePath, 'HTML-Dateipfad', 1024), content));
   handle('tasse:preview:stop', async workspaceId => previewService.stop(requireText(workspaceId, 'Workspace-ID', 100)));
   handle('tasse:file:save', async input => saveAssistantArtifact(input, dialog, mainWindow, app.getPath('downloads')));
+  handle('tasse:file:pick-import', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Dateien an den Chat anhängen',
+      defaultPath: app.getPath('documents'),
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Alle Dateien', extensions: ['*'] }],
+    });
+    if (result.canceled || !result.filePaths.length) return [];
+    if (result.filePaths.length > 8) throw new Error('Bitte maximal 8 Dateien gleichzeitig auswählen.');
+    const attachments = [];
+    for (const filePath of result.filePaths) {
+      const imported = await readChatFile(filePath);
+      if (imported.kind === 'video') {
+        try {
+          const video = await clipStudio.inspectVideo(filePath);
+          attachments.push({ ...imported, duration: Number(video.duration) || 0 });
+        } catch { attachments.push(imported); }
+      } else attachments.push(imported);
+    }
+    const totalImageBytes = attachments.filter(item => item.kind === 'image')
+      .reduce((sum, item) => sum + Math.floor((item.base64 || '').length * 3 / 4), 0);
+    if (totalImageBytes > 16 * 1024 * 1024) throw new Error('Die ausgewählten Bilder sind zusammen größer als 16 MB. Bitte wähle weniger oder kleinere Bilder.');
+    return attachments;
+  });
   handle('tasse:image:status', async () => imageGen.status());
   handle('tasse:image:generate', async request => imageGen.generate(request));
   handle('tasse:image:cancel', async () => imageGen.cancel());

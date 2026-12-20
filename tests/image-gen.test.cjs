@@ -38,9 +38,10 @@ test('Status und Bildgenerierung verwenden ausschließlich Loopback', async () =
   assert.equal((await service.status()).local, true);
   const result = await service.generate({ prompt: 'a lighthouse', width: 512, height: 512 });
   assert.match(result, /^data:image\/png;base64,/);
-  assert.equal(calls[0].url, 'http://127.0.0.1:7860/sdapi/v1/progress');
-  assert.equal(calls[1].url, 'http://127.0.0.1:7860/sdapi/v1/txt2img');
-  const sent = JSON.parse(calls[1].options.body);
+  assert.ok(calls.some(call => call.url === 'http://127.0.0.1:7860/sdapi/v1/progress'));
+  const generationCall = calls.find(call => call.url.endsWith('/sdapi/v1/txt2img'));
+  assert.ok(generationCall);
+  const sent = JSON.parse(generationCall.options.body);
   assert.equal(sent.batch_size, 1);
   assert.equal(sent.prompt, 'a lighthouse');
 });
@@ -79,4 +80,20 @@ test('Abbrechen beendet den aktiven Auftrag', async () => {
   await assert.rejects(task, /Abgebrochen/);
   assert.equal(generationAborted, true);
   assert.equal(interrupted, true);
+});
+
+test('findet Forge oder Stable Diffusion automatisch auch auf alternativem lokalem Port', async () => {
+  const calls = [];
+  const service = new ImageGenService({
+    fetchImpl: async url => {
+      calls.push(url);
+      if (url.startsWith('http://127.0.0.1:7861/')) return new Response('{}', { status: 200 });
+      throw new TypeError('offline');
+    },
+  });
+  const status = await service.status();
+  assert.equal(status.local, true);
+  assert.equal(status.endpoint, 'http://127.0.0.1:7861');
+  assert.equal(status.provider, 'Stable Diffusion WebUI / Forge');
+  assert.equal(calls.length, 3);
 });
