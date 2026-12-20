@@ -190,7 +190,7 @@ test('coding agent clamps long-run limits, context and token budgets', async () 
   assert.equal(event.type, 'captured');
   assert.equal(event.request.maxSteps, 1000);
   assert.equal(event.request.maxDurationMs, 7200000);
-  assert.equal(event.request.contextLength, 131072);
+  assert.equal(event.request.contextLength, 262144);
   assert.equal(event.request.maxTokens, 32768);
 });
 
@@ -460,12 +460,16 @@ test('coding context and project-manifest reads scale with high-memory hardware 
   const modest = projectContextLimits(4096);
   const upgraded = projectContextLimits(65536);
   const extreme = projectContextLimits(131072);
+  const maximum = projectContextLimits(262144);
   assert.equal(modest.fileLimit, 6);
   assert.ok(upgraded.fileLimit >= 16);
   assert.ok(upgraded.budget > modest.budget * 10);
   assert.equal(extreme.fileLimit, 24);
   assert.equal(extreme.budget, 240000);
   assert.ok(extreme.excerptLimit > upgraded.excerptLimit);
+  assert.equal(maximum.fileLimit, 24);
+  assert.equal(maximum.budget, 240000);
+  assert.equal(maximum.excerptLimit, 16000);
 });
 
 test('agent message fitting uses the larger selected context instead of truncating at 150k characters', () => {

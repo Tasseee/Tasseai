@@ -1003,7 +1003,7 @@ function hasReadContentInContext(context, relativePath) {
 function clamp(value, min, max, fallback) { return Number.isFinite(value) ? Math.max(min, Math.min(max, Math.floor(value))) : fallback; }
 function projectContextLimits(contextLength) {
   const context = Math.max(4096, Math.min(262144, Math.floor(Number(contextLength) || 4096)));
-  return { budget: Math.max(12000, Math.min(630000, Math.floor(context * 2.4))),
+  return { budget: Math.max(12000, Math.min(240000, Math.floor(context * 2.4))),
     fileLimit: Math.max(6, Math.min(24, Math.ceil(context / 8192) * 2)),
     excerptLimit: Math.max(2200, Math.min(16000, Math.floor(context * 0.12))) };
 }
