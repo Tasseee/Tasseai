@@ -1070,28 +1070,60 @@ const SAFE_COMMANDS = {
   'python --version': { exe: 'python', args: ['--version'] },
 };
 function executeApprovedCommand(command, cwd, timeoutMs = 120000, signal = null) {
-  const entry = SAFE_COMMANDS[command]; if (!entry) throw new Error('Dieser Terminal-Befehl ist nicht freigegeben.');
-  return new Promise((resolve) => {
-    let child;
+  const entry = SAFE_COMMANDS[command];
+  if (!entry) throw new Error('Dieser Terminal-Befehl ist nicht freigegeben.');
+  return new Promise(resolve => {
+    let child = null;
+    let stdout = '';
+    let stderr = '';
+    let finished = false;
+    let timer = null;
+    const finish = result => {
+      if (finished) return;
+      finished = true;
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      resolve(result);
+    };
+    const onAbort = () => {
+      try { child?.kill(); } catch {}
+      finish({
+        exitCode: null,
+        stdout: stdout.slice(-20000),
+        stderr: (stderr + '\\nDurch Nutzerabbruch oder Laufzeitlimit gestoppt.').slice(-20000),
+        cancelled: true,
+      });
+    };
+    if (signal?.aborted) {
+      finish({ exitCode: null, stdout: '', stderr: 'Vor dem Start abgebrochen.', cancelled: true });
+      return;
+    }
     const cmd = process.platform === 'win32' ? `${entry.exe}.cmd` : entry.exe;
     if (process.platform === 'win32') {
       // Fixed allow-listed command/arguments only. No model-provided string is sent to cmd.exe.
       const quoted = entry.args.map(x => `"${x}"`).join(' ');
-      child = spawn('cmd.exe', ['/d','/s','/c', `${cmd} ${quoted}`], { cwd, windowsHide:true, shell:false });
-    } else child = spawn(entry.exe, entry.args, { cwd, windowsHide:true, shell:false });
-    let stdout='', stderr='', finished=false;
-    const finish=(result)=>{ if(finished)return; finished=true; clearTimeout(timer); signal?.removeEventListener('abort', onAbort); resolve(result); };
-    const onAbort = () => { try { child?.kill(); } catch {} finish({exitCode:null,stdout:stdout.slice(-20000),stderr:(stderr+'\nDurch Nutzerabbruch oder Laufzeitlimit gestoppt.').slice(-20000),cancelled:true}); };
-    if (signal?.aborted) { finish({exitCode:null,stdout:'',stderr:'Vor dem Start abgebrochen.',cancelled:true}); return; }
+      child = spawn('cmd.exe', ['/d', '/s', '/c', `${cmd} ${quoted}`], { cwd, windowsHide: true, shell: false });
+    } else {
+      child = spawn(entry.exe, entry.args, { cwd, windowsHide: true, shell: false });
+    }
     signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) { onAbort(); return; }
     const limit = clamp(timeoutMs, 5000, 300000, 120000);
-    const timer=setTimeout(()=>{ child.kill(); finish({exitCode:null,stdout:stdout.slice(-20000),stderr:(stderr+'\nZeitlimit erreicht.').slice(-20000),timedOut:true}); },limit);
-    child.stdout?.on('data',d=>{stdout=(stdout+d).slice(-20000);}); child.stderr?.on('data',d=>{stderr=(stderr+d).slice(-20000);});
-    child.on('error',e=>finish({exitCode:null,stdout,stderr:(stderr+'\n'+e.message).slice(-20000)}));
-    child.on('close',code=>finish({exitCode:code,stdout,stderr}));
+    timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      finish({
+        exitCode: null,
+        stdout: stdout.slice(-20000),
+        stderr: (stderr + '\\nZeitlimit erreicht.').slice(-20000),
+        timedOut: true,
+      });
+    }, limit);
+    child.stdout?.on('data', data => { stdout = (stdout + data).slice(-20000); });
+    child.stderr?.on('data', data => { stderr = (stderr + data).slice(-20000); });
+    child.on('error', error => finish({ exitCode: null, stdout, stderr: (stderr + '\\n' + error.message).slice(-20000) }));
+    child.on('close', code => finish({ exitCode: code, stdout, stderr }));
   });
 }
-
 
 const BLOCKED_PC_COMMANDS = [
   { pattern: /(?:^|[;&|]\s*)(?:remove-item|del|erase|rd|rmdir|rm)\s+[^\r\n]*(?:-recurse|-r(?:\s|$)|-rf\b|\/s(?:\s|$))/i, reason: 'rekursives Löschen' },
