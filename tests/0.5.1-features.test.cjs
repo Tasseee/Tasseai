@@ -19,7 +19,7 @@ test('first-run setup wizard checks Ollama, models, clip tools and hardware', ()
   assert.match(wizard, /window\.tasse\.clipStatus\(\)/);
   assert.match(wizard, /window\.tasse\.hardware\(\)/);
   assert.match(wizard, /health\?\.models/);
-  assert.match(wizard, /Video-Clips öffnen/);
+  assert.match(wizard, /Video-Werkzeuge in Einstellungen/);
   assert.match(wizard, /Modell einrichten/);
 });
 
@@ -115,4 +115,25 @@ test('automatic clip export requires native approval before writing output files
   const main = read('electron/main.cjs');
   assert.match(main, /title: 'Clips automatisch exportieren\?'/);
   assert.match(main, /if \(!approved\) return \{ cancelled: true \};[\s\S]*clipStudio\.exportClips/);
+});
+
+
+test('hardware settings show safe recommendations and larger local coding models', () => {
+  const settings = read('src/views/SettingsView.jsx');
+  const hardware = read('electron/features.cjs');
+  assert.match(settings, /Empfehlung übernehmen/);
+  assert.match(settings, /qwen3-coder-next:latest/);
+  assert.match(settings, /qwen3-coder:30b/);
+  assert.match(settings, /qwen3.8:27b/);
+  assert.match(hardware, /suggestedMaxTokens/);
+  assert.match(hardware, /ramFreeGiB/);
+});
+
+test('the hidden clip tools are opened from settings, not exposed as a main navigation item', () => {
+  const app = read('src/App.jsx');
+  const settings = read('src/views/SettingsView.jsx');
+  assert.match(app, /label: 'Chat'/);
+  assert.match(app, /label: 'Einstellungen'/);
+  assert.match(settings, /onClick=\{onOpenClips\}/);
+  assert.doesNotMatch(app.slice(app.indexOf('const NAV_ITEMS = ['), app.indexOf('];', app.indexOf('const NAV_ITEMS = ['))), /clips|coding/);
 });

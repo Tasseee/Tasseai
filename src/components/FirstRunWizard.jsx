@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Coffee, HardDrive, Mic, RefreshCw, ShieldCheck, X } from 'lucide-react';
 
-export default function FirstRunWizard({ health, onOpenSettings, onOpenClips, onDismiss }) {
+export default function FirstRunWizard({ health, onOpenSettings, onDismiss }) {
   const [clipStatus, setClipStatus] = useState(null);
   const [hardware, setHardware] = useState(null);
   const [checking, setChecking] = useState(false);
@@ -86,7 +86,7 @@ export default function FirstRunWizard({ health, onOpenSettings, onOpenClips, on
           <div className={clipStatus?.ready ? 'setup-check-row ready' : 'setup-check-row'}>
             <span/>
             <div><strong>{clipStatus?.ready ? 'Video-Werkzeuge sind startklar' : 'Video-Werkzeuge brauchen noch Einrichtung'}</strong><small>{clipStatus?.ready ? 'FFmpeg, FFprobe und Whisper sind eingerichtet.' : missingTools + ' Werkzeug(e) fehlen möglicherweise. Du kannst die Programmdateien im Bereich Video-Clips auswählen.'}</small></div>
-            {!clipStatus?.ready && <button onClick={onOpenClips}>Video-Clips öffnen</button>}
+            {!clipStatus?.ready && <button onClick={onOpenSettings}>Video-Werkzeuge in Einstellungen</button>}
           </div>
           <div className="setup-check-row ready">
             <span/>

@@ -146,7 +146,7 @@ export default function App() {
 
       <main className="app-main">
         <div style={{ display: page === 'chat' ? 'contents' : 'none' }} aria-hidden={page !== 'chat'}>
-          <ErrorBoundary><ChatView health={health} onOpenSettings={() => setPage('settings')} onOpenClips={() => setPage('clips')}/></ErrorBoundary>
+          <ErrorBoundary><ChatView health={health} onOpenSettings={() => setPage('settings')} onOpenClips={() => setPage('settings')}/></ErrorBoundary>
         </div>
         <div style={{ display: page === 'coding' ? 'contents' : 'none' }} aria-hidden={page !== 'coding'}>
           <ErrorBoundary><CodingView health={health}/></ErrorBoundary>
@@ -155,12 +155,12 @@ export default function App() {
           <ErrorBoundary><ClipStudioView health={health}/></ErrorBoundary>
         </div>
         <div style={{ display: page === 'settings' ? 'contents' : 'none' }} aria-hidden={page !== 'settings'}>
-          <ErrorBoundary><SettingsView health={health} onRefresh={refresh} onOpenSetup={() => setShowSetup(true)}/></ErrorBoundary>
+          <ErrorBoundary><SettingsView health={health} onRefresh={refresh} onOpenSetup={() => setShowSetup(true)} onOpenClips={() => setPage('clips')}/></ErrorBoundary>
         </div>
       </main>
       <div className="app-version">TASSE AI <span>•</span> PRIVATE · LOCAL AI STUDIO</div>
       {commandOpen && <CommandPalette items={NAV_ITEMS} onClose={() => setCommandOpen(false)} onNavigate={setPage}/>}
-      {showSetup && <FirstRunWizard health={health} onDismiss={dismissSetup} onOpenSettings={() => openSetupPage('settings')} onOpenClips={() => openSetupPage('clips')}/>}
+      {showSetup && <FirstRunWizard health={health} onDismiss={dismissSetup} onOpenSettings={() => openSetupPage('settings')}/>}
     </div>
   );
 }

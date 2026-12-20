@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Cpu, Download, FileUp, HardDrive, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, Wifi, WifiOff, XCircle } from 'lucide-react';
+import { CheckCircle2, Cpu, Download, FileUp, HardDrive, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
 
 const MODEL_NAME = 'qwen3:4b';
 const MODEL_CATALOG = [
@@ -14,7 +14,7 @@ const MODEL_CATALOG = [
   { name: 'qwen3-coder-next:latest', title: 'Qwen3-Coder-Next', purpose: 'Großes Agent-Coding-Modell; nur mit sehr viel freiem Speicher sinnvoll', size: 'ca. 52 GB', tier: 'ultra' },
 ];
 
-export default function SettingsView({ health, onRefresh, onOpenSetup }) {
+export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenClips }) {
   const [context, setContext] = useState(localStorage.getItem('tasse.context') || '4096');
   const [maxTokens, setMaxTokens] = useState(localStorage.getItem('tasse.maxTokens') || '4096');
   const [pulling, setPulling] = useState(null);
@@ -143,6 +143,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
       <header className="page-topbar">
         <div><div className="eyebrow">KONFIGURATION</div><h1>Einstellungen</h1><p className="topbar-subtitle">Lokale Modelle, Kontext, Hardware und Tasse-AI-Werkzeuge.</p></div>
         <div className="topbar-actions">
+          <button className="secondary-button" onClick={onOpenClips}><Video size={13}/> Video-Werkzeuge</button>
           <button className="secondary-button" onClick={onOpenSetup}><ShieldCheck size={13}/> Einrichtungs-Assistent</button>
           <button className="secondary-button" onClick={onRefresh}><RefreshCw size={13}/> Status aktualisieren</button>
         </div>
