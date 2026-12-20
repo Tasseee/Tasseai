@@ -1249,6 +1249,6 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
   }} disabled={voiceMode} title="Einmalige lokale Spracheingabe"><Mic size={14}/>Sprechen</button>
   <button type="button" className={`subtle-button voice-button voice-mode-button ${voiceMode ? 'active' : ''}`} onClick={toggleVoiceMode} disabled={busy && !voiceMode} title="Sprachgespräch starten oder beenden"><Mic size={14}/>{voiceMode ? (listening ? 'Hört zu …' : busy ? 'Antwortet …' : 'Sprachgespräch aktiv') : 'Sprachgespräch'}</button>
 </>}{busy ? <button type="button" className="send-button stop-button" onClick={stop}><Square size={14} fill="currentColor"/> Stoppen</button> : <button className="send-button" disabled={(!input.trim() && !chatAttachments.length) || busy || (!imageMode && (!connected || !modelAvailable))}><ArrowUp size={17}/></button>}</div></div></form>
-    <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Spracheingabe wird mit Whisper offline auf diesem PC transkribiert und danach gelöscht · Sprachausgabe nutzt die lokalen Systemstimmen.</div>
+    <div className="privacy-note"><Wifi size={12}/> Lokale KI-Modelle · Freisprechen transkribiert Sprache mit Whisper offline auf diesem PC und löscht die Aufnahme danach · Sprachausgabe nutzt lokale Systemstimmen.</div>
   </section>;
 }
