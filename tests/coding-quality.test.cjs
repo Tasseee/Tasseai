@@ -8,6 +8,7 @@ const {
   parseAction,
   ACTION_SCHEMA,
   MAX_STEPS,
+  MAX_DURATION_MS,
   MAX_BATCH_PROPOSALS,
   selectProjectContextFiles,
   hasReadContentInContext,
@@ -160,7 +161,8 @@ test('coding agent supports bounded multi-file proposal batches', () => {
   assert.equal(batchSchema.properties.actions.minItems, 2);
   assert.equal(batchSchema.properties.actions.maxItems, MAX_BATCH_PROPOSALS);
   assert.equal(MAX_BATCH_PROPOSALS, 4);
-  assert.equal(MAX_STEPS, 248);
+  assert.equal(MAX_STEPS, 1000);
+  assert.equal(MAX_DURATION_MS, 7200000);
   const parsed = parseAction(JSON.stringify({
     tool: 'propose_batch',
     actions: [
@@ -170,6 +172,24 @@ test('coding agent supports bounded multi-file proposal batches', () => {
   }));
   assert.equal(parsed.tool, 'propose_batch');
   assert.deepEqual(parsed.actions.map(item => item.path), ['src/ui.js', 'src/logic.js']);
+});
+
+test('coding agent clamps long-run limits, context and token budgets', async () => {
+  const workspaces = { get: () => ({}) };
+  const agent = new AgentService(workspaces, {}, {});
+  agent.execute = async (runId, request, emit) => emit({ type: 'captured', runId, request });
+  const captured = new Promise(resolve => {
+    agent.start({
+      workspaceId: 'workspace-test', task: 'Prüfe das Projekt', maxSteps: 9000,
+      maxDurationMs: 99999999, contextLength: 999999, maxTokens: 999999,
+    }, resolve);
+  });
+  const event = await captured;
+  assert.equal(event.type, 'captured');
+  assert.equal(event.request.maxSteps, 1000);
+  assert.equal(event.request.maxDurationMs, 7200000);
+  assert.equal(event.request.contextLength, 131072);
+  assert.equal(event.request.maxTokens, 32768);
 });
 
 test('multi-file batches reject duplicate paths, unsupported actions and oversized groups', () => {
