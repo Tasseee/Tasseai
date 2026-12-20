@@ -244,3 +244,12 @@ test('upgrade refuses to mutate Ollama when Qwen3.8 has not been installed', { c
     assert.equal(mutationCalled, false);
   } finally { global.fetch = originalFetch; }
 });
+
+
+test('Qwen3.8 256K context is retained by the local conversation selector', async () => {
+  const { selectContextWindow } = await import('../src/utils/context-window.mjs');
+  const longPrompt = 'x'.repeat(700000);
+  const selected = selectContextWindow([{ role: 'user', content: longPrompt }], 262144);
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0].content.length, 700000);
+});
