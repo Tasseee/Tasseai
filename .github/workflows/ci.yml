@@ -56,7 +56,10 @@ jobs:
             throw 'FFprobe wurde nach der FFmpeg-Installation nicht gefunden.'
           }
           ffmpeg -version
-          ffmpeg -filters 2>&1 | Select-String -Pattern '\bass\b'
+          $filterOutput = ffmpeg -filters 2>&1
+          if (($filterOutput -join "`n") -notmatch '\bass\b') {
+            throw 'Die FFmpeg-Installation enthält keinen ASS/libass-Untertitelfilter.'
+          }
       - name: Run unit tests on Windows
         run: npm test
       - name: Build renderer on Windows
@@ -67,5 +70,5 @@ jobs:
         shell: pwsh
         run: |
           Get-ChildItem electron -Filter '*.cjs' | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw ('Syntaxfehler: ' + $_.Name) } }
-          Get-ChildItem scripts -Include '*.mjs','*.cjs' -File | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw ('Syntaxfehler: ' + $_.Name) } }
+          Get-ChildItem scripts -File | Where-Object { $_.Extension -in @('.mjs','.cjs') } | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw ('Syntaxfehler: ' + $_.Name) } }
           Get-ChildItem tests -Filter '*.test.cjs' | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw ('Syntaxfehler: ' + $_.Name) } }
