@@ -80,3 +80,32 @@ test('partial browser downloads are not handed to FFprobe before completion', as
   assert.ok(result, 'expected the final video to be imported after the partial file disappeared');
   assert.equal(result.provider, 'twitch');
 });
+
+
+test('download watcher falls back to directory polling when Windows fs.watch events are missed', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'tasse-download-poll-'));
+  let watcher;
+  t.after(async () => {
+    watcher?.stop();
+    await fs.rm(directory, { recursive: true, force: true });
+  });
+  let resolveComplete;
+  const completed = new Promise(resolve => { resolveComplete = resolve; });
+  watcher = new ClipDownloadWatcher({
+    directory,
+    watchFactory: () => ({ close() {}, on() { return this; } }),
+    inspectVideo: async filePath => ({ path: filePath, name: path.basename(filePath), duration: 180, width: 1280, height: 720 }),
+    onEvent: event => { if (event.type === 'complete') resolveComplete(event); },
+    pollIntervalMs: 15,
+    stableIntervalMs: 10,
+    stableChecks: 2,
+    minimumBytes: 16,
+    timeoutMs: 3000,
+  });
+  watcher.start('youtube');
+  const filePath = path.join(directory, 'poll-detected.mp4');
+  await fs.writeFile(filePath, Buffer.alloc(512, 7));
+  const result = await Promise.race([completed, pause(2000).then(() => null)]);
+  assert.ok(result, 'polling should detect the file when fs.watch does not emit');
+  assert.equal(result.video.path, filePath);
+});
