@@ -6,7 +6,7 @@ import { buildAgentTimeline } from '../utils/agent-timeline.mjs';
 import {
   Braces, Check, ChevronDown, ChevronRight, FileCode2, Folder, FolderOpen,
   FolderPlus, Play, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Sparkles, X,
-  GitBranch, Database, Monitor, AppWindow, Users, ExternalLink, Trash2,
+  GitBranch, Database, Monitor, AppWindow, Users, ExternalLink, Trash2, ScanSearch, CheckCheck,
 } from 'lucide-react';
 
 const EXT_LANG = {
@@ -147,6 +147,8 @@ export default function CodingView({ health }) {
   const [gitStatus, setGitStatus] = useState(null);
   const [gitDiff, setGitDiff] = useState('');
   const [gitLog, setGitLog] = useState('');
+  const [projectReport, setProjectReport] = useState(null);
+  const [scanBusy, setScanBusy] = useState(false);
   const [commitMessage, setCommitMessage] = useState('');
   const [toolBusy, setToolBusy] = useState(false);
   const activeRunRef = useRef(null);
@@ -212,6 +214,17 @@ export default function CodingView({ health }) {
     setProposals(saved);
   }, []);
 
+  const scanProject = useCallback(async () => {
+    if (!workspace || scanBusy) return;
+    setScanBusy(true); setError('');
+    try {
+      const report = await window.tasse.inspectWorkspace(workspace.id);
+      setProjectReport(report);
+      setNotice(`Projekt-Scan abgeschlossen: ${report.fileCount} Dateien, ${report.testFileCount} Testdateien und ${report.todoCount} TODO/FIXME-Markierungen.`);
+    } catch (e) { setError(e.message || 'Projekt-Scan fehlgeschlagen.'); }
+    finally { setScanBusy(false); }
+  }, [scanBusy, workspace]);
+
   const openFolder = useCallback(async () => {
     if (dirty && !window.confirm('Ungespeicherte Editoränderungen verwerfen und ein anderes Projekt öffnen?')) return;
     setBusy(true); setError(''); setNotice('');
@@ -219,7 +232,7 @@ export default function CodingView({ health }) {
       const chosen = await window.tasse.pickWorkspace();
       if (!chosen) return;
       if (workspace && preview) await window.tasse.stopPreview(workspace.id).catch(() => {});
-      setWorkspace(chosen); setSelected(null); setValue(''); setUndo([]); setEvents([]); setTermResults([]); setPreview(false); setPreviewUrl(''); setTreeQuery('');
+      setWorkspace(chosen); setSelected(null); setValue(''); setUndo([]); setEvents([]); setTermResults([]); setPreview(false); setPreviewUrl(''); setTreeQuery(''); setProjectReport(null);
       setEditingMemoryId(''); setMemoryDraft('');
       await refresh(chosen.id);
       const [savedMemory, status] = await Promise.all([window.tasse.listMemory(chosen.id), window.tasse.gitStatus(chosen.id)]);
@@ -272,6 +285,32 @@ export default function CodingView({ health }) {
     } catch (e) { setError(e.message || 'Änderung konnte nicht übernommen werden.'); }
     finally { setBusy(false); }
   }, [dirty, recordProjectActivity, refresh, selected, workspace]);
+
+
+  const applyAllProposals = useCallback(async () => {
+    if (!workspace || !proposals.length || busy) return;
+    if (dirty) {
+      setError('Speichere oder verwirf zuerst deine lokalen Editoränderungen.');
+      return;
+    }
+    setBusy(true); setError('');
+    try {
+      const result = await window.tasse.applyProposals(proposals.map(item => item.id));
+      if (result?.cancelled) return;
+      const applied = Array.isArray(result?.applied) ? result.applied : [];
+      const appliedIds = new Set(applied.map(item => item.proposalId));
+      setUndo(current => [...applied, ...current]);
+      setProposals(current => current.filter(item => !appliedIds.has(item.id)));
+      await refresh(workspace.id);
+      if (selected && applied.some(item => item.relativePath === selected.relativePath)) {
+        const file = await window.tasse.readFile(workspace.id, selected.relativePath);
+        setSelected(file); setValue(file.content);
+      }
+      recordProjectActivity({ type: 'Sammel-Freigabe', detail: applied.length + ' Dateien übernommen' });
+      setNotice(applied.length + ' Dateien gemeinsam übernommen. Für jede Datei ist ein eigener Undo-Eintrag verfügbar.');
+    } catch (e) { setError(e.message || 'Die Sammel-Freigabe ist fehlgeschlagen.'); }
+    finally { setBusy(false); }
+  }, [busy, dirty, proposals, recordProjectActivity, refresh, selected, workspace]);
 
   const discard = useCallback(async (proposal) => {
     try {
