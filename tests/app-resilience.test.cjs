@@ -79,3 +79,16 @@ test('first-run checks ignore stale async results after the wizard closes', () =
   assert.match(wizard, /requestId !== refreshSequenceRef\.current/);
   assert.match(wizard, /mountedRef\.current = false/);
 });
+
+
+test('user-facing navigation keeps one unified chat instead of separate code and clip pages', () => {
+  const app = read('src/App.jsx');
+  const nav = app.slice(app.indexOf('const NAV_ITEMS = ['), app.indexOf('];', app.indexOf('const NAV_ITEMS = [')) + 2);
+  assert.match(nav, /id: 'chat'/);
+  assert.match(nav, /id: 'settings'/);
+  assert.doesNotMatch(nav, /id: 'coding'/);
+  assert.doesNotMatch(nav, /id: 'clips'/);
+  // Hidden views stay mounted for setup and existing media-job cleanup, but are no longer navigation destinations.
+  assert.match(app, /<ErrorBoundary><CodingView/);
+  assert.match(app, /<ErrorBoundary><ClipStudioView/);
+});

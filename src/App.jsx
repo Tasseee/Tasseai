@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { markFirstRunComplete, normalizeHealthSnapshot, readLastPage, shouldShowFirstRun } from './utils/app-state.mjs';
-import { Activity, Code2, Coffee, Film, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
+import { Activity, Coffee, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
 import ChatView from './views/ChatView.jsx';
 import CodingView from './views/CodingView.jsx';
 import ClipStudioView from './views/ClipStudioView.jsx';
@@ -10,10 +10,8 @@ import CommandPalette from './components/CommandPalette.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 
 const NAV_ITEMS = [
-  { id: 'chat', label: 'Chat', description: 'Gespräche & Ideen', icon: MessageSquare },
-  { id: 'coding', label: 'Code-Hilfe', description: 'Websites, Spiele & Apps', icon: Code2 },
-  { id: 'clips', label: 'Video-Clips', description: 'TikTok & Shorts erstellen', icon: Film },
-  { id: 'settings', label: 'Einstellungen', description: 'Modelle & Hardware', icon: Settings },
+  { id: 'chat', label: 'Chat', description: 'Alle Aufgaben in einem Chat', icon: MessageSquare },
+  { id: 'settings', label: 'Einstellungen', description: 'Modelle & System', icon: Settings },
 ];
 
 function getBrowserStorage() {
@@ -148,7 +146,7 @@ export default function App() {
 
       <main className="app-main">
         <div style={{ display: page === 'chat' ? 'contents' : 'none' }} aria-hidden={page !== 'chat'}>
-          <ErrorBoundary><ChatView health={health} onOpenSettings={() => setPage('settings')}/></ErrorBoundary>
+          <ErrorBoundary><ChatView health={health} onOpenSettings={() => setPage('settings')} onOpenClips={() => setPage('clips')}/></ErrorBoundary>
         </div>
         <div style={{ display: page === 'coding' ? 'contents' : 'none' }} aria-hidden={page !== 'coding'}>
           <ErrorBoundary><CodingView health={health}/></ErrorBoundary>

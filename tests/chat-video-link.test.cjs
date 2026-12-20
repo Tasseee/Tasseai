@@ -4,8 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 let extractSupportedClipLink;
 let shouldStartClipWorkflow;
+let parseRequestedClipCount;
 test.before(async () => {
-  ({ extractSupportedClipLink, shouldStartClipWorkflow } = await import('../src/utils/video-link.mjs'));
+  ({ extractSupportedClipLink, shouldStartClipWorkflow, parseRequestedClipCount } = await import('../src/utils/video-link.mjs'));
 });
 
 test('extracts direct YouTube, Shorts, Twitch VOD and Twitch clip links', () => {
@@ -26,4 +27,15 @@ test('a pasted direct link starts the workflow; a contextual question needs clip
   assert.equal(shouldStartClipWorkflow(link, link), true);
   assert.equal(shouldStartClipWorkflow('Kannst du diesen Link erklären? ' + link, link), false);
   assert.equal(shouldStartClipWorkflow('Mach bitte TikTok-Clips aus ' + link, link), true);
+});
+
+
+test('parses the requested TikTok count from digits and German number words', () => {
+  assert.equal(parseRequestedClipCount('Mache 8 TikToks aus diesem Videolink', 5), 8);
+  assert.equal(parseRequestedClipCount('Erstelle acht TikToks daraus', 5), 8);
+  assert.equal(parseRequestedClipCount('Mach 12 Clips aus dem Video', 5), 12);
+  assert.equal(parseRequestedClipCount('Erstelle drei Shorts', 5), 3);
+  assert.equal(parseRequestedClipCount('Mach TikTok-Clips daraus', 5), 5);
+  assert.equal(parseRequestedClipCount('Erstelle 99 TikToks', 5), 20);
+  assert.equal(parseRequestedClipCount('Erstelle eins TikTok', 5), 1);
 });
