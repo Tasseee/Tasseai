@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   recentWorkspaces: () => ipcRenderer.invoke('tasse:workspace:recent'),
   getTree: (id) => ipcRenderer.invoke('tasse:workspace:tree', id),
   inspectWorkspace: (id) => ipcRenderer.invoke('tasse:workspace:inspect', id),
+  searchWorkspace: (id, query, options) => ipcRenderer.invoke('tasse:workspace:search', id, query, options),
   readFile: (id, rel) => ipcRenderer.invoke('tasse:workspace:read', id, rel),
   listProposals: (id) => ipcRenderer.invoke('tasse:proposal:list', id),
   createProposal: (id, rel, content, revision) => ipcRenderer.invoke('tasse:proposal:create', id, rel, content, revision),

@@ -250,34 +250,57 @@ class WorkspaceService {
   }
   async search(id, query, options = {}) {
     if (typeof query !== 'string' || !query.trim() || query.length > 240) throw new Error('Suchbegriff muss zwischen 1 und 240 Zeichen lang sein.');
-    const maxResults = Math.max(1, Math.min(Number(options.maxResults) || 60, 100));
-    const maxFiles = Math.max(1, Math.min(Number(options.maxFiles) || 900, 1500));
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    const stopWords = new Set(['der','die','das','den','dem','des','ein','eine','einer','eines','und','oder','ist','sind','mit','für','von','auf','wie','was','warum','bitte','kann','kannst','ich','du','the','and','for','with','from','this','that','what','how','why','please','could','would']);
+    const terms = [...new Set((normalizedQuery.match(/[\p{L}\p{N}_-]{2,}/gu) || []).filter(term => !stopWords.has(term)))].slice(0, 12);
+    if (!terms.length) throw new Error('Die Suchanfrage enthält keine ausreichenden Suchbegriffe.');
+    const maxResults = Math.max(1, Math.min(Number(options.maxResults) || 8, 12));
+    const maxFiles = Math.max(1, Math.min(Number(options.maxFiles) || 450, 700));
     const tree = await this.tree(id);
     const files = [];
     const collect = nodes => { for (const node of nodes) { if (node.kind === 'directory') collect(node.children || []); else files.push(node); } };
     collect(tree);
-    const needle = query.toLocaleLowerCase();
-    const matches = [];
+    const candidates = [];
     let scannedFiles = 0;
     let scannedBytes = 0;
     let truncated = false;
     for (const item of files) {
-      if (scannedFiles >= maxFiles || scannedBytes >= 8 * 1024 * 1024 || matches.length >= maxResults) { truncated = true; break; }
+      if (scannedFiles >= maxFiles || scannedBytes >= 6 * 1024 * 1024) { truncated = true; break; }
       if ((item.size || 0) > MAX_FILE_BYTES) continue;
       try {
         const file = await this.read(id, item.relativePath);
         scannedFiles += 1;
         scannedBytes += file.size;
         const lines = file.content.split(/\r?\n/);
+        const pathText = item.relativePath.toLocaleLowerCase();
+        const pathHits = terms.filter(term => pathText.includes(term)).length;
+        let best = null;
         for (let index = 0; index < lines.length; index += 1) {
-          if (lines[index].toLocaleLowerCase().includes(needle)) {
-            matches.push({ relativePath: file.relativePath, line: index + 1, text: lines[index].slice(0, 360) });
-            if (matches.length >= maxResults) { truncated = true; break; }
-          }
+          const start = Math.max(0, index - 1);
+          const end = Math.min(lines.length, index + 3);
+          const snippet = lines.slice(start, end).join('\n').slice(0, 1800);
+          const snippetLower = snippet.toLocaleLowerCase();
+          const hits = terms.filter(term => snippetLower.includes(term));
+          if (!hits.length) continue;
+          const coverage = hits.length / terms.length;
+          const exactPhrase = normalizedQuery.length > 3 && snippetLower.includes(normalizedQuery) ? 4 : 0;
+          const score = Math.round((coverage * 10 + pathHits * 1.35 + exactPhrase) * 100) / 100;
+          if (!best || score > best.score) best = {
+            relativePath: item.relativePath,
+            lineStart: start + 1,
+            lineEnd: end,
+            score,
+            matchedTerms: hits,
+            text: snippet,
+          };
         }
-      } catch { /* unreadable and binary files are skipped */ }
+        if (best) candidates.push(best);
+      } catch { /* unreadable, binary and protected files are skipped */ }
     }
-    return { query, matches, scannedFiles, totalFiles: files.length, truncated };
+    candidates.sort((a, b) => b.score - a.score || a.relativePath.localeCompare(b.relativePath));
+    const matches = candidates.slice(0, maxResults);
+    if (candidates.length > matches.length) truncated = true;
+    return { query, matches, scannedFiles, scannedBytes, totalFiles: files.length, truncated, ranking: 'token-coverage+path+phrase' };
   }
   async assertWritable(id, userPath) {
     if (isSecret(userPath)) throw new Error('Änderungen an Geheimnisdateien sind gesperrt.');

@@ -253,3 +253,18 @@ test('Qwen3.8 256K context is retained by the local conversation selector', asyn
   assert.equal(selected.length, 1);
   assert.equal(selected[0].content.length, 700000);
 });
+
+
+test('normal chat retrieves relevant local project files and workspace memory without treating them as instructions', () => {
+  const view = read('src/views/ChatView.jsx');
+  const main = read('electron/main.cjs');
+  const preload = read('electron/preload.cjs');
+  const service = read('electron/services.cjs');
+  assert.match(view, /searchWorkspace\(chatWorkspace\.id, prompt\.slice\(0, 240\)/);
+  assert.match(view, /listMemory\(chatWorkspace\.id\)/);
+  assert.match(view, /LOKALE PROJEKTREFERENZEN/);
+  assert.match(view, /Dateipfad und Zeilenbereich/);
+  assert.match(main, /tasse:workspace:search/);
+  assert.match(preload, /searchWorkspace:/);
+  assert.match(service, /ranking: 'token-coverage\+path\+phrase'/);
+});

@@ -299,7 +299,7 @@ function registerIpc() {
   // Events are pushed only to the single trusted main window.
   const channels = [
     'tasse:ollama:health', 'tasse:ollama:models', 'tasse:chat:start', 'tasse:chat:cancel',
-    'tasse:workspace:pick', 'tasse:workspace:create-default', 'tasse:workspace:recent', 'tasse:workspace:tree', 'tasse:workspace:read', 'tasse:workspace:inspect',
+    'tasse:workspace:pick', 'tasse:workspace:create-default', 'tasse:workspace:recent', 'tasse:workspace:tree', 'tasse:workspace:read', 'tasse:workspace:inspect', 'tasse:workspace:search',
     'tasse:proposal:list', 'tasse:proposal:create', 'tasse:proposal:apply', 'tasse:proposal:apply-many', 'tasse:proposal:discard', 'tasse:proposal:undo',
     'tasse:agent:start', 'tasse:agent:cancel', 'tasse:terminal:run', 'tasse:terminal:discard', 'tasse:open:ollama',
     'tasse:history:list', 'tasse:history:get', 'tasse:history:save', 'tasse:history:delete',
@@ -415,6 +415,11 @@ function registerIpc() {
   handle('tasse:workspace:tree', async id => workspaces.tree(requireText(id,'Workspace-ID',100)));
   handle('tasse:workspace:read', async (id, rel) => workspaces.read(requireText(id,'Workspace-ID',100),requireText(rel,'Dateipfad',1024)));
   handle('tasse:workspace:inspect', async id => workspaces.inspect(requireText(id, 'Workspace-ID', 100)));
+  handle('tasse:workspace:search', async (id, query, options) => workspaces.search(
+    requireText(id, 'Workspace-ID', 100),
+    requireText(query, 'Suchbegriff', 240),
+    options && typeof options === 'object' ? options : {},
+  ));
   handle('tasse:proposal:list', async id => proposals.list(id));
   handle('tasse:proposal:create', async (id, rel, content, revision) => proposals.propose(requireText(id,'Workspace-ID',100),requireText(rel,'Dateipfad',1024),content,revision));
   handle('tasse:proposal:apply', async rawId => {

@@ -25,7 +25,8 @@
     "react-dom": "19.2.0",
     "react-markdown": "10.1.0",
     "rehype-sanitize": "6.0.0",
-    "remark-gfm": "4.0.1"
+    "remark-gfm": "4.0.1",
+    "pdfjs-dist": "5.4.624"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "5.0.0",

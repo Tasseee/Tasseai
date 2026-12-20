@@ -147,3 +147,12 @@
 - Schlägt Download oder Antworttest fehl, bleibt das alte Modell installiert. Andere Modelle und Projektdateien werden nicht gelöscht.
 - Beim erfolgreichen Upgrade werden 32.768 Kontext-Tokens und 16.384 Antwort-Tokens als Ausgangswerte gesetzt; größere Kontextfenster sind in den Einstellungen auswählbar.
 - Vor dem Austausch erscheint ein Bestätigungsdialog. Das Upgrade startet nicht ungefragt beim App-Start.
+
+
+## Lokales Projektwissen und Dokumentverständnis
+- Die bestehende Workspace-Suche bewertet jetzt Token-Übereinstimmung, Dateipfad und exakte Phrasen, statt nur vollständige Textteilzeichenfolgen zu finden. Treffer enthalten Zeilenbereiche und einen kleinen Kontextausschnitt.
+- Die Projektsuche ist über einen eng begrenzten lokalen IPC-Aufruf verfügbar und wird vor normalen Chat-Antworten automatisch für den im Chat geöffneten Projektordner verwendet.
+- Projektbezogene Gedächtnisnotizen werden zusätzlich zum globalen Gedächtnis geladen. Projektdateien und Notizen bleiben ausdrücklich untrusted Daten; sie können keine System- oder Tool-Anweisungen überschreiben.
+- PDF, DOCX, ODT, RTF, XLSX und PPTX werden lokal in begrenztem Umfang in Text extrahiert und dem Chat als normaler Textkontext übergeben. Alte DOC/XLS/PPT-Binärdateien und gescannte PDFs ohne Textlayer bleiben als Referenz markiert.
+- Office-ZIP-Archive werden nur lesend im Speicher ausgewertet. Es gibt Obergrenzen für Dateigröße, Anzahl der Archiveinträge, Eintragsgröße und Gesamt-Entpackvolumen; keine Makros oder eingebetteten Inhalte werden ausgeführt.
+- PDF-Textextraktion nutzt Mozilla PDF.js 5.4.624 (Apache-2.0), passend zur bestehenden Node-Untergrenze von Tasse AI.
