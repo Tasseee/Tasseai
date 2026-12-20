@@ -8,6 +8,7 @@ import SettingsView from './views/SettingsView.jsx';
 import FirstRunWizard from './components/FirstRunWizard.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
+import IntroSplash from './components/IntroSplash.jsx';
 
 const NAV_ITEMS = [
   { id: 'chat', label: 'Chat', description: 'Alle Aufgaben in einem Chat', icon: MessageSquare },
@@ -32,6 +33,8 @@ export default function App() {
   const [health, setHealth] = useState({ ok: false, models: [] });
   const [showSetup, setShowSetup] = useState(getSetupVisibility);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [showIntro, setShowIntro] = useState(true);
+  const [healthChecked, setHealthChecked] = useState(false);
   const healthCheckInFlight = useRef(false);
   const mountedRef = useRef(false);
 
@@ -46,8 +49,11 @@ export default function App() {
       if (mountedRef.current) setHealth(normalizeHealthSnapshot(null));
     } finally {
       healthCheckInFlight.current = false;
+      if (mountedRef.current) setHealthChecked(true);
     }
   }, []);
+
+  const dismissIntro = useCallback(() => setShowIntro(false), []);
 
   const dismissSetup = useCallback(() => {
     markFirstRunComplete(getBrowserStorage());
@@ -161,6 +167,13 @@ export default function App() {
       <div className="app-version">TASSE AI <span>•</span> PRIVATE · LOCAL AI STUDIO</div>
       {commandOpen && <CommandPalette items={NAV_ITEMS} onClose={() => setCommandOpen(false)} onNavigate={setPage}/>}
       {showSetup && <FirstRunWizard health={health} onDismiss={dismissSetup} onOpenSettings={() => openSetupPage('settings')}/>}
+      {showIntro && <IntroSplash
+        lines={healthChecked
+          ? ['TASSE AI Oberfläche geladen', health.ok ? `${health.models.length} lokale Modelle erkannt` : 'Lokaler KI-Dienst nicht verbunden']
+          : ['Oberfläche wird geladen', 'Lokale KI wird geprüft']}
+        ready={healthChecked}
+        onDone={dismissIntro}
+      />}
     </div>
   );
 }
