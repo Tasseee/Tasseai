@@ -8,6 +8,7 @@ const path = require('node:path');
 const {
   parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
   visualSampleInterval, createVisualCandidates, sampleTranscriptForContext, snapClipToSpeech, selectDiverseCandidates, applyRankingFactors, buildSubtitleFilter, buildVerticalFilter, wrapSubtitleBlocks, buildTikTokPostGuide,
+  createPacingEditList, buildPacingFilterComplex, clipSrtWithCuts, buildKaraokeAss, parseSceneChanges,
   scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave
 } = require('../electron/clip-studio.cjs');
 
@@ -328,4 +329,57 @@ test('WAV analyser extracts local one-second RMS and peak buckets from mono PCM'
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+
+test('pacing edit list removes long transcript pauses but retains short pauses and enough context', () => {
+  const result = createPacingEditList([
+    { start: 0, end: 2, text: 'Erster Satz.' },
+    { start: 6, end: 8, text: 'Zweiter Satz.' },
+    { start: 10, end: 12, text: 'Dritter Satz.' },
+  ], 0, 15);
+  assert.equal(result.cutCount, 1);
+  assert.ok(result.removedSeconds > 3.5 && result.removedSeconds < 4);
+  assert.equal(result.ranges.length, 2);
+  assert.ok(result.ranges[0].end > 2);
+  assert.ok(result.ranges[1].start < 6);
+  assert.equal(createPacingEditList([
+    { start: 0, end: 2, text: 'Satz eins.' },
+    { start: 3, end: 5, text: 'Satz zwei.' },
+  ], 0, 8).cutCount, 0, 'short natural pauses stay untouched');
+});
+
+test('pacing FFmpeg graph concatenates video and audio on one synchronized timeline', () => {
+  const graph = buildPacingFilterComplex([{ start: 0, end: 2 }, { start: 4, end: 7 }]);
+  assert.match(graph, /\[0:v\]trim=start=0\.000:end=2\.000/);
+  assert.match(graph, /\[0:a\]atrim=start=4\.000:end=7\.000/);
+  assert.match(graph, /concat=n=2:v=1:a=1\[vbase\]\[abase\]/);
+});
+
+test('subtitle timestamps follow the edited timeline after pause removal', () => {
+  const srt = clipSrtWithCuts([
+    { start: 0, end: 2, text: 'Erster Teil.' },
+    { start: 6, end: 8, text: 'Zweiter Teil.' },
+  ], 0, 10, [{ start: 0, end: 2.14 }, { start: 5.86, end: 10 }]);
+  assert.match(srt, /00:00:00,000 --> 00:00:02,000/);
+  assert.match(srt, /00:00:02,140 --> 00:00:04,280/);
+});
+
+test('karaoke ASS subtitles create timed word highlights and valid ASS event sections', () => {
+  const ass = buildKaraokeAss([
+    { start: 0, end: 2.5, text: 'Das ist wirklich unglaublich!' },
+  ], 0, 3, [{ start: 0, end: 3 }]);
+  assert.match(ass, /\[V4\+ Styles\]/);
+  assert.match(ass, /\[Events\]/);
+  assert.match(ass, /Dialogue: 0,0:00:00\./);
+  assert.match(ass, /\{\\k\d+\}Das/);
+  assert.match(buildSubtitleFilter('captions.ass'), /^ass=filename=/);
+});
+
+test('scene change parser extracts and deduplicates ffmpeg showinfo timestamps', () => {
+  assert.deepEqual(parseSceneChanges(
+    '[Parsed_showinfo] n:1 pts_time:0.500000\\n[Parsed_showinfo] n:2 pts_time:0.520000\\n[Parsed_showinfo] n:3 pts_time:3.125000',
+    10
+  ), [0.5, 3.125]);
+  assert.deepEqual(parseSceneChanges('pts_time:99.0', 10), []);
 });
