@@ -283,20 +283,22 @@ function buildCanvasFilter(width, height, framing = 'blur', effects = '', subtit
   if (layout === 'fit') {
     return source + 'scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + w + ':' + h + ':(ow-iw)/2:(oh-ih)/2:color=black,setsar=1' + suffix;
   }
-  return source + 'scale=' + w + ':' + h + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h + ',boxblur=22:12[bg];' +
-    source + 'scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2[fg];' +
+  return source + 'split=2[canvas_bg][canvas_fg];' +
+    '[canvas_bg]scale=' + w + ':' + h + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h + ',boxblur=22:12[bg];' +
+    '[canvas_fg]scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2[fg];' +
     '[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1' + (finish ? ',' + finish : '') + '[v]';
 }
 function buildStreamerLayoutFilter(video, inset, effects = '', subtitleFilter = '', motionPreset = 'none', frameRate = 30, inputLabels = '[0:v]') {
   const rect = cameraCropPixels(video, inset);
   if (!rect) return null;
   const { x, y, width, height } = rect;
-  const sources = Array.isArray(inputLabels) ? inputLabels : [inputLabels, inputLabels, inputLabels];
+  const source = Array.isArray(inputLabels) ? inputLabels[0] : inputLabels;
   const motionFilter = buildMotionFilter(1080, 1920, motionPreset, frameRate);
   const filters = [
-    sources[0] + 'scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=20:10[bg]',
-    sources[1] + 'delogo=x=' + x + ':y=' + y + ':w=' + width + ':h=' + height + ':show=0,scale=1080:1200:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1200:(ow-iw)/2:(oh-ih)/2:color=black[main]',
-    sources[2] + 'crop=w=' + width + ':h=' + height + ':x=' + x + ':y=' + y + ',scale=920:560:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=920:560:(ow-iw)/2:(oh-ih)/2:color=black[cam]',
+    source + 'split=3[clip_bg][clip_main][clip_cam]',
+    '[clip_bg]scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=20:10[bg]',
+    '[clip_main]delogo=x=' + x + ':y=' + y + ':w=' + width + ':h=' + height + ':show=0,scale=1080:1200:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1200:(ow-iw)/2:(oh-ih)/2:color=black[main]',
+    '[clip_cam]crop=w=' + width + ':h=' + height + ':x=' + x + ':y=' + y + ',scale=920:560:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=920:560:(ow-iw)/2:(oh-ih)/2:color=black[cam]',
     '[bg][main]overlay=0:100[base]',
     '[base][cam]overlay=80:1320,drawbox=x=78:y=1318:w=924:h=564:color=white@0.92:t=4' + (motionFilter ? ',' + motionFilter : '') + (effects ? ',' + effects : '') + (subtitleFilter ? ',' + subtitleFilter : '') + '[v]',
   ];
@@ -753,8 +755,7 @@ function buildPacingFilterComplex(ranges) {
     filters.push('[0:a]atrim=start=' + start + ':end=' + end + ',asetpts=PTS-STARTPTS[a' + index + ']');
   });
   const inputs = list.map((_, index) => '[v' + index + '][a' + index + ']').join('');
-  filters.push(inputs + 'concat=n=' + list.length + ':v=1:a=1[vconcat][abase]');
-  filters.push('[vconcat]split=3[vbase0][vbase1][vbase2]');
+  filters.push(inputs + 'concat=n=' + list.length + ':v=1:a=1[vbase][abase]');
   return filters.join(';');
 }
 function clipSrtWithCuts(segments, start, end, ranges) {
@@ -1476,6 +1477,7 @@ class ClipStudioService {
             'Ein hoher First-Pass-Score ist kein Grund, Dimensionen künstlich hoch zu bewerten.',
             'Bei visuellen Kandidaten darf die angegebene visuelle Begründung berücksichtigt werden. Erfinde keine nicht sichtbaren Details.',
             'Bewerte nur wirklich eigenständige Momente. Ein guter Clip braucht verständlichen Kontext und einen erkennbaren Abschluss.',
+            'sceneChanges enthält lokale visuelle Schnittmarken innerhalb des Clips; nutze sie höchstens als Hinweis auf einen Szenenwechsel, nicht als Qualitätsbeweis.',
             'note ist eine kurze, konkrete Begründung auf Deutsch. Gib genau die IDs der gelieferten Kandidaten zurück.',
             'Antworte ausschließlich gemäß JSON-Schema.',
           ].join(' ') },
@@ -1717,8 +1719,8 @@ class ClipStudioService {
 
       for (let attempt = 0; attempt < 3 && !rendered; attempt += 1) {
         const subtitleFilter = useBurnedSubtitles ? requestedSubtitleFilter : '';
-        const filterInput = pacingFilter ? '[vbase0]' : '[0:v]';
-        const cameraInputs = pacingFilter ? ['[vbase0]', '[vbase1]', '[vbase2]'] : '[0:v]';
+        const filterInput = pacingFilter ? '[vbase]' : '[0:v]';
+        const cameraInputs = pacingFilter ? '[vbase]' : '[0:v]';
         const subjectCenter = format !== 'original' && framing === 'crop'
           ? aggregateSubjectCenter(job.subjectObservations, item.start, item.end) : null;
         const smartCameraFilter = useCameraLayout
@@ -1735,7 +1737,7 @@ class ClipStudioService {
         } else {
           const filters = [buildMotionFilter(job.video.width, job.video.height, zoomPreset, effectiveFrameRate), effectFilter, subtitleFilter].filter(Boolean).join(',');
           if (pacingFilter) {
-            renderArgs.push('-filter_complex', pacingFilter + ';' + (filters ? '[vbase0]' + filters + '[v]' : '[vbase0]null[v]'), '-map', '[v]', '-map', '[abase]');
+            renderArgs.push('-filter_complex', pacingFilter + ';' + (filters ? '[vbase]' + filters + '[v]' : '[vbase]null[v]'), '-map', '[v]', '-map', '[abase]');
           } else {
             if (filters) renderArgs.push('-vf', filters);
             renderArgs.push('-map', '0:v:0', '-map', '0:a?');
