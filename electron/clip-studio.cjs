@@ -110,7 +110,7 @@ function normaliseCommonsVideo(page) {
     mediaUrl = new URL(info.url);
     landingUrl = new URL(info.descriptionurl || ('https://commons.wikimedia.org/wiki/' + encodeURIComponent(page.title || '')));
   } catch { return null; }
-  if (mediaUrl.protocol !== 'https:' || landingUrl.protocol !== 'https:' || !mediaUrl.hostname.endsWith('wikimedia.org')) return null;
+  if (mediaUrl.protocol !== 'https:' || landingUrl.protocol !== 'https:' || !isAllowedMediaHost(mediaUrl.hostname, ['wikimedia.org'])) return null;
   const mime = String(info.mime).toLowerCase();
   const filetype = mime === 'video/mp4' ? 'mp4' : mime === 'video/webm' ? 'webm' : mime === 'video/ogg' ? 'ogv' : '';
   if (!filetype || Number(info.size) > 180 * 1024 * 1024) return null;
@@ -1317,7 +1317,7 @@ function cleanName(value) {
   return String(value || 'clip').normalize('NFKC').replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ')
     .replace(/[. ]+$/g, '').trim().replace(/\s+/g, '-').slice(0, 55) || 'clip';
 }
-function buildTikTokPostGuide(clips, context = null) {
+function buildTikTokPostGuide(clips, context = null, mediaCredits = []) {
   if (!Array.isArray(clips)) throw new Error('Clip-Liste ist ungültig.');
   const safe = value => String(value || '').replace(/[\u0000-\u001F]/g, ' ').trim().slice(0, 500);
   const lines = [
@@ -1352,6 +1352,23 @@ function buildTikTokPostGuide(clips, context = null) {
       '',
     );
   });
+  if (Array.isArray(mediaCredits) && mediaCredits.length) {
+    lines.push('VERWENDETE OFFENE MEDIENLIZENZEN');
+    mediaCredits.forEach((asset, index) => {
+      lines.push(
+        String(index + 1) + '. ' + safe(asset.title || 'Mediendatei'),
+        '   Verwendung: ' + safe(asset.kind || 'Medium'),
+        '   Urheber: ' + safe(asset.creator || 'Unbekannt'),
+        '   Lizenz: ' + safe(asset.license || 'Unbekannt') + (asset.licenseVersion ? ' ' + safe(asset.licenseVersion) : ''),
+        '   Quelle: ' + safe(asset.sourceUrl || ''),
+        '   Lizenztext: ' + safe(asset.licenseUrl || 'Bitte Quelldatei öffnen und Lizenz prüfen.'),
+        '   Namensnennung: ' + safe(asset.attribution || 'Urheber und Lizenz vor Nutzung prüfen.'),
+        ''
+      );
+    });
+    lines.push('Prüfe die Quelldatei und Lizenzbedingungen vor der Veröffentlichung. CC BY verlangt die korrekte Namensnennung.');
+    lines.push('');
+  }
   lines.push(
     'MANUELLER UPLOAD-CHECK',
     '1. Video und Cover prüfen (Ausschnitt, Lesbarkeit, Ton, Untertitel).',
@@ -2257,6 +2274,7 @@ class ClipStudioService {
     const folder = path.join(output, 'TasseAI-Clips-' + new Date().toISOString().replace(/[:.]/g, '-'));
     await fs.mkdir(folder);
     const mediaCredits = [];
+    const downloadedAssets = new Map();
     const musicId = typeof input.musicId === 'string' ? input.musicId.slice(0, 120) : '';
     const musicVolume = clamp(input.musicVolume, 4, 30, 16) / 100;
     let musicDownload = null;
@@ -2265,6 +2283,7 @@ class ClipStudioService {
     if (musicId) {
       try {
         musicDownload = await this.downloadCatalogAsset(musicId, folder);
+        downloadedAssets.set(musicId, musicDownload);
         musicAsset = musicDownload.asset;
         mediaCredits.push({ kind: 'Musik', ...musicAsset });
       } catch (error) {
@@ -2275,6 +2294,22 @@ class ClipStudioService {
     const brollSelections = input.brollByClip && typeof input.brollByClip === 'object' && !Array.isArray(input.brollByClip)
       ? input.brollByClip : {};
     const beatSyncRequested = input.beatSync !== false;
+    let musicBeatGrid = null;
+    if (musicDownload) {
+      const beatFile = path.join(folder, 'music-beat-analysis.wav');
+      try {
+        await run((await this.status()).tools.ffmpeg.path, [
+          '-hide_banner', '-loglevel', 'error', '-y', '-i', musicDownload.path,
+          '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', beatFile,
+        ], { timeout: 300000 });
+        musicBeatGrid = await analyseBeatGridFromWave(beatFile);
+      } catch (beatError) {
+        musicBeatGrid = null;
+        emit({ type: 'warning', message: 'Das Tempo der ausgewählten Musik konnte nicht sicher erkannt werden; B-Roll wird nicht an Musik-Beats ausgerichtet.' });
+      } finally {
+        await fs.rm(beatFile, { force: true }).catch(() => undefined);
+      }
+    }
     const result = [];
     for (let i = 0; i < selected.length; i++) {
       const item = selected[i], name = String(i + 1).padStart(2, '0') + '-' + cleanName(item.title);
@@ -2286,8 +2321,11 @@ class ClipStudioService {
       let brollWarning = null;
       if (brollId) {
         try {
-          brollDownload = await this.downloadCatalogAsset(brollId, folder);
-          mediaCredits.push({ kind: 'B-Roll · ' + item.title, ...brollDownload.asset });
+          brollDownload = downloadedAssets.get(brollId) || await this.downloadCatalogAsset(brollId, folder);
+          downloadedAssets.set(brollId, brollDownload);
+          if (!mediaCredits.some(asset => asset.id === brollDownload.asset.id)) {
+            mediaCredits.push({ kind: 'B-Roll · ' + item.title, ...brollDownload.asset });
+          }
         } catch (error) {
           brollWarning = 'B-Roll für „' + item.title + '“ konnte nicht geladen werden: ' + (error.message || 'Unbekannter Fehler');
           emit({ type: 'warning', message: brollWarning });
@@ -2314,12 +2352,14 @@ class ClipStudioService {
       const expectedDuration = item.end - item.start - pacing.removedSeconds;
       const brollDuration = brollDownload ? clamp(expectedDuration * 0.18, 1.6, 3.2, 2.8) : 0;
       const brollTarget = Math.max(0, Math.min(Math.max(0, expectedDuration - brollDuration), expectedDuration * 0.44));
-      const localBeats = (job.beatGrid?.beats || [])
-        .map(time => mapOriginalTimeToEditedTime(time, item.start, pacing.ranges))
+      const localBeats = (musicBeatGrid?.beats?.length ? musicBeatGrid.beats : (job.beatGrid?.beats || [])
+        .map(time => mapOriginalTimeToEditedTime(time, item.start, pacing.ranges)))
         .filter(time => Number.isFinite(time) && time >= 0 && time <= expectedDuration);
       const brollAtSeconds = brollDownload
-        ? snapToBeatGrid(brollTarget, { beats: localBeats }, beatSyncRequested ? 0.18 : 0)
+        ? snapToBeatGrid(brollTarget, { beats: localBeats }, beatSyncRequested && localBeats.length ? 0.18 : 0)
         : null;
+      const brollBeatSynced = Boolean(brollDownload && beatSyncRequested && localBeats.length
+        && Math.abs(brollAtSeconds - brollTarget) <= 0.18 && Math.abs(brollAtSeconds - brollTarget) > 0.005);
       const brollInputIndex = musicDownload ? 2 : 1;
       // The original video is always input 0; optional music and licensed B-roll are added as separate inputs.
       const baseArgs = ['-hide_banner', '-loglevel', 'error', '-y', '-ss', item.start.toFixed(3), '-i', job.video.path];
@@ -2446,7 +2486,12 @@ class ClipStudioService {
         outputFormat: outputProfile?.id || 'original', outputLabel: outputProfile?.label || 'Originalformat',
         framing: outputProfile ? framing : 'original', renderQuality, frameRate, normalizeAudio, subtitleStyle,
         cameraOverlayApplied, cameraOverlayWarning, cameraLocation: cameraOverlayApplied ? cameraInset?.location || null : null,
-        burnedInSubtitles, subtitleWarning, assFileName: assCaptions ? path.basename(assPath) : null,
+        burnedInSubtitles, subtitleWarning, musicApplied: Boolean(musicDownload), musicWarning,
+        musicTitle: musicAsset?.title || null, musicLicense: musicAsset?.license || null, musicSourceUrl: musicAsset?.sourceUrl || null,
+        brollApplied: Boolean(brollDownload), brollWarning, brollTitle: brollDownload?.asset?.title || null,
+        brollLicense: brollDownload?.asset?.license || null, brollSourceUrl: brollDownload?.asset?.sourceUrl || null,
+        brollAtSeconds, brollBeatSynced, beatGrid: musicBeatGrid ? { bpm: musicBeatGrid.bpm, confidence: musicBeatGrid.confidence } : null,
+        wordAlignmentSource: job.wordAlignmentSource, assFileName: assCaptions ? path.basename(assPath) : null,
         jumpCutsApplied: Boolean(pacing.cutCount), jumpCutCount: pacing.cutCount, removedSilenceSeconds: pacing.removedSeconds,
         smartReframeApplied: Boolean(subjectCenter && format !== 'original' && !smartCameraFilter),
         fileName: path.basename(videoPath), coverFileName: path.basename(coverPath),
@@ -2457,14 +2502,30 @@ class ClipStudioService {
         coverUrl: pathToFileURL(coverPath).href, srtUrl: subtitles ? pathToFileURL(srtPath).href : null,
         descriptionUrl: pathToFileURL(txtPath).href });
     }
-    await fs.writeFile(path.join(folder, 'TIKTOK-POSTPAKET.txt'), buildTikTokPostGuide(result, job.videoAnalysis), 'utf8');
+    await fs.writeFile(path.join(folder, 'TIKTOK-POSTPAKET.txt'), buildTikTokPostGuide(result, job.videoAnalysis, mediaCredits), 'utf8');
+    await fs.writeFile(path.join(folder, 'LIZENZ-UND-MEDIEN.txt'), [
+      'TASSE AI – MEDIEN- UND LIZENZNACHWEISE', '',
+      'Die aufgeführten Dateien wurden anhand der Lizenz-Metadaten von Openverse oder Wikimedia Commons gefiltert.',
+      'Prüfe den Lizenzdatensatz und die Quelldatei vor Veröffentlichung erneut. Bei CC BY müssen Urheber, Lizenz und Änderungen korrekt angegeben werden.', '',
+      ...mediaCredits.flatMap((asset, index) => [
+        (index + 1) + '. ' + (asset.title || 'Mediendatei'),
+        'Verwendung: ' + (asset.kind || 'Medium'),
+        'Urheber: ' + (asset.creator || 'Unbekannt'),
+        'Lizenz: ' + (asset.license || 'Unbekannt') + (asset.licenseVersion ? ' ' + asset.licenseVersion : ''),
+        'Quelle: ' + (asset.sourceUrl || ''), 'Lizenz-URL: ' + (asset.licenseUrl || ''),
+        'Namensnennung: ' + (asset.attribution || ''), '',
+      ]),
+    ].join('\\n'), 'utf8');
     await fs.writeFile(path.join(folder, 'export.json'), JSON.stringify({
       source: job.video.name, format: outputProfile ? outputProfile.width + 'x' + outputProfile.height : 'original',
       outputFormat: format, framing: outputProfile ? framing : 'original', renderQuality, frameRate, normalizeAudio, subtitleStyle, zoomPreset,
       exportedAt: new Date().toISOString(), clips: result, videoAnalysis: job.videoAnalysis, subtitleSource: job.subtitleSource || null,
       cameraInsetDetected: Boolean(job.cameraInset), cameraOverlayRequested: input.includeStreamerCam !== false,
       effectPreset, resolvedEffectCategory: job.videoAnalysis?.category || 'other',
-      burnSubtitlesRequested: input.burnSubtitles !== false, directTikTokUpload: false
+      burnSubtitlesRequested: input.burnSubtitles !== false, directTikTokUpload: false,
+      wordAlignment: { source: job.wordAlignmentSource, exact: job.wordAlignmentSource === 'whisper-word' },
+      beatSyncRequested, musicBeatGrid: musicBeatGrid ? { bpm: musicBeatGrid.bpm, confidence: musicBeatGrid.confidence } : null,
+      music: musicAsset, mediaCredits,
     }, null, 2), 'utf8');
     emit({ type: 'export-complete', outputDirectory: folder, count: result.length });
     return { outputDirectory: folder, clips: result };
