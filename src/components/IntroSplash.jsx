@@ -5,8 +5,8 @@ export default function IntroSplash({
   lines = [],
   ready = false,
   onDone,
-  minMs = 4000,
-  maxMs = 15000,
+  minMs = 6500,
+  maxMs = 18000,
 }) {
   const [exiting, setExiting] = useState(false);
   const startedAt = useRef(performance.now());
@@ -65,7 +65,7 @@ export default function IntroSplash({
         pointerEvents: exiting ? 'none' : 'auto',
       }}
     >
-      <div className="in-root" style={{ '--T': '5s' }}>
+      <div className="in-root" style={{ '--T': '6.5s' }}>
         <div className="in-stars" />
         <div className="in-grid" />
         <div className="in-scan" />
