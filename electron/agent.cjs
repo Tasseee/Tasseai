@@ -305,6 +305,7 @@ class AgentService {
       // Give the planner real framework/version/configuration context before it
       // chooses an implementation plan. Only known project manifests are read.
       const projectContext = [];
+      const packageContents = new Map();
       const contextLimits = projectContextLimits(req.contextLength);
       const contextBudget = contextLimits.budget;
       let contextUsed = 0;
@@ -312,6 +313,7 @@ class AgentService {
         if (cancelled() || contextUsed >= contextBudget - 400) break;
         try {
           const file = await this.workspaces.read(req.workspaceId, relativePath);
+          if (/(^|\/)package\.json$/i.test(file.relativePath)) packageContents.set(file.relativePath, file.content);
           const remaining = contextBudget - contextUsed - 300;
           const excerptLimit = Math.min(contextLimits.excerptLimit, remaining);
           if (excerptLimit < 400) break;
@@ -330,6 +332,11 @@ class AgentService {
           // not prevent the agent from continuing with the rest of the project.
         }
       }
+      const projectScripts = extractProjectScriptCommands([...packageContents.keys()], packageContents, files.map(file => file.relativePath));
+      const availableTerminalCommands = [
+        ...Object.keys(SAFE_COMMANDS).map(command => `${command} (cwd: .)`),
+        ...projectScripts.map(item => `${item.command} (cwd: ${item.cwd})`),
+      ];
       const contextText = projectContext.length
         ? projectContext.join('\n\n')
         : '(Keine unterstützte Projektkonfiguration automatisch gefunden; lies relevante Dateien gezielt mit read_file.)';
@@ -359,7 +366,7 @@ class AgentService {
           messages.push({ role: 'assistant', content: JSON.stringify(action) });
           emit({ type: 'step', runId, label: `Bereite ${action.path} vor (${queuedActions.length + 1} weitere Teile im Auftrag)`, status: 'started' });
         } else {
-          messages.push({ role: 'user', content: `Wähle die nächste sinnvolle Aktion und arbeite ALLE offenen Planpunkte ab. Bei einer mehrteiligen Funktion baue die verbundenen Teile statt nach einer kleinen sichtbaren Änderung abzubrechen. Prüfe Aufrufstellen, Fehlerzustände und Tests. Lies alle benötigten Quellen vor einer Änderung. Für kleine vollständig gelesene Dateien nutze propose_write; für größere Dateien propose_patch. Wenn 2 bis 4 zusammenhängende Dateien geändert werden müssen und alle benötigten Inhalte bereits gelesen wurden, nutze propose_batch, damit die Änderungen gemeinsam geplant, aber anschließend einzeln geprüft werden. Keine unabhängigen oder leeren Platzhalter-Dateien erstellen. Nutze search_files für Aufrufstellen. Erlaubte Terminal-Befehle: ${Object.keys(SAFE_COMMANDS).join(', ')}. Antworte nur als JSON-Objekt.` });
+          messages.push({ role: 'user', content: `Wähle die nächste sinnvolle Aktion und arbeite ALLE offenen Planpunkte ab. Bei einer mehrteiligen Funktion baue die verbundenen Teile statt nach einer kleinen sichtbaren Änderung abzubrechen. Prüfe Aufrufstellen, Fehlerzustände und Tests. Lies alle benötigten Quellen vor einer Änderung. Für kleine vollständig gelesene Dateien nutze propose_write; für größere Dateien propose_patch. Wenn 2 bis 4 zusammenhängende Dateien geändert werden müssen und alle benötigten Inhalte bereits gelesen wurden, nutze propose_batch, damit die Änderungen gemeinsam geplant, aber anschließend einzeln geprüft werden. Keine unabhängigen oder leeren Platzhalter-Dateien erstellen. Nutze search_files für Aufrufstellen. Erlaubte Terminal-Befehle: ${availableTerminalCommands.join(', ')}. Projekt-Scripts dürfen nur mit exakt passendem cwd verwendet werden und werden niemals automatisch ausgeführt. Antworte nur als JSON-Objekt.` });
           actionContext = fitMessages(messages, req.contextLength);
           const raw = await this.ollama.completeJson(req.model, actionContext, req.contextLength, signal, ACTION_SCHEMA, { thinking: true, maxTokens: req.maxTokens });
           if (cancelled()) throw new DOMException('Abgebrochen', 'AbortError');
@@ -640,7 +647,9 @@ class AgentService {
         }
 
         if (action.tool === 'propose_terminal') {
-          if (!Object.hasOwn(SAFE_COMMANDS, action.command)) throw new Error('Dieser Terminal-Befehl ist nicht in der erlaubten Liste.');
+          const projectScript = projectScripts.find(item => item.command === action.command && item.cwd === action.cwd);
+          const fixedCommand = Object.hasOwn(SAFE_COMMANDS, action.command);
+          if (!fixedCommand && !projectScript) throw new Error('Dieser Terminal-Befehl ist nicht freigegeben. Verwende nur feste Befehle oder erkannte Projekt-Scripts mit exakt passendem Arbeitsordner.');
           const dir = await this.workspaces.resolveDirectory(req.workspaceId, action.cwd);
           if (req.autoRunChecks && ['npm test', 'npm run build'].includes(action.command)) {
             emit({ type: 'terminal_started', runId, command: action.command, cwdRelativePath: dir.relativePath, automatic: true });
@@ -656,10 +665,10 @@ class AgentService {
             messages.push({ role: 'user', content: `TOOL-ERGEBNIS – echter lokaler Prozesslauf:\n${report}\nWerte den Exit-Code und die konkrete Ausgabe aus. Bei Fehlern lies die betroffenen Dateien, behebe die Ursache und führe den passenden Check nach der Änderung erneut aus. Behaupte niemals Erfolg bei Exit-Code ungleich 0.` });
             continue;
           }
-          const proposal = { id: crypto.randomUUID(), workspaceId: req.workspaceId, command: action.command, cwdRelativePath: dir.relativePath, createdAt: Date.now() };
+          const proposal = { id: crypto.randomUUID(), workspaceId: req.workspaceId, command: action.command, cwdRelativePath: dir.relativePath, executionKind: projectScript ? 'project-script' : 'fixed', createdAt: Date.now() };
           this.terminalProposals.set(proposal.id, proposal);
           hasPendingTerminalProposal = true;
-          if (['npm test', 'npm run build'].includes(action.command)) hasTestProposal = true;
+          if (['npm test', 'npm run build'].includes(action.command) || (projectScript && /test|build|lint|check|validate/i.test(action.command))) hasTestProposal = true;
           emit({ type: 'terminal_proposal', runId, proposal });
           messages.push({ role: 'user', content: `TOOL-ERGEBNIS: Terminal-Vorschlag ${proposal.command} wurde erstellt. Er wurde NICHT ausgeführt. Nur der Nutzer kann ihn einzeln bestätigen.` });
           continue;
@@ -717,8 +726,11 @@ class AgentService {
     if (!proposal) throw new Error('Terminal-Vorschlag nicht gefunden.');
     const dir = await this.workspaces.resolveDirectory(proposal.workspaceId, proposal.cwdRelativePath);
     this.terminalProposals.delete(id);
-    const { executeApprovedCommand } = require('./services.cjs');
-    return { ...await executeApprovedCommand(proposal.command, dir.absolutePath), proposalId: id, command: proposal.command, cwdRelativePath: proposal.cwdRelativePath };
+    const { executeApprovedCommand, executePcCommand } = require('./services.cjs');
+    const result = proposal.executionKind === 'project-script'
+      ? await executePcCommand(proposal.command, dir.absolutePath, 300000)
+      : await executeApprovedCommand(proposal.command, dir.absolutePath);
+    return { ...result, proposalId: id, command: proposal.command, cwdRelativePath: proposal.cwdRelativePath };
   }
 
   discardTerminal(id) { this.terminalProposals.delete(id); }
@@ -758,6 +770,43 @@ function buildReviewDiff(diff, maxLines = 240, maxChars = 14000) {
     previous = index;
   }
   return output.join('\n') || '(Keine geänderten Zeilen verfügbar.)';
+}
+
+
+function extractProjectScriptCommands(packagePaths, contentByPath, allFilePaths = []) {
+  const contents = contentByPath instanceof Map ? contentByPath : new Map(Object.entries(contentByPath || {}));
+  const paths = new Set(Array.isArray(allFilePaths) ? allFilePaths : []);
+  const results = [];
+  const seen = new Set();
+  for (const packagePath of Array.isArray(packagePaths) ? packagePaths.slice(0, 20) : []) {
+    const raw = contents.get(packagePath);
+    if (typeof raw !== 'string' || raw.length > 512 * 1024) continue;
+    let data;
+    try { data = JSON.parse(raw); } catch { continue; }
+    const scripts = data && data.scripts && typeof data.scripts === 'object' && !Array.isArray(data.scripts) ? data.scripts : {};
+    const directory = require('node:path').posix.dirname(packagePath) || '.';
+    const prefix = directory === '.' ? '' : directory + '/';
+    const manager = typeof data.packageManager === 'string' && /^(npm|pnpm|yarn|bun)@/i.test(data.packageManager)
+      ? data.packageManager.split('@')[0].toLowerCase()
+      : paths.has(prefix + 'pnpm-lock.yaml') ? 'pnpm'
+        : paths.has(prefix + 'yarn.lock') ? 'yarn'
+          : paths.has(prefix + 'bun.lock') || paths.has(prefix + 'bun.lockb') ? 'bun' : 'npm';
+    for (const name of Object.keys(scripts)) {
+      if (!/^[a-zA-Z0-9:_-]{1,60}$/.test(name) || /^(?:pre|post)(?:install|publish|version|prepare)$/i.test(name)) continue;
+      if (!/(?:^|[:_-])(?:test|tests|lint|check|typecheck|type-check|build|validate)(?:$|[:_-])/i.test(name)) continue;
+      if (/(?:deploy|release|publish|install|clean|reset|dev|start)/i.test(name)) continue;
+      const command = manager === 'yarn' ? `yarn run ${name}`
+        : manager === 'pnpm' ? `pnpm run ${name}`
+          : manager === 'bun' ? `bun run ${name}` : `npm run ${name}`;
+      const cwd = directory || '.';
+      const key = command + '\\0' + cwd;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push({ command, cwd });
+      if (results.length >= 80) return results;
+    }
+  }
+  return results;
 }
 
 function taskNeedsImplementation(task) {
@@ -948,6 +997,6 @@ function fitMessages(messages, contextLength) {
 
 module.exports = {
   AgentService, parseAction, fitMessages, hasReadContentInContext, selectProjectContextFiles, projectContextLimits, MAX_STEPS, MAX_DURATION_MS, MAX_BATCH_PROPOSALS,
-  validateCompletionReview, taskNeedsImplementation, buildReviewDiff,
+  validateCompletionReview, taskNeedsImplementation, buildReviewDiff, extractProjectScriptCommands,
   PLAN_SCHEMA, ACTION_SCHEMA, REVIEW_SCHEMA, COMPLETION_SCHEMA, COMPLETION_SYSTEM, REVIEW_SYSTEM,
 };

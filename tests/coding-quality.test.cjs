@@ -479,3 +479,22 @@ test('agent message fitting uses the larger selected context instead of truncati
   assert.ok(fitted[1].content.length > 150000);
   assert.equal(fitted.at(-1).content, 'Nächster Schritt');
 });
+
+
+test('project-defined npm scripts can be exposed only as explicit terminal proposals', () => {
+  const { extractProjectScriptCommands } = require('../electron/agent.cjs');
+  const results = extractProjectScriptCommands(
+    ['package.json', 'web/package.json'],
+    new Map([
+      ['package.json', JSON.stringify({ scripts: { test: 'vitest run', lint: 'eslint .', deploy: 'publish', preinstall: 'dangerous' } })],
+      ['web/package.json', JSON.stringify({ packageManager: 'pnpm@9.0.0', scripts: { typecheck: 'tsc --noEmit', build: 'vite build', dev: 'vite' } })],
+    ]),
+    ['pnpm-lock.yaml', 'package.json', 'web/package.json'],
+  );
+  assert.deepEqual(results, [
+    { command: 'npm run test', cwd: '.' },
+    { command: 'npm run lint', cwd: '.' },
+    { command: 'pnpm run typecheck', cwd: 'web' },
+    { command: 'pnpm run build', cwd: 'web' },
+  ]);
+});
