@@ -2607,3 +2607,36 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
 .artifact-message.error { color:#e79aa4; }
 @media(max-width:850px) { .artifacts-page { padding:16px 13px; } .artifacts-workspace { grid-template-columns:200px minmax(0,1fr); } .artifact-editor-top { align-items:stretch; flex-direction:column; } }
 @media(max-width:620px) { .artifacts-workspace { grid-template-columns:1fr; grid-template-rows:minmax(115px, 30%) minmax(0,1fr); } .artifacts-library { border-right:0; border-bottom:1px solid #293044; } .artifacts-list { display:flex; overflow-x:auto; } .artifact-list-item { min-width:180px; } }
+
+
+/* Additional local visualizations: sequence, Gantt, CSV tables, dashboards and infographics. */
+.sequence-svg,.gantt-svg { min-width:560px; }
+.csv-toolbar { display:flex; align-items:center; justify-content:space-between; gap:9px; padding:8px 10px; }
+.csv-toolbar input { width:min(100%,320px); padding:7px 9px; border:1px solid rgba(145,161,188,.22); border-radius:7px; outline:none; background:#141c2a; color:#e4e9f4; font-size:10px; }
+.csv-toolbar small,.csv-footer { color:#8d9ab0; font-size:9px; }
+.csv-scroll { max-width:100%; overflow:auto; max-height:430px; }
+.csv-scroll table { width:100%; border-collapse:collapse; font-size:10px; white-space:nowrap; }
+.csv-scroll th { position:sticky; top:0; z-index:1; padding:8px 10px; background:#25243c; color:#d5ceff; text-align:left; }
+.csv-scroll td { padding:7px 10px; border-top:1px solid rgba(145,161,188,.13); color:#c6cfdf; }
+.csv-scroll tr:nth-child(even) td { background:rgba(255,255,255,.025); }
+.csv-footer { padding:8px 11px; }
+.visual-dashboard,.visual-infographic { width:min(100%,900px); margin:14px 0; padding:14px; border:1px solid rgba(145,161,188,.2); border-radius:13px; background:linear-gradient(155deg,rgba(28,34,51,.96),rgba(15,20,31,.98)); }
+.visual-dashboard-heading>div>span,.visual-infographic>header>span { color:#a99df7; font-size:8px; font-weight:800; letter-spacing:1.2px; }
+.visual-dashboard-heading h3,.visual-infographic h3 { margin:5px 0; color:#e8eaf3; font:700 18px 'Space Grotesk',sans-serif; }
+.visual-dashboard-heading p,.visual-infographic header p { margin:0; color:#919db2; font-size:10px; }
+.dashboard-metrics,.infographic-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin-top:12px; }
+.dashboard-metric,.infographic-stats article { display:grid; gap:4px; padding:11px; border:1px solid rgba(145,161,188,.16); border-radius:9px; background:rgba(255,255,255,.035); }
+.dashboard-metric small,.infographic-stats span { color:#92a0b7; font-size:9px; }
+.dashboard-metric strong,.infographic-stats strong { color:#eeeaff; font:700 21px 'Space Grotesk',sans-serif; }
+.dashboard-metric span,.dashboard-metric em,.infographic-stats small { color:#81c5a9; font-size:9px; font-style:normal; }
+.dashboard-charts { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:8px; margin-top:8px; }
+.dashboard-charts .visual-card { width:100%; margin:0; }
+.dashboard-notes { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:8px; margin-top:10px; }
+.dashboard-notes article { padding:10px; border-left:2px solid #8277d0; background:rgba(255,255,255,.03); }
+.dashboard-notes strong,.infographic-steps strong { color:#e1e6f1; font-size:10px; }
+.dashboard-notes p,.infographic-steps p { margin:4px 0 0; color:#9aa7bc; font-size:9px; line-height:1.5; }
+.infographic-steps { display:grid; gap:8px; margin-top:14px; }
+.infographic-steps article { display:flex; align-items:flex-start; gap:10px; padding:9px; border:1px solid rgba(145,161,188,.15); border-radius:9px; background:rgba(255,255,255,.025); }
+.infographic-steps b { display:grid; place-items:center; flex:0 0 25px; width:25px; height:25px; border-radius:50%; background:#39345f; color:#d6ceff; font-size:10px; }
+.visual-infographic ul { margin:12px 0 0; padding-left:19px; color:#c7d0e0; font-size:10px; line-height:1.7; }
+@media(max-width:620px) { .visual-dashboard,.visual-infographic { padding:10px; } .dashboard-charts { grid-template-columns:minmax(0,1fr); } .dashboard-metric strong,.infographic-stats strong { font-size:17px; } }

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeSanitize from 'rehype-sanitize';
-import { parseChartSpec, parseFlowchart } from '../utils/visualizations.mjs';
+import { parseChartSpec, parseFlowchart, parseSequenceDiagram, parseGantt, parseCsvRows, parseDashboardSpec, parseInfographicSpec } from '../utils/visualizations.mjs';
 
 const SERIES_COLORS = ['#9A8BFF', '#58C6D9', '#77C995', '#F0B66A', '#E987A8', '#8AADEB'];
 
@@ -112,13 +112,13 @@ function Chart({ spec }) {
           <text x={plot.x + groupWidth * index + groupWidth / 2} y="278" textAnchor="middle" className="visual-axis-label">{label.length > 12 ? label.slice(0, 11) + '…' : label}</text>
         </g>;
       })}
-      {spec.type === 'line' && spec.datasets.map((dataset, seriesIndex) => {
+      {(spec.type === 'line' || spec.type === 'scatter') && spec.datasets.map((dataset, seriesIndex) => {
         const points = dataset.data.map((value, index) => {
           const x = plot.x + (spec.labels.length <= 1 ? plot.width / 2 : (plot.width * index / (spec.labels.length - 1)));
           return { x, y: yFor(value), value };
         });
         return <g key={'line-' + seriesIndex}>
-          <polyline points={points.map(point => point.x + ',' + point.y).join(' ')} fill="none" stroke={SERIES_COLORS[seriesIndex % SERIES_COLORS.length]} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/>
+          {spec.type === 'line' && <polyline points={points.map(point => point.x + ',' + point.y).join(' ')} fill="none" stroke={SERIES_COLORS[seriesIndex % SERIES_COLORS.length]} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/>}
           {points.map((point, index) => <circle key={'point-' + index} cx={point.x} cy={point.y} r="4" fill={SERIES_COLORS[seriesIndex % SERIES_COLORS.length]}>
             <title>{spec.labels[index] + ': ' + labelFor(point.value)}</title>
           </circle>)}
@@ -166,9 +166,112 @@ function Chart({ spec }) {
       })}
     </g>
   </svg>;
-  return <VisualFrame title={spec.title} kind={spec.type === 'pie' ? 'Kreisdiagramm' : spec.type === 'line' ? 'Liniendiagramm' : 'Balkendiagramm'} svgRef={svgRef} onDownload={() => downloadSvg(svgRef, 'tasse-ai-diagramm.svg')}>
+  return <VisualFrame title={spec.title} kind={spec.type === 'pie' ? 'Kreisdiagramm' : spec.type === 'line' ? 'Liniendiagramm' : spec.type === 'scatter' ? 'Streudiagramm' : 'Balkendiagramm'} svgRef={svgRef} onDownload={() => downloadSvg(svgRef, 'tasse-ai-diagramm.svg')}>
     {svg}
   </VisualFrame>;
+}
+
+
+function SequenceDiagram({ graph }) {
+  const svgRef = useRef(null);
+  const xFor = id => 82 + graph.participants.findIndex(person => person.id === id) * 164;
+  const svg = <svg ref={svgRef} className="visual-svg sequence-svg" width={graph.width} height={graph.height} viewBox={'0 0 ' + graph.width + ' ' + graph.height} role="img" aria-label="Sequenzdiagramm">
+    <defs><marker id="tasse-sequence-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#9A8BFF"/></marker></defs>
+    {graph.participants.map((person, index) => {
+      const x = 82 + index * 164;
+      return <g key={person.id}>
+        <rect x={x - 57} y="14" width="114" height="34" rx="8" fill="#282740" stroke="#9589ed" strokeWidth="1.3"/>
+        <text x={x} y="35" textAnchor="middle" fill="#f1efff" fontSize="11" fontWeight="650">{person.label}</text>
+        <line x1={x} y1="49" x2={x} y2={graph.height - 18} stroke="#75829b" strokeOpacity=".65" strokeDasharray="4 5"/>
+      </g>;
+    })}
+    {graph.messages.map((message, index) => {
+      const y = 78 + index * 56;
+      const start = xFor(message.from);
+      const end = xFor(message.to);
+      const dashed = message.arrow.includes('--');
+      const reverse = end < start;
+      return <g key={'message-' + index}>
+        <line x1={start} y1={y} x2={end} y2={y} stroke="#9A8BFF" strokeWidth="1.7" strokeDasharray={dashed ? '5 4' : undefined} markerEnd="url(#tasse-sequence-arrow)"/>
+        <text x={(start + end) / 2} y={y - 8} textAnchor="middle" fill="#cbd3e3" fontSize="10">{message.text}</text>
+        {message.arrow.includes('x') && <text x={end} y={y + 4} textAnchor="middle" fill="#e99aa5" fontSize="12">×</text>}
+      </g>;
+    })}
+  </svg>;
+  return <VisualFrame title="Nachrichtenablauf" kind="Mermaid · Sequence" svgRef={svgRef} onDownload={() => downloadSvg(svgRef, 'tasse-ai-sequenz.svg')}>{svg}</VisualFrame>;
+}
+
+function GanttChart({ graph }) {
+  const svgRef = useRef(null);
+  const left = 205;
+  const dayMs = 86400000;
+  const days = Math.max(1, graph.days);
+  const plotWidth = Math.min(1500, Math.max(520, days * 34));
+  const width = left + plotWidth + 26;
+  const rowHeight = 38;
+  const top = 60;
+  const height = top + graph.tasks.length * rowHeight + 20;
+  const xFor = timestamp => left + ((timestamp - graph.start) / dayMs) * (plotWidth / days);
+  const tickStep = Math.max(1, Math.ceil(days / 12));
+  const ticks = [];
+  for (let day = 0; day <= days; day += tickStep) ticks.push(day);
+  if (ticks[ticks.length - 1] !== days) ticks.push(days);
+  const svg = <svg ref={svgRef} className="visual-svg gantt-svg" width={width} height={height} viewBox={'0 0 ' + width + ' ' + height} role="img" aria-label="Gantt-Zeitplan">
+    {ticks.map(day => {
+      const x = left + day * plotWidth / days;
+      const date = new Date(graph.start + day * dayMs).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+      return <g key={'tick-' + day}>
+        <line x1={x} y1="38" x2={x} y2={height - 12} stroke="#8f9bb2" strokeOpacity=".23" strokeDasharray="3 5"/>
+        <text x={x + 3} y="25" fill="#aeb8ca" fontSize="9">{date}</text>
+      </g>;
+    })}
+    {graph.tasks.map((task, index) => {
+      const y = top + index * rowHeight;
+      const x = xFor(task.start);
+      const barWidth = Math.max(task.status === 'milestone' ? 12 : 5, (task.end - task.start) / dayMs * plotWidth / days);
+      const color = task.status === 'done' ? '#66b99a' : task.status === 'crit' ? '#e38a9c' : task.status === 'active' ? '#9a8bff' : '#58afc2';
+      return <g key={task.id}>
+        <line x1="0" y1={y + 25} x2={width} y2={y + 25} stroke="#8f9bb2" strokeOpacity=".12"/>
+        <text x="8" y={y + 16} fill="#d2d9e7" fontSize="10">{task.title.length > 27 ? task.title.slice(0, 26) + '…' : task.title}</text>
+        <text x="8" y={y + 29} fill="#8390a7" fontSize="8">{task.section} · {task.status}</text>
+        {task.status === 'milestone'
+          ? <path d={'M ' + x + ' ' + (y + 7) + ' l 9 9 -9 9 -9 -9 z'} fill={color}/>
+          : <rect x={x} y={y + 7} width={barWidth} height="18" rx="5" fill={color}><title>{task.title}</title></rect>}
+      </g>;
+    })}
+  </svg>;
+  return <VisualFrame title={graph.title} kind="Mermaid · Gantt" svgRef={svgRef} onDownload={() => downloadSvg(svgRef, 'tasse-ai-gantt.svg')}>{svg}</VisualFrame>;
+}
+
+function CsvTable({ spec }) {
+  const [query, setQuery] = useState('');
+  const filtered = spec.rows.filter(row => row.some(value => String(value).toLocaleLowerCase().includes(query.toLocaleLowerCase())));
+  return <section className="visual-card csv-card">
+    <header className="visual-card-header"><span><i aria-hidden="true"/>CSV · Datentabelle</span><strong>{filtered.length.toLocaleString('de-DE')} / {spec.rows.length.toLocaleString('de-DE')} Zeilen</strong></header>
+    <div className="csv-toolbar"><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Tabelle durchsuchen …" aria-label="CSV-Tabelle durchsuchen"/><small>{spec.headers.length} Spalten{spec.truncated ? ' · Vorschau gekürzt' : ''}</small></div>
+    <div className="csv-scroll"><table><thead><tr>{spec.headers.map((header, index) => <th key={'head-' + index}>{header}</th>)}</tr></thead><tbody>
+      {filtered.slice(0, 200).map((row, index) => <tr key={'row-' + index}>{spec.headers.map((header, cell) => <td key={'cell-' + cell}>{row[cell] || ''}</td>)}</tr>)}
+    </tbody></table></div>
+    {filtered.length > 200 && <footer className="csv-footer">Es werden die ersten 200 passenden Zeilen angezeigt.</footer>}
+  </section>;
+}
+
+function Dashboard({ spec }) {
+  return <section className="visual-dashboard">
+    <header className="visual-dashboard-heading"><div><span>LOKALES DASHBOARD</span><h3>{spec.title}</h3>{spec.subtitle && <p>{spec.subtitle}</p>}</div></header>
+    {spec.metrics.length > 0 && <div className="dashboard-metrics">{spec.metrics.map((metric, index) => <article className="dashboard-metric" key={'metric-' + index}><small>{metric.label}</small><strong>{metric.value}</strong>{metric.detail && <span>{metric.detail}</span>}{metric.trend && <em>{metric.trend}</em>}</article>)}</div>}
+    {spec.charts.length > 0 && <div className="dashboard-charts">{spec.charts.map((chart, index) => <Chart key={'chart-' + index} spec={chart}/>)}</div>}
+    {spec.cards.length > 0 && <div className="dashboard-notes">{spec.cards.map((card, index) => <article key={'card-' + index}><strong>{card.title}</strong><p>{card.body}</p></article>)}</div>}
+  </section>;
+}
+
+function Infographic({ spec }) {
+  return <section className="visual-infographic">
+    <header><span>INFOGRAFIK</span><h3>{spec.title}</h3>{spec.subtitle && <p>{spec.subtitle}</p>}</header>
+    {spec.stats.length > 0 && <div className="infographic-stats">{spec.stats.map((stat, index) => <article key={'stat-' + index}><strong>{stat.value}</strong><span>{stat.label}</span>{stat.detail && <small>{stat.detail}</small>}</article>)}</div>}
+    {spec.steps.length > 0 && <div className="infographic-steps">{spec.steps.map((step, index) => <article key={'step-' + index}><b>{index + 1}</b><div><strong>{step.title}</strong><p>{step.description}</p></div></article>)}</div>}
+    {spec.highlights.length > 0 && <ul>{spec.highlights.map((highlight, index) => <li key={'highlight-' + index}>{highlight}</li>)}</ul>}
+  </section>;
 }
 
 function CodeBlock({ language, code, onSaveCode }) {
@@ -209,13 +312,29 @@ export default function Markdown({ children = '', onSaveCode }) {
       const match = /language-([\w-]+)/.exec(className || '');
       const language = match ? match[1].toLowerCase() : '';
       const source = String(codeChildren).replace(/\n$/, '');
-      if (language === 'mermaid') {
-        const graph = parseFlowchart(source);
+      if (language === 'mermaid' || language === 'sequence' || language === 'gantt') {
+        const sequence = language === 'sequence' || language === 'mermaid' ? parseSequenceDiagram(source) : null;
+        if (sequence) return <SequenceDiagram graph={sequence}/>;
+        const timeline = language === 'gantt' || language === 'mermaid' ? parseGantt(source) : null;
+        if (timeline) return <GanttChart graph={timeline}/>;
+        const graph = language === 'mermaid' ? parseFlowchart(source) : null;
         return graph ? <Flowchart graph={graph}/> : <CodeBlock language="mermaid · nicht unterstütztes Diagramm" code={source}/>;
       }
       if (language === 'chart' || language === 'tasse-chart') {
         const spec = parseChartSpec(source);
         return spec ? <Chart spec={spec}/> : <CodeBlock language="chart · ungültige Daten" code={source}/>;
+      }
+      if (language === 'dashboard') {
+        const spec = parseDashboardSpec(source);
+        return spec ? <Dashboard spec={spec}/> : <CodeBlock language="dashboard · ungültige Daten" code={source}/>;
+      }
+      if (language === 'infographic' || language === 'infografik') {
+        const spec = parseInfographicSpec(source);
+        return spec ? <Infographic spec={spec}/> : <CodeBlock language="infografik · ungültige Daten" code={source}/>;
+      }
+      if (language === 'csv' || language === 'tsv' || language === 'text-csv') {
+        const spec = parseCsvRows(source);
+        return spec ? <CsvTable spec={spec}/> : <CodeBlock language="csv · leere Daten" code={source}/>;
       }
       return match ? <CodeBlock language={language} code={source} onSaveCode={onSaveCode}/> : <code className="inline-code">{codeChildren}</code>;
     },
