@@ -449,7 +449,8 @@ function registerIpc() {
   handle('tasse:workspace:tree', async id => workspaces.tree(requireText(id,'Workspace-ID',100)));
   handle('tasse:workspace:read', async (id, rel) => workspaces.read(requireText(id,'Workspace-ID',100),requireText(rel,'Dateipfad',1024)));
   handle('tasse:workspace:inspect', async id => workspaces.inspect(requireText(id, 'Workspace-ID', 100)));
-  handle('tasse:workspace:search', async (id, query, options) => workspaces.search(
+  handle('tasse:workspace:search', async (id, query, options) => ollama.searchWorkspace(
+    workspaces,
     requireText(id, 'Workspace-ID', 100),
     requireText(query, 'Suchbegriff', 240),
     options && typeof options === 'object' ? options : {},

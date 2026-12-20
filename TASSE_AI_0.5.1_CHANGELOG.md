@@ -6,3 +6,12 @@ undefined
 - Sprachmodus sendet das Transkript automatisch an das lokale Chatmodell, liest die Antwort mit einer lokalen Systemstimme vor und startet anschließend die nächste Aufnahme.
 - Für lokale Spracheingabe werden FFmpeg, whisper-cli und das GGML-Whisper-Modell benötigt. Die Mikrofonfreigabe bleibt eine Betriebssystemberechtigung.
 - Mikrofonaufnahmen werden im Chat automatisch nach rund einer Sekunde erkannter Sprechpause oder spätestens nach 25 Sekunden beendet; manuelle Aufnahme kann jederzeit gestoppt werden.
+
+
+## Semantische Suche und Agenten-Orchestrierung
+- Die lokale Projektsuche kann zusätzlich zu exakten Begriffen semantische Embeddings aus Ollama verwenden. Sie kombiniert Cosine-Ähnlichkeit, Trefferabdeckung, Dateipfad und exakte Phrasen.
+- Die Embedding-Indizierung ist lokal, speicherresident und pro Projekt-/Modellkombination zwischengespeichert. Geänderte Dateien werden anhand ihrer Revision inkrementell neu eingebettet; unveränderte Dateien behalten ihre Vektoren. Projektdateien bleiben untrusted Daten.
+- Als optionales kleines Embedding-Modell ist EmbeddingGemma 2 270M im Modellkatalog verfügbar. Ohne installiertes Embedding-Modell fällt die Suche transparent auf die bisherige lexikalische Suche zurück.
+- Mehrere ausschließlich lesende Websuche-/Webseitenaufrufe einer Tool-Runde können parallel laufen. PC-, Desktop- und sonstige Aktionen bleiben strikt sequenziell.
+- Strukturierte Agenten-Aufgaben dürfen den vollen Qwen3.8-Kontext von 262.144 Tokens verwenden, wenn das gewählte Hardwareprofil dies zulässt.
+- Die Antwortanweisung enthält eine stille Prüfung auf Vollständigkeit, Rechenfehler, Quellenbezug und unbelegte Aktionsbehauptungen.

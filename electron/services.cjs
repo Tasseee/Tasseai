@@ -515,8 +515,79 @@ function lineDiff(before, after) {
   while (i < a.length) out.push({kind:'delete',line:a[i++]}); while (j < b.length) out.push({kind:'insert',line:b[j++]}); return out;
 }
 
+
+const EMBEDDING_MODEL_PRIORITY = [
+  'embeddinggemma-2:270m',
+  'embeddinggemma-2',
+  'embeddinggemma:latest',
+  'embeddinggemma',
+  'bge-m3:latest',
+  'bge-m3',
+  'nomic-embed-text:latest',
+  'nomic-embed-text',
+  'mxbai-embed-large:latest',
+  'mxbai-embed-large',
+];
+
+function retrievalTerms(query) {
+  const stopWords = new Set([
+    'der','die','das','den','dem','des','ein','eine','einer','eines','und','oder','ist','sind',
+    'mit','für','von','auf','wie','was','warum','bitte','kann','kannst','ich','du','the','and',
+    'for','with','from','this','that','what','how','why','please','could','would',
+  ]);
+  return [...new Set((String(query || '').toLocaleLowerCase().match(/[\p{L}\p{N}_-]{2,}/gu) || [])
+    .filter(term => !stopWords.has(term)))].slice(0, 12);
+}
+
+function splitEmbeddingChunks(relativePath, revision, content, options = {}) {
+  const maxCharacters = clamp(options.maxCharacters, 800, 2400, 1400);
+  const overlap = clamp(options.overlap, 80, 320, 180);
+  const chunks = [];
+  let start = 0;
+  while (start < content.length && chunks.length < 48) {
+    let end = Math.min(content.length, start + maxCharacters);
+    if (end < content.length) {
+      const newline = content.lastIndexOf('\n', end);
+      if (newline > start + Math.floor(maxCharacters * 0.62)) end = newline;
+    }
+    const text = content.slice(start, end).trim();
+    if (text.length >= 40) {
+      const lineStart = content.slice(0, start).split('\n').length;
+      const lineEnd = lineStart + (text.match(/\n/g) || []).length;
+      chunks.push({ relativePath, revision, lineStart, lineEnd, text });
+    }
+    if (end >= content.length) break;
+    start = Math.max(start + 1, end - overlap);
+  }
+  return chunks;
+}
+
+function cosineSimilarity(left, right) {
+  if (!Array.isArray(left) || !Array.isArray(right) || !left.length || left.length !== right.length) return -1;
+  let dot = 0, leftNorm = 0, rightNorm = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = Number(left[index]), b = Number(right[index]);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return -1;
+    dot += a * b;
+    leftNorm += a * a;
+    rightNorm += b * b;
+  }
+  if (leftNorm <= 0 || rightNorm <= 0) return -1;
+  return dot / Math.sqrt(leftNorm * rightNorm);
+}
+
+function validEmbedding(value) {
+  return Array.isArray(value) && value.length >= 64 && value.length <= 4096
+    && value.every(item => Number.isFinite(Number(item)));
+}
+
 class OllamaService {
-  constructor() { this.base = OLLAMA_BASE; }
+  constructor() {
+    this.base = OLLAMA_BASE;
+    this.workspaceEmbeddingIndexes = new Map();
+    this.embeddingModelSnapshot = { checkedAt: 0, model: '' };
+    this.embeddingBackoffUntil = 0;
+  }
   async request(endpoint, body, signal) {
     let res;
     try { res = await fetch(`${this.base}${endpoint}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }); }
@@ -527,6 +598,205 @@ class OllamaService {
   async health() {
     try { const r = await fetch(`${this.base}/api/tags`, { signal: AbortSignal.timeout(3000) }); if (!r.ok) return { ok:false, models:[] }; const j=await r.json(); return { ok:true, models:(j.models||[]).filter(x=>{try{safeModel(x.name);return true;}catch{return false;}}).map(x=>({name:x.name,size:x.size||0})) }; }
     catch { return { ok:false, models:[] }; }
+  }
+  async getEmbeddingModel() {
+    const cacheMs = this.embeddingModelSnapshot.model ? 60000 : 10000;
+    if (Date.now() - this.embeddingModelSnapshot.checkedAt < cacheMs) return this.embeddingModelSnapshot.model;
+    const health = await this.health();
+    const installed = new Set((health.models || []).map(model => String(model.name || '').toLowerCase()));
+    const model = EMBEDDING_MODEL_PRIORITY.find(candidate => installed.has(candidate))
+      || [...installed].find(name => /(?:^|[-_:])(?:embed|embedding)(?:[-_:]|$)/i.test(name))
+      || '';
+    this.embeddingModelSnapshot = { checkedAt: Date.now(), model };
+    return model;
+  }
+  async embedTexts(model, input, timeoutMs = 30000) {
+    if (!Array.isArray(input) || !input.length || input.length > 32
+      || input.some(text => typeof text !== 'string' || !text.trim() || text.length > 4000)) {
+      throw new Error('Embedding-Eingabe ist ungültig oder überschreitet das Batchlimit.');
+    }
+    const response = await this.request('/api/embed', {
+      model,
+      input,
+      truncate: true,
+      keep_alive: '5m',
+    }, AbortSignal.timeout(timeoutMs));
+    const payload = await response.json();
+    if (!Array.isArray(payload.embeddings) || payload.embeddings.length !== input.length
+      || !payload.embeddings.every(validEmbedding)) {
+      throw new Error('Ollama hat ungültige Embedding-Vektoren geliefert.');
+    }
+    const dimension = payload.embeddings[0].length;
+    if (!payload.embeddings.every(vector => vector.length === dimension)) {
+      throw new Error('Embedding-Vektoren haben unterschiedliche Dimensionen.');
+    }
+    return payload.embeddings;
+  }
+  async buildWorkspaceEmbeddingIndex(workspaces, id, model, options = {}) {
+    const workspace = workspaces.get(id);
+    const cacheKey = workspace.root + '\0' + model;
+    const cached = this.workspaceEmbeddingIndexes.get(cacheKey) || new Map();
+    const tree = await workspaces.tree(id);
+    const files = [];
+    const collect = nodes => {
+      for (const node of nodes) {
+        if (node.kind === 'directory') collect(node.children || []);
+        else if (node.kind === 'file') files.push(node);
+      }
+    };
+    collect(tree);
+    const currentPaths = new Set(files.map(file => file.relativePath));
+    const next = new Map([...cached.entries()].filter(([relativePath]) => currentPaths.has(relativePath)));
+    const newChunks = [];
+    const maxFiles = clamp(options.maxFiles, 1, 700, 350);
+    const maxBytes = clamp(options.maxBytes, 256 * 1024, 8 * 1024 * 1024, 6 * 1024 * 1024);
+    const maxChunks = clamp(options.maxChunks, 64, 900, 512);
+    let indexedChunkCount = 0;
+    for (const [relativePath, entry] of [...next.entries()]) {
+      const remaining = Math.max(0, maxChunks - indexedChunkCount);
+      const kept = (entry.chunks || []).slice(0, remaining);
+      if (kept.length) {
+        next.set(relativePath, kept.length === entry.chunks.length ? entry : { ...entry, chunks: kept });
+        indexedChunkCount += kept.length;
+      } else {
+        next.delete(relativePath);
+      }
+    }
+    let scannedFiles = 0;
+    let scannedBytes = 0;
+    let truncated = false;
+    for (const item of files) {
+      if (scannedFiles >= maxFiles || scannedBytes >= maxBytes) {
+        truncated = true;
+        break;
+      }
+      if ((item.size || 0) > MAX_FILE_BYTES) {
+        const previous = next.get(item.relativePath);
+        if (previous) indexedChunkCount = Math.max(0, indexedChunkCount - (previous.chunks || []).length);
+        next.delete(item.relativePath);
+        continue;
+      }
+      try {
+        const file = await workspaces.read(id, item.relativePath);
+        scannedFiles += 1;
+        scannedBytes += file.size;
+        const previous = next.get(file.relativePath);
+        if (previous?.revision === file.revision && Array.isArray(previous.chunks)) continue;
+        if (previous) {
+          indexedChunkCount = Math.max(0, indexedChunkCount - (previous.chunks || []).length);
+          next.delete(file.relativePath);
+        }
+        const available = Math.max(0, maxChunks - indexedChunkCount);
+        if (!available) { truncated = true; continue; }
+        const allChunks = splitEmbeddingChunks(file.relativePath, file.revision, file.content);
+        const chunks = allChunks.slice(0, available);
+        if (!chunks.length) continue;
+        next.set(file.relativePath, { revision: file.revision, chunks });
+        indexedChunkCount += chunks.length;
+        newChunks.push(...chunks);
+        if (chunks.length < allChunks.length) truncated = true;
+      } catch {
+        const previous = next.get(item.relativePath);
+        if (previous) indexedChunkCount = Math.max(0, indexedChunkCount - (previous.chunks || []).length);
+        next.delete(item.relativePath);
+      }
+    }
+    if (scannedFiles < Math.min(files.length, maxFiles)) truncated = true;
+    for (let offset = 0; offset < newChunks.length; offset += 32) {
+      const batch = newChunks.slice(offset, offset + 32);
+      const vectors = await this.embedTexts(model, batch.map(chunk => chunk.text));
+      batch.forEach((chunk, index) => { chunk.vector = vectors[index]; });
+    }
+    const chunks = [];
+    for (const entry of next.values()) {
+      for (const chunk of entry.chunks) {
+        if (validEmbedding(chunk.vector)) chunks.push(chunk);
+      }
+    }
+    if (!chunks.length) throw new Error('Der lokale Projektindex enthält noch keine Embeddings.');
+    if (this.workspaceEmbeddingIndexes.size >= 8 && !this.workspaceEmbeddingIndexes.has(cacheKey)) {
+      const oldest = this.workspaceEmbeddingIndexes.keys().next().value;
+      if (oldest) this.workspaceEmbeddingIndexes.delete(oldest);
+    }
+    this.workspaceEmbeddingIndexes.set(cacheKey, next);
+    return { chunks, scannedFiles, scannedBytes, totalFiles: files.length, truncated };
+  }
+  async searchWorkspace(workspaces, id, query, options = {}) {
+    if (typeof query !== 'string' || !query.trim() || query.length > 240) {
+      throw new Error('Suchbegriff muss zwischen 1 und 240 Zeichen lang sein.');
+    }
+    const maxResults = clamp(options.maxResults, 1, 12, 8);
+    if (Date.now() < this.embeddingBackoffUntil) {
+      const lexical = await workspaces.search(id, query, options);
+      return { ...lexical, method: 'lexical-fallback', semanticAvailable: false };
+    }
+    try {
+      const model = await this.getEmbeddingModel();
+      if (!model) {
+        const lexical = await workspaces.search(id, query, options);
+        return { ...lexical, method: 'lexical-fallback', semanticAvailable: false };
+      }
+      const [index, queryVectors] = await Promise.all([
+        this.buildWorkspaceEmbeddingIndex(workspaces, id, model, options),
+        this.embedTexts(model, [query], 20000),
+      ]);
+      const queryVector = queryVectors[0];
+      const terms = retrievalTerms(query);
+      const normalizedQuery = query.trim().toLocaleLowerCase();
+      const scored = [];
+      for (const chunk of index.chunks) {
+        const lower = chunk.text.toLocaleLowerCase();
+        const hits = terms.filter(term => lower.includes(term));
+        const coverage = terms.length ? hits.length / terms.length : 0;
+        const pathHits = terms.filter(term => chunk.relativePath.toLocaleLowerCase().includes(term)).length;
+        const phrase = normalizedQuery.length > 3 && lower.includes(normalizedQuery);
+        const cosine = cosineSimilarity(queryVector, chunk.vector);
+        if (cosine < 0.18 && coverage < 0.3 && !phrase) continue;
+        const semantic = Math.max(0, Math.min(1, cosine));
+        const score = semantic * 0.72 + coverage * 0.2
+          + (terms.length ? pathHits / terms.length : 0) * 0.04 + (phrase ? 0.04 : 0);
+        scored.push({
+          relativePath: chunk.relativePath,
+          lineStart: chunk.lineStart,
+          lineEnd: chunk.lineEnd,
+          score: Math.round(score * 10000) / 10000,
+          semanticScore: Math.round(cosine * 10000) / 10000,
+          matchedTerms: hits,
+          text: chunk.text.slice(0, 1800),
+        });
+      }
+      scored.sort((left, right) => right.score - left.score || left.relativePath.localeCompare(right.relativePath));
+      const perFile = new Map();
+      const matches = [];
+      for (const item of scored) {
+        const count = perFile.get(item.relativePath) || 0;
+        if (count >= 2) continue;
+        perFile.set(item.relativePath, count + 1);
+        matches.push(item);
+        if (matches.length >= maxResults) break;
+      }
+      return {
+        query,
+        matches,
+        scannedFiles: index.scannedFiles,
+        scannedBytes: index.scannedBytes,
+        totalFiles: index.totalFiles,
+        truncated: index.truncated || scored.length > matches.length,
+        ranking: 'semantic-cosine+token-coverage+path+phrase',
+        method: 'hybrid-semantic',
+        semanticAvailable: true,
+        embeddingModel: model,
+      };
+    } catch (error) {
+      this.embeddingBackoffUntil = Date.now() + 30000;
+      const lexical = await workspaces.search(id, query, options);
+      return {
+        ...lexical,
+        method: 'lexical-fallback',
+        semanticAvailable: false,
+        warning: String(error.message || error).slice(0, 180),
+      };
+    }
   }
   async chat(messages, opts, onDelta, signal) {
     const model = safeModel(opts.model);
@@ -929,7 +1199,7 @@ class OllamaService {
       if (!toolCalls.length || !toolsAvailable) break;
 
       working.push({ role: 'assistant', content: roundContent, tool_calls: toolCalls });
-      for (const call of toolCalls) {
+      const runToolCall = async call => {
         const name = String(call.function?.name || '');
         let result;
         if (toolCallCount >= maxToolCalls) {
@@ -943,11 +1213,18 @@ class OllamaService {
             result = { error: String(error.message || 'Werkzeugaufruf fehlgeschlagen.').slice(0, 320) };
           }
         }
-        working.push({
+        return {
           role: 'tool',
           tool_name: name,
           content: JSON.stringify(result).slice(0, 12000),
-        });
+        };
+      };
+      const onlyReadOnlyWebTools = toolCalls.length > 1
+        && toolCalls.every(call => ['web_search', 'web_fetch'].includes(String(call.function?.name || '')));
+      if (onlyReadOnlyWebTools) {
+        working.push(...await Promise.all(toolCalls.map(runToolCall)));
+      } else {
+        for (const call of toolCalls) working.push(await runToolCall(call));
       }
     }
 
@@ -966,7 +1243,7 @@ class OllamaService {
       think: requestOptions.thinking === true && modelSupportsThinking(safe),
       keep_alive: requestOptions.keepAlive ?? '10m',
       options: {
-        num_ctx: clamp(contextLength, 4096, 131072, 4096),
+        num_ctx: clamp(contextLength, 4096, 262144, 4096),
         temperature: Number.isFinite(requestOptions.temperature) ? requestOptions.temperature : 0.12,
         top_p: 0.9,
         repeat_penalty: 1.03,
@@ -1687,4 +1964,4 @@ function executePcCommand(command, cwd, timeoutMs = 120000) {
   });
 }
 
-module.exports = { WorkspaceService, ProposalService, OllamaService, normalizeRelative, lineDiff, SAFE_COMMANDS, executeApprovedCommand, validatePcCommand, requiresExplicitPcCommandApproval, validateDesktopAutomationRequest, requiresExplicitDesktopApproval, desktopClickPattern, selectPcActionHandler, executeDesktopAutomation, executePcCommand, sha256, modelSupportsThinking, buildChatOptions, normalizeJsonResponse };
+module.exports = { WorkspaceService, ProposalService, OllamaService, normalizeRelative, lineDiff, SAFE_COMMANDS, executeApprovedCommand, validatePcCommand, requiresExplicitPcCommandApproval, validateDesktopAutomationRequest, requiresExplicitDesktopApproval, desktopClickPattern, selectPcActionHandler, executeDesktopAutomation, executePcCommand, sha256, modelSupportsThinking, buildChatOptions, normalizeJsonResponse, splitEmbeddingChunks, cosineSimilarity, retrievalTerms };

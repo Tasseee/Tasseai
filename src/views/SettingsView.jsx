@@ -4,6 +4,7 @@ import { CheckCircle2, Cpu, Download, FileUp, HardDrive, RefreshCw, ShieldCheck,
 const UPGRADE_MODEL_NAME = 'qwen3.8:27b-q8_0';
 const LEGACY_MODEL_NAME = 'qwen3:4b';
 const MODEL_CATALOG = [
+  { name: 'embeddinggemma-2:270m', title: 'EmbeddingGemma 2 · 270M', purpose: 'Kleines Zusatzmodell für semantische Projektsuche und besseres Wiederfinden relevanter Dateien', size: 'ca. 304 MB', tier: 'small' },
   { name: UPGRADE_MODEL_NAME, title: 'Qwen3.8 27B · Q8', purpose: 'Empfohlenes Allround-Modell: Reasoning, Coding, Tools und Bildverständnis mit höherer Präzision als Q4', size: 'ca. 30 GB', tier: 'ultra', recommended: true },
   { name: 'qwen3:4b', title: 'Qwen3 4B', purpose: 'Kleines Startmodell für Geräte mit wenig Speicher', size: 'ca. 2,5 GB', tier: 'small' },
   { name: 'qwen2.5-coder:3b', title: 'Qwen2.5-Coder 3B', purpose: 'Leichtes Coding-Modell für Rechner mit 6 GB VRAM', size: 'ca. 1,9 GB', tier: 'small' },

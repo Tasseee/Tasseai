@@ -330,7 +330,8 @@ function recommendHardwareProfile(ramGiB, gpus = []) {
   const ram = Number.isFinite(Number(ramGiB)) ? Math.max(0, Number(ramGiB)) : 0;
   const gpuMemory = Array.isArray(gpus) ? Math.max(0, ...gpus.map(gpu => Number.isFinite(Number(gpu?.vramGiB)) ? Number(gpu.vramGiB) : 0)) : 0;
   let suggestedContext = 4096;
-  if (ram >= 192 || (gpuMemory >= 48 && ram >= 64)) suggestedContext = 131072;
+  if (ram >= 256 || (gpuMemory >= 80 && ram >= 128)) suggestedContext = 262144;
+  else if (ram >= 192 || (gpuMemory >= 48 && ram >= 64)) suggestedContext = 131072;
   else if (ram >= 128 || (gpuMemory >= 32 && ram >= 64)) suggestedContext = 65536;
   else if (ram >= 96 || (gpuMemory >= 24 && ram >= 48)) suggestedContext = 32768;
   else if (ram >= 64 || (gpuMemory >= 16 && ram >= 32)) suggestedContext = 16384;

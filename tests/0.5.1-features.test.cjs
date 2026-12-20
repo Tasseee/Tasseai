@@ -297,3 +297,23 @@ test('Electron microphone permissions allow only audio for Tasse AI main window'
   assert.match(main, /webContents !== mainWindow\?\.webContents/);
   assert.match(main, /requested\.protocol === 'file:'/);
 });
+
+
+test('safe web tool batches may run concurrently but PC and desktop actions remain sequential', () => {
+  const service = read('electron/services.cjs');
+  assert.ok(service.includes('onlyReadOnlyWebTools'));
+  assert.ok(service.includes('Promise.all(toolCalls.map(runToolCall))'));
+  assert.ok(service.includes('if (onlyReadOnlyWebTools)'));
+  assert.ok(service.includes('for (const call of toolCalls) working.push(await runToolCall(call));'));
+  assert.ok(service.includes('maxToolCalls = 10'));
+});
+
+test('semantic retrieval is connected to normal workspace chat and has a dedicated local model', () => {
+  const main = read('electron/main.cjs');
+  const settings = read('src/views/SettingsView.jsx');
+  const service = read('electron/services.cjs');
+  assert.ok(main.includes('ollama.searchWorkspace('));
+  assert.ok(settings.includes('embeddinggemma-2:270m'));
+  assert.ok(service.includes("method: 'hybrid-semantic'"));
+  assert.ok(service.includes("method: 'lexical-fallback'"));
+});
