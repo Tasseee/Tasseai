@@ -362,7 +362,7 @@ test('subtitle timestamps follow the edited timeline after pause removal', () =>
     { start: 6, end: 8, text: 'Zweiter Teil.' },
   ], 0, 10, [{ start: 0, end: 2.14 }, { start: 5.86, end: 10 }]);
   assert.match(srt, /00:00:00,000 --> 00:00:02,000/);
-  assert.match(srt, /00:00:02,140 --> 00:00:04,280/);
+  assert.match(srt, /00:00:02,280 --> 00:00:04,280/);
 });
 
 test('karaoke ASS subtitles create timed word highlights and valid ASS event sections', () => {
