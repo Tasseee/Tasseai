@@ -73,15 +73,15 @@ function isTrustedAppMediaOrigin(webContents, candidateUrl) {
 
 function configureAppPermissions() {
   const appSession = session.defaultSession;
-  appSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => (
-    permission === 'media' && isTrustedAppMediaOrigin(webContents, requestingOrigin)
+  appSession.setPermissionCheckHandler((webContents, permission) => (
+    permission === 'media' && isTrustedAppMediaOrigin(webContents, webContents?.getURL())
   ));
   appSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
     const mediaTypes = Array.isArray(details?.mediaTypes) ? details.mediaTypes : [];
     const audioOnly = mediaTypes.includes('audio') && !mediaTypes.includes('video');
     const allowed = permission === 'media'
       && audioOnly
-      && details?.isMainFrame !== false
+      && details?.isMainFrame === true
       && isTrustedAppMediaOrigin(webContents, details?.requestingUrl || webContents?.getURL());
     callback(Boolean(allowed));
   });

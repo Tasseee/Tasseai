@@ -39,6 +39,7 @@ test('Electron microphone permissions allow only audio for Tasse AI main window'
   assert.match(main, /session\.defaultSession\.setPermissionRequestHandler/);
   assert.match(main, /permission === 'media'/);
   assert.match(main, /mediaTypes\.includes\('audio'\) && !mediaTypes\.includes\('video'\)/);
+  assert.match(main, /details\?\.isMainFrame === true/);
   assert.match(main, /webContents !== mainWindow\?\.webContents/);
   assert.match(main, /requested\.protocol === 'file:'/);
 });
