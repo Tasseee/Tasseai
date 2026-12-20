@@ -708,6 +708,148 @@ function clipSrt(segments, start, end) {
   }
   return out.join('\r\n');
 }
+function createPacingEditList(segments, start, end, options = {}) {
+  const duration = Number(end) - Number(start);
+  if (!Number.isFinite(duration) || duration < 3 || !Array.isArray(segments)) {
+    return { ranges: [{ start: 0, end: Math.max(0, duration || 0) }], cutCount: 0, removedSeconds: 0 };
+  }
+  const minGap = clamp(options.minGap, 1.4, 8, 2.2);
+  const keepPause = clamp(options.keepPause, 0.12, 0.8, 0.28);
+  const ordered = segments.filter(row => Number.isFinite(Number(row?.start)) && Number.isFinite(Number(row?.end))
+    && Number(row.end) > Number(row.start) && Number(row.end) >= start && Number(row.start) <= end)
+    .slice().sort((a, b) => Number(a.start) - Number(b.start));
+  const gaps = [];
+  for (let i = 0; i < ordered.length - 1; i += 1) {
+    const gapStart = Math.max(start, Number(ordered[i].end));
+    const gapEnd = Math.min(end, Number(ordered[i + 1].start));
+    if (gapEnd - gapStart < minGap) continue;
+    const cutStart = gapStart + keepPause / 2;
+    const cutEnd = gapEnd - keepPause / 2;
+    if (cutEnd - cutStart >= 0.65) gaps.push({ start: cutStart - start, end: cutEnd - start });
+  }
+  const ranges = [];
+  let cursor = 0;
+  for (const gap of gaps) {
+    const cutStart = Math.max(cursor, gap.start);
+    const cutEnd = Math.max(cutStart, gap.end);
+    if (cutStart - cursor >= 0.08) ranges.push({ start: cursor, end: cutStart });
+    cursor = Math.max(cursor, cutEnd);
+  }
+  if (duration - cursor >= 0.08) ranges.push({ start: cursor, end: duration });
+  const keptSeconds = ranges.reduce((sum, row) => sum + row.end - row.start, 0);
+  if (ranges.length < 2 || keptSeconds < Math.max(3, duration * 0.55)) {
+    return { ranges: [{ start: 0, end: duration }], cutCount: 0, removedSeconds: 0 };
+  }
+  return { ranges, cutCount: ranges.length - 1, removedSeconds: Math.round((duration - keptSeconds) * 100) / 100 };
+}
+function buildPacingFilterComplex(ranges) {
+  const list = Array.isArray(ranges) ? ranges.filter(row => Number.isFinite(row?.start) && Number.isFinite(row?.end) && row.end > row.start) : [];
+  if (list.length < 2 || list.length > 40) return '';
+  const filters = [];
+  list.forEach((range, index) => {
+    const start = range.start.toFixed(3), end = range.end.toFixed(3);
+    filters.push('[0:v]trim=start=' + start + ':end=' + end + ',setpts=PTS-STARTPTS[v' + index + ']');
+    filters.push('[0:a]atrim=start=' + start + ':end=' + end + ',asetpts=PTS-STARTPTS[a' + index + ']');
+  });
+  const inputs = list.map((_, index) => '[v' + index + '][a' + index + ']').join('');
+  filters.push(inputs + 'concat=n=' + list.length + ':v=1:a=1[vbase][abase]');
+  return filters.join(';');
+}
+function clipSrtWithCuts(segments, start, end, ranges) {
+  const list = Array.isArray(ranges) && ranges.length ? ranges : [{ start: 0, end: end - start }];
+  const out = [];
+  let index = 1, offset = 0;
+  for (const range of list) {
+    const absStart = start + range.start, absEnd = start + range.end;
+    for (const part of segments) {
+      const a = Math.max(absStart, Number(part.start)), b = Math.min(absEnd, Number(part.end));
+      if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) continue;
+      const blocks = wrapSubtitleBlocks(part.text, 28, 2);
+      if (!blocks.length) continue;
+      const weights = blocks.map(block => Math.max(1, block.replace(/\s/g, '').length));
+      const totalWeight = weights.reduce((sum, value) => sum + value, 0);
+      const duration = b - a;
+      const canSplit = blocks.length > 1 && duration >= blocks.length * 0.62;
+      if (!canSplit) {
+        out.push(String(index++), timestamp(offset + a - absStart) + ' --> ' + timestamp(offset + b - absStart), blocks.join('\n'), '');
+        continue;
+      }
+      let cursor = a;
+      const minCueDuration = Math.min(0.55, duration / blocks.length);
+      const weightedDuration = Math.max(0, duration - minCueDuration * blocks.length);
+      for (let i = 0; i < blocks.length; i += 1) {
+        const cueEnd = i === blocks.length - 1 ? b : cursor + minCueDuration + weightedDuration * (weights[i] / totalWeight);
+        out.push(String(index++), timestamp(offset + cursor - absStart) + ' --> ' + timestamp(offset + cueEnd - absStart), blocks[i], '');
+        cursor = cueEnd;
+      }
+    }
+    offset += range.end - range.start;
+  }
+  return out.join('\r\n');
+}
+function assTime(seconds) {
+  const value = Math.max(0, Number(seconds) || 0);
+  const hours = Math.floor(value / 3600);
+  const minutes = Math.floor((value % 3600) / 60);
+  const whole = Math.floor(value % 60);
+  const centiseconds = Math.floor((value - Math.floor(value)) * 100);
+  return hours + ':' + String(minutes).padStart(2, '0') + ':' + String(whole).padStart(2, '0') + '.' + String(centiseconds).padStart(2, '0');
+}
+function buildKaraokeAss(segments, start, end, ranges) {
+  const list = Array.isArray(ranges) && ranges.length ? ranges : [{ start: 0, end: end - start }];
+  const lines = [
+    '[Script Info]', 'ScriptType: v4.00+', 'WrapStyle: 2', 'ScaledBorderAndShadow: yes', 'PlayResX: 1080', 'PlayResY: 1920', '',
+    '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    'Style: Default,Arial,64,&H00FFFFFF,&H0000FFFF,&H00101018,&H80000000,-1,0,0,0,100,100,0,0,1,5,1,2,110,110,390,1', '',
+    '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  ];
+  let offset = 0;
+  const escape = value => String(value).replace(/\\/g, '\\\\').replace(/[{}]/g, '');
+  for (const range of list) {
+    const absStart = start + range.start, absEnd = start + range.end;
+    for (const part of segments) {
+      const a = Math.max(absStart, Number(part.start)), b = Math.min(absEnd, Number(part.end));
+      if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) continue;
+      const blocks = wrapSubtitleBlocks(part.text, 28, 2);
+      if (!blocks.length) continue;
+      const weights = blocks.map(block => Math.max(1, block.replace(/\s/g, '').length));
+      const totalWeight = weights.reduce((sum, value) => sum + value, 0);
+      const duration = b - a;
+      const canSplit = blocks.length > 1 && duration >= blocks.length * 0.62;
+      let cursor = a;
+      const minCueDuration = canSplit ? Math.min(0.55, duration / blocks.length) : 0;
+      const weightedDuration = Math.max(0, duration - minCueDuration * blocks.length);
+      for (let i = 0; i < blocks.length; i += 1) {
+        const cueEnd = canSplit && i < blocks.length - 1
+          ? cursor + minCueDuration + weightedDuration * (weights[i] / totalWeight) : b;
+        const wordsByLine = blocks[i].split('\n').map(line => line.split(/\s+/).filter(Boolean));
+        const words = wordsByLine.flat();
+        const wordWeights = words.map(word => Math.max(1, word.length));
+        const totalChars = wordWeights.reduce((sum, value) => sum + value, 0);
+        const totalCs = Math.max(words.length, Math.round((cueEnd - cursor) * 100));
+        let assigned = 0;
+        let wordIndex = 0;
+        const renderedLines = wordsByLine.map(row => row.map(word => {
+          const cs = wordIndex === words.length - 1 ? Math.max(1, totalCs - assigned) : Math.max(1, Math.floor(totalCs * wordWeights[wordIndex] / totalChars));
+          assigned += cs;
+          wordIndex += 1;
+          return '{\\k' + cs + '}' + escape(word);
+        }).join(' ')).join('\\N');
+        lines.push('Dialogue: 0,' + assTime(offset + cursor - absStart) + ',' + assTime(offset + cueEnd - absStart) + ',Default,,0,0,0,,' + renderedLines);
+        cursor = cueEnd;
+      }
+    }
+    offset += range.end - range.start;
+  }
+  return lines.join('\n') + '\n';
+}
+function parseSceneChanges(log, duration) {
+  const matches = [...String(log || '').matchAll(/pts_time:([0-9]+(?:\.[0-9]+)?)/g)];
+  const times = matches.map(match => Number(match[1])).filter(time => Number.isFinite(time) && time > 0.15 && time < duration).sort((a, b) => a - b);
+  const unique = [];
+  for (const time of times) if (!unique.length || time - unique[unique.length - 1] >= 0.35) unique.push(Math.round(time * 1000) / 1000);
+  return unique.slice(0, 500);
+}
 function cleanName(value) {
   return String(value || 'clip').normalize('NFKC').replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ')
     .replace(/[. ]+$/g, '').trim().replace(/\s+/g, '-').slice(0, 55) || 'clip';
