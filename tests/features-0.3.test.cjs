@@ -155,13 +155,13 @@ test('multi-agent selects a different installed local reviewer model and exclude
   assert.equal(selectReviewerModel('qwen2.5vl:3b', ['qwen2.5vl:3b', 'deepseek-r1:7b']), 'deepseek-r1:7b');
 });
 
-test('multi-agent completion is emitted only after the reviewer finishes', async () => {
+test('multi-agent approval is emitted only after the reviewer finishes the child approval workflow', async () => {
   const proposals = { items: [], list() { return this.items; } };
   const fakeAgent = {
     start(_request, emit) {
       const id = randomUUID();
       proposals.items.push({ id: randomUUID(), relativePath: 'src/app.js', isNewFile: false, diff: [{ kind: 'insert', line: 'const ready = true;' }] });
-      queueMicrotask(() => emit({ type: 'complete', runId: id, summary: 'Implementer fertig.' }));
+      queueMicrotask(() => emit({ type: 'needs_approval', runId: id, summary: 'Dateiänderungsvorschläge warten auf Freigabe.' }));
       return id;
     },
     cancel() {},
@@ -183,7 +183,7 @@ test('multi-agent completion is emitted only after the reviewer finishes', async
   await new Promise((resolve, reject) => {
     const started = Date.now();
     const poll = () => {
-      if (events.some(event => event.type === 'complete')) return resolve();
+      if (events.some(event => event.type === 'needs_approval')) return resolve();
       if (events.some(event => event.type === 'error')) return reject(new Error(events.find(event => event.type === 'error').message));
       if (Date.now() - started > 2000) return reject(new Error('Multi-Agent-Test lief in ein Zeitlimit.'));
       setTimeout(poll, 5);
@@ -191,10 +191,12 @@ test('multi-agent completion is emitted only after the reviewer finishes', async
     poll();
   });
   const reviewerDone = events.findIndex(event => event.type === 'multiagent_progress' && event.role === 'Reviewer' && event.status === 'completed');
-  const completed = events.findIndex(event => event.type === 'complete');
+  const approvalRequired = events.findIndex(event => event.type === 'needs_approval');
   assert.ok(reviewerDone >= 0);
-  assert.ok(completed > reviewerDone);
-  assert.equal(events[completed].runId, result.id);
+  assert.ok(approvalRequired > reviewerDone);
+  assert.equal(events[approvalRequired].runId, result.id);
+  assert.equal(events.some(event => event.type === 'complete'), false);
+  assert.match(events[approvalRequired].summary, /warten auf deine ausdrückliche Freigabe/);
   assert.equal(reviewerModelUsed, 'deepseek-r1:7b');
   assert.equal(unloadedModel, 'qwen3:4b', 'the implementer model is unloaded before the second local model is reviewed');
   assert.ok(events.some(event => event.type === 'multiagent_progress' && event.role === 'Reviewer' && event.model === 'deepseek-r1:7b'));

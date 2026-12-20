@@ -604,7 +604,7 @@ class MultiAgentService {
     const id = randomUUID();
     const controller = new AbortController();
     const durationMs = Math.max(60000, Math.min(7200000, Math.floor(Number(input.maxDurationMs) || 7200000)));
-    const state = { controller, childId: null, deadlineAt: Date.now() + durationMs, durationTimer: null };
+    const state = { controller, childId: null, deadlineAt: Date.now() + durationMs, durationTimer: null, implementerNeedsApproval: false };
     state.durationTimer = setTimeout(() => controller.abort(), durationMs);
     state.durationTimer.unref?.();
     this.runs.set(id, state);
@@ -646,7 +646,8 @@ class MultiAgentService {
           maxDurationMs: Math.max(60000, Math.min(7200000, state.deadlineAt - Date.now())),
           autoRunChecks: input.autoRunChecks === true,
         }, event => {
-          if (event.type === 'complete') {
+          if (event.type === 'complete' || event.type === 'needs_approval') {
+            state.implementerNeedsApproval = event.type === 'needs_approval';
             send({ type: 'multiagent_progress', role: 'Implementer', status: 'completed', message: event.summary || 'Änderungsvorschläge wurden vorbereitet.' });
             resolve();
             return;
@@ -706,7 +707,7 @@ class MultiAgentService {
         });
         return;
       }
-      send({ type: 'complete', runId: id, summary: `Multi-Agent abgeschlossen: Planner, Implementer und Reviewer haben die Änderungsvorschläge geprüft. ${candidates.length} Vorschläge warten auf deine ausdrückliche Freigabe. Teste vor dem Commit.` });
+      send({ type: 'needs_approval', runId: id, summary: `Multi-Agent-Prüfung abgeschlossen: Planner, Implementer und Reviewer haben ${candidates.length} Änderungsvorschläge geprüft. Sie warten auf deine ausdrückliche Freigabe und wurden noch nicht übernommen. Führe nach der Freigabe die Tests aus.` });
     } catch (error) {
       if (state.deadlineAt && Date.now() >= state.deadlineAt) send({ type: 'needs_attention', runId: id, summary: 'Das Zeitbudget des gesamten Multi-Agent-Laufs ist erreicht. Die bisherigen Vorschläge bleiben erhalten; die unabhängige Prüfung wurde nicht als abgeschlossen bestätigt.', missingRequirements: ['Weitere Implementierung oder Reviewer-Prüfung steht noch aus.'], nextActions: ['Starte bei Bedarf einen neuen Lauf mit dem offenen Punkt.'] });
       else if (state.controller.signal.aborted || error.message === 'Abgebrochen.') send({ type: 'cancelled', runId: id });
