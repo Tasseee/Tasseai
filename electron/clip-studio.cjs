@@ -2298,7 +2298,7 @@ class ClipStudioService {
     if (musicDownload) {
       const beatFile = path.join(folder, 'music-beat-analysis.wav');
       try {
-        await run((await this.status()).tools.ffmpeg.path, [
+        await run(tools.tools.ffmpeg.path, [
           '-hide_banner', '-loglevel', 'error', '-y', '-i', musicDownload.path,
           '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', beatFile,
         ], { timeout: 300000 });
@@ -2352,9 +2352,9 @@ class ClipStudioService {
       const expectedDuration = item.end - item.start - pacing.removedSeconds;
       const brollDuration = brollDownload ? clamp(expectedDuration * 0.18, 1.6, 3.2, 2.8) : 0;
       const brollTarget = Math.max(0, Math.min(Math.max(0, expectedDuration - brollDuration), expectedDuration * 0.44));
-      const localBeats = (musicBeatGrid?.beats?.length ? musicBeatGrid.beats : (job.beatGrid?.beats || [])
-        .map(time => mapOriginalTimeToEditedTime(time, item.start, pacing.ranges)))
-        .filter(time => Number.isFinite(time) && time >= 0 && time <= expectedDuration);
+      const beatSource = musicDownload ? (musicBeatGrid?.beats || [])
+        : (job.beatGrid?.beats || []).map(time => mapOriginalTimeToEditedTime(time, item.start, pacing.ranges));
+      const localBeats = beatSource.filter(time => Number.isFinite(time) && time >= 0 && time <= expectedDuration);
       const brollAtSeconds = brollDownload
         ? snapToBeatGrid(brollTarget, { beats: localBeats }, beatSyncRequested && localBeats.length ? 0.18 : 0)
         : null;
@@ -2515,7 +2515,7 @@ class ClipStudioService {
         'Quelle: ' + (asset.sourceUrl || ''), 'Lizenz-URL: ' + (asset.licenseUrl || ''),
         'Namensnennung: ' + (asset.attribution || ''), '',
       ]),
-    ].join('\\n'), 'utf8');
+    ].join('\n'), 'utf8');
     await fs.writeFile(path.join(folder, 'export.json'), JSON.stringify({
       source: job.video.name, format: outputProfile ? outputProfile.width + 'x' + outputProfile.height : 'original',
       outputFormat: format, framing: outputProfile ? framing : 'original', renderQuality, frameRate, normalizeAudio, subtitleStyle, zoomPreset,
