@@ -388,6 +388,6 @@ test('scene change parser extracts and deduplicates ffmpeg showinfo timestamps',
 test('visual cover timestamps are remapped to the post-jump-cut timeline', () => {
   const ranges = [{ start: 0, end: 2.14 }, { start: 5.86, end: 10 }];
   assert.equal(mapOriginalTimeToEditedTime(1.5, 0, ranges), 1.5);
-  assert.equal(mapOriginalTimeToEditedTime(6.5, 0, ranges), 2.7800000000000002);
+  assert.ok(Math.abs(mapOriginalTimeToEditedTime(6.5, 0, ranges) - 2.78) < 1e-9);
   assert.equal(mapOriginalTimeToEditedTime(4, 0, ranges), null, 'a removed source moment has no edited timestamp');
 });
