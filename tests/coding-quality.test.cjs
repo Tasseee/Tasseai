@@ -395,3 +395,56 @@ test('auto-check mode does not execute commands outside the fixed npm test/build
   assert.ok(emitted.some(event => event.type === 'terminal_proposal' && event.proposal.command === 'node --version'));
   assert.ok(!emitted.some(event => event.type === 'terminal_result'));
 });
+
+
+test('a failed automatic test blocks finish until the same command passes on a later run', async () => {
+  const planSteps = ['Projektkonfiguration prüfen', 'Tests ausführen', 'Fehler auswerten und wiederholen'];
+  const outputs = [
+    { kind: 'plan', steps: planSteps },
+    { tool: 'propose_terminal', command: 'npm test', cwd: '.' },
+    { tool: 'finish', summary: 'Vorläufiger Abschluss nach fehlgeschlagenem Test.' },
+    { tool: 'propose_terminal', command: 'npm test', cwd: '.' },
+    { tool: 'finish', summary: 'Der Testlauf wurde nach der Korrektur wiederholt.' },
+    {
+      ready: true,
+      planChecks: planSteps.map((_, step) => ({
+        step,
+        status: 'complete',
+        evidence: 'Die Testausgabe wurde analysiert und der letzte Lauf hatte Exit-Code 0.',
+        files: ['package.json'],
+      })),
+      missingRequirements: [],
+      nextActions: [],
+      verificationPending: [],
+      summary: 'Der letzte automatische Testlauf war erfolgreich.',
+    },
+  ];
+  const executions = [];
+  const emitted = [];
+  const runner = async (command, cwd, timeout) => {
+    executions.push({ command, cwd, timeout });
+    return executions.length === 1
+      ? { exitCode: 1, stdout: '1 Test fehlgeschlagen.', stderr: 'AssertionError', timedOut: false }
+      : { exitCode: 0, stdout: '237 Tests bestanden.', stderr: '', timedOut: false };
+  };
+  const agent = new AgentService({
+    get: () => ({ id: 'workspace-test' }),
+    tree: async () => [{ kind: 'file', relativePath: 'package.json', size: 38 }],
+    read: async () => ({ relativePath: 'package.json', content: '{"scripts":{"test":"node --test"}}', size: 38, revision: 'package-revision' }),
+    resolveDirectory: async () => ({ relativePath: '.', absolutePath: '/workspace-test' }),
+  }, {}, {
+    completeJson: async () => JSON.stringify(outputs.shift()),
+  }, runner);
+
+  await agent.execute('auto-test-retry', {
+    workspaceId: 'workspace-test',
+    task: 'Prüfe die vorhandenen Tests im Projekt und berichte den Status.',
+    model: 'test-model', contextLength: 4096, maxTokens: 4096, maxSteps: 16, autoRunChecks: true,
+  }, event => emitted.push(event), new AbortController().signal);
+
+  assert.equal(executions.length, 2);
+  assert.ok(emitted.some(event => event.type === 'step' && /fehlgeschlagene Tests/.test(event.label)));
+  assert.equal(emitted.filter(event => event.type === 'terminal_result').length, 2);
+  assert.ok(emitted.some(event => event.type === 'complete'));
+  assert.equal(outputs.length, 0);
+});
