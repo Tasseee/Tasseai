@@ -727,11 +727,11 @@ class OllamaService {
       think: requestOptions.thinking === true && modelSupportsThinking(safe),
       keep_alive: requestOptions.keepAlive ?? '10m',
       options: {
-        num_ctx: clamp(contextLength, 4096, 65536, 4096),
+        num_ctx: clamp(contextLength, 4096, 131072, 4096),
         temperature: Number.isFinite(requestOptions.temperature) ? requestOptions.temperature : 0.12,
         top_p: 0.9,
         repeat_penalty: 1.03,
-        num_predict: clamp(requestOptions.maxTokens, 256, 16384, 4096),
+        num_predict: clamp(requestOptions.maxTokens, 256, 32768, 4096),
       },
     }, signal);
     const payload = await response.json();
@@ -1068,7 +1068,7 @@ const SAFE_COMMANDS = {
   'npm run build': { exe: 'npm', args: ['run', 'build'] },
   'python --version': { exe: 'python', args: ['--version'] },
 };
-function executeApprovedCommand(command, cwd) {
+function executeApprovedCommand(command, cwd, timeoutMs = 120000) {
   const entry = SAFE_COMMANDS[command]; if (!entry) throw new Error('Dieser Terminal-Befehl ist nicht freigegeben.');
   return new Promise((resolve) => {
     let child;
@@ -1080,7 +1080,8 @@ function executeApprovedCommand(command, cwd) {
     } else child = spawn(entry.exe, entry.args, { cwd, windowsHide:true, shell:false });
     let stdout='', stderr='', finished=false;
     const finish=(result)=>{ if(finished)return; finished=true; clearTimeout(timer); resolve(result); };
-    const timer=setTimeout(()=>{ child.kill(); finish({exitCode:null,stdout:stdout.slice(-20000),stderr:(stderr+'\nZeitlimit erreicht.').slice(-20000)}); },120000);
+    const limit = clamp(timeoutMs, 5000, 300000, 120000);
+    const timer=setTimeout(()=>{ child.kill(); finish({exitCode:null,stdout:stdout.slice(-20000),stderr:(stderr+'\nZeitlimit erreicht.').slice(-20000),timedOut:true}); },limit);
     child.stdout?.on('data',d=>{stdout=(stdout+d).slice(-20000);}); child.stderr?.on('data',d=>{stderr=(stderr+d).slice(-20000);});
     child.on('error',e=>finish({exitCode:null,stdout,stderr:(stderr+'\n'+e.message).slice(-20000)}));
     child.on('close',code=>finish({exitCode:code,stdout,stderr}));
