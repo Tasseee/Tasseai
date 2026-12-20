@@ -16,7 +16,10 @@ const PROFILES = {
   gaming: 'Gaming-/Minecraft-Profil: lustige Reaktionen, unerwartete Ereignisse, knappe Situationen, Erfolge, Fehlschläge, Clutches, Team-Momente und spannende Storys. Erfinde keine Spielereignisse.',
   podcast: 'Podcast-/Stream-Profil: pointierte Aussagen, spannende Geschichten, klare Meinungen, überraschende Erkenntnisse, humorvolle Dialoge, starke Fragen und Punchlines.',
   reaction: 'Reaction-Profil: Überraschung, nachvollziehbare Reaktion, Erwartung und Auflösung, Humor und emotionale Wendungen. Behaupte keine sichtbare Mimik, wenn nur das Transkript vorliegt.',
-  tutorial: 'Tutorial-/Wissensprofil: Aha-Momente, konkrete Lösungen, nützliche Tipps, klare Erklärungen oder häufige Fehler mit hilfreicher Korrektur.'
+  tutorial: 'Tutorial-/Wissensprofil: Aha-Momente, konkrete Lösungen, nützliche Tipps, klare Erklärungen oder häufige Fehler mit hilfreicher Korrektur.',
+  creator: 'Creator-/Vlog-Profil: persönliche Erlebnisse, klare Aussagen, sichtbare Aktionen, überraschende Details und Momente mit einem verständlichen Anfang und Ende.',
+  funny: 'Funny-/Comedy-Profil: echte Pointen, unerwartete Reaktionen, Timing, Situationskomik und kurze Geschichten mit klarer Auflösung. Erfinde keine Witze oder Reaktionen.',
+  vlog: 'Vlog-Profil: interessante Erlebnisse, Orts- oder Szenenwechsel, persönliche Erkenntnisse und kleine Geschichten mit nachvollziehbaren Höhepunkten.'
 };
 const SCHEMA = {
   type: 'object',
@@ -95,9 +98,19 @@ const VISUAL_SCHEMA = {
       },
       required: ['frame_index', 'x', 'y', 'width', 'height', 'confidence', 'reason'],
       additionalProperties: false
+    }},
+    subject_boxes: { type: 'array', maxItems: 8, items: {
+      type: 'object',
+      properties: {
+        frame_index: { type: 'integer', minimum: 1 }, x: { type: 'number', minimum: 0, maximum: 1 },
+        y: { type: 'number', minimum: 0, maximum: 1 }, width: { type: 'number', minimum: 0, maximum: 1 },
+        height: { type: 'number', minimum: 0, maximum: 1 }, confidence: { type: 'number', minimum: 0, maximum: 1 },
+        reason: { type: 'string', maxLength: 100 }
+      },
+      required: ['frame_index', 'x', 'y', 'width', 'height', 'confidence', 'reason'], additionalProperties: false
     }}
   },
-  required: ['summary', 'events', 'camera_insets'],
+  required: ['summary', 'events', 'camera_insets', 'subject_boxes'],
   additionalProperties: false
 };
 
@@ -159,6 +172,26 @@ function aggregateCameraInset(observations, sampleCount = 0) {
     location: vertical + ' ' + horizontal,
   };
 }
+function normaliseSubjectObservation(row, frameIndex) {
+  if (!row || typeof row !== 'object') return null;
+  const x = Number(row.x), y = Number(row.y), width = Number(row.width), height = Number(row.height);
+  const confidence = Number(row.confidence);
+  if (![x, y, width, height, confidence].every(Number.isFinite)) return null;
+  if (x < 0 || y < 0 || width < 0.035 || height < 0.06 || confidence < 0.55) return null;
+  if (x + width > 1 || y + height > 1 || width > 0.95 || height > 0.95 || width * height > 0.72) return null;
+  return { x, y, width, height, confidence: Math.min(1, confidence), frameIndex };
+}
+function aggregateSubjectCenter(observations, start, end) {
+  const rows = (Array.isArray(observations) ? observations : [])
+    .filter(row => Number.isFinite(Number(row?.time)) && row.time >= start && row.time <= end)
+    .map(row => normaliseSubjectObservation(row, row.frameIndex)).filter(Boolean);
+  if (!rows.length) return null;
+  const total = rows.reduce((sum, row) => sum + row.confidence, 0);
+  if (total <= 0) return null;
+  const x = rows.reduce((sum, row) => sum + (row.x + row.width / 2) * row.confidence, 0) / total;
+  const y = rows.reduce((sum, row) => sum + (row.y + row.height / 2) * row.confidence, 0) / total;
+  return { x: clamp(x, 0.08, 0.92, 0.5), y: clamp(y, 0.08, 0.92, 0.5), observations: rows.length };
+}
 function cameraCropPixels(video, inset) {
   if (!video || !inset) return null;
   const sourceWidth = Number(video.width), sourceHeight = Number(video.height);
@@ -191,10 +224,11 @@ function resolveEffectFilter(requested, category) {
 
 function buildSubtitleFilter(fileName, style = 'tiktok') {
   const value = String(fileName || '');
-  if (!value || path.basename(value) !== value || !/^[\p{L}\p{N}_. -]+\.srt$/iu.test(value)) {
+  if (!value || path.basename(value) !== value || !/^[\p{L}\p{N}_. -]+\.(?:srt|ass)$/iu.test(value)) {
     throw new Error('Untertitel-Dateiname ist ungültig.');
   }
   const escaped = value.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");
+  if (/\.ass$/i.test(value)) return "ass=filename='" + escaped + "'";
   const styles = {
     tiktok: 'FontName=Arial,FontSize=52,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=4,Shadow=1,Alignment=2,MarginL=90,MarginR=190,MarginV=390',
     clean: 'FontName=Arial,FontSize=46,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101018,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginL=110,MarginR=110,MarginV=300',
@@ -231,21 +265,26 @@ function buildMotionFilter(width, height, preset = 'none', frameRate = 30) {
   };
   return `zoompan=z='${expressions[key]}':d=1:s=${w}x${h}:fps=${fps}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'`;
 }
-function buildCanvasFilter(width, height, framing = 'blur', effects = '', subtitleFilter = '', motionPreset = 'none', frameRate = 30) {
+function buildCanvasFilter(width, height, framing = 'blur', effects = '', subtitleFilter = '', motionPreset = 'none', frameRate = 30, inputLabel = '[0:v]', reframeCenter = null) {
   const w = Math.round(clamp(width, 2, 3840, 1080) / 2) * 2;
   const h = Math.round(clamp(height, 2, 3840, 1920) / 2) * 2;
   const layout = ['blur', 'crop', 'fit'].includes(framing) ? framing : 'blur';
+  const source = /^\[[A-Za-z0-9_]+\]$/.test(inputLabel) ? inputLabel : '[0:v]';
   const motionFilter = buildMotionFilter(w, h, motionPreset, frameRate);
   const finish = [motionFilter, effects, subtitleFilter].filter(Boolean).join(',');
   const suffix = (finish ? ',' + finish : '') + '[v]';
   if (layout === 'crop') {
-    return '[0:v]scale=' + w + ':' + h + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h + ',setsar=1' + suffix;
+    const cx = clamp(reframeCenter?.x, 0.08, 0.92, 0.5).toFixed(5);
+    const cy = clamp(reframeCenter?.y, 0.08, 0.92, 0.5).toFixed(5);
+    const cropX = "x='max(0,min(iw-" + w + "," + cx + "*iw-" + w / 2 + "))'";
+    const cropY = "y='max(0,min(ih-" + h + "," + cy + "*ih-" + h / 2 + "))'";
+    return source + 'scale=' + w + ':' + h + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h + ':' + cropX + ':' + cropY + ',setsar=1' + suffix;
   }
   if (layout === 'fit') {
-    return '[0:v]scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + w + ':' + h + ':(ow-iw)/2:(oh-ih)/2:color=black,setsar=1' + suffix;
+    return source + 'scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + w + ':' + h + ':(ow-iw)/2:(oh-ih)/2:color=black,setsar=1' + suffix;
   }
-  return '[0:v]scale=' + w + ':' + h + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h + ',boxblur=22:12[bg];' +
-    '[0:v]scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2[fg];' +
+  return source + 'scale=' + w + ':' + h + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h + ',boxblur=22:12[bg];' +
+    source + 'scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2[fg];' +
     '[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1' + (finish ? ',' + finish : '') + '[v]';
 }
 function buildStreamerLayoutFilter(video, inset, effects = '', subtitleFilter = '', motionPreset = 'none', frameRate = 30) {
