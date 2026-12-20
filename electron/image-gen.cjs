@@ -21,7 +21,7 @@ function validateImageRequest(raw) {
   }
   const width = clampInteger(raw.width, 256, 1344, 768);
   const height = clampInteger(raw.height, 256, 1344, 768);
-  if (width * height > 1900000) throw new Error('Die gewählte Bildauflösung ist zu groß.');
+  if (width * height > 1700000) throw new Error('Die gewählte Bildauflösung ist zu groß.');
   return {
     prompt: raw.prompt.trim(),
     width,

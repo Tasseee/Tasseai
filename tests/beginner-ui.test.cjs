@@ -60,12 +60,17 @@ test('Coding Studio exposes bounded long-running work and opt-in test/build auto
   assert.match(view, /nicht unfreigegebene Vorschläge/);
 });
 
-test('Chat welcome teaches beginners how to import a video and find coding help', () => {
+test('Chat is the single user-facing workspace for clips and coding', () => {
   const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'src', 'App.jsx'), 'utf8');
   assert.match(chat, /Du hast ein Video/);
-  assert.match(chat, /Mach TikTok-Clips daraus/);
+  assert.match(chat, /Mach 8 TikToks daraus/);
+  assert.match(chat, /parseRequestedClipCount/);
   assert.match(chat, /Du möchtest etwas programmieren/);
-  assert.match(app, /label: 'Code-Hilfe'/);
-  assert.match(app, /label: 'Video-Clips'/);
+  assert.match(chat, /Wähle oben den Projektordner/);
+  assert.match(app, /label: 'Chat'/);
+  assert.match(app, /label: 'Einstellungen'/);
+  assert.doesNotMatch(app, /label: 'Code-Hilfe'/);
+  assert.doesNotMatch(app, /label: 'Video-Clips'/);
+  assert.match(chat, /onClick=\{onOpenClips\}/);
 });
