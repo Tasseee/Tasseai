@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCandidateEdit, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildTikTokPostGuide, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, subtitleCuesForRange } = require('../electron/clip-studio.cjs');
+const { applyCandidateEdit, aggregateCameraInset, aggregateSubjectCenter, normaliseSubjectObservation, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildTikTokPostGuide, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, subtitleCuesForRange } = require('../electron/clip-studio.cjs');
 
 const candidate = {
   id: 'clip-1', start: 10, end: 35, title: 'Alter Titel',
@@ -186,4 +186,28 @@ test('editor subtitle cues are cropped to the clip range and keep their original
     { start: 18, end: 20, text: 'Schnittende' },
   ]);
   assert.deepEqual(subtitleCuesForRange([], 0, 10), []);
+});
+
+
+test('subject observations produce a confidence-weighted framing center', () => {
+  const subject = normaliseSubjectObservation({
+    x: 0.62, y: 0.2, width: 0.18, height: 0.4, confidence: 0.9,
+  }, 4);
+  assert.ok(subject);
+  const center = aggregateSubjectCenter([
+    { ...subject, time: 12 },
+    { x: 0.64, y: 0.22, width: 0.16, height: 0.38, confidence: 0.8, frameIndex: 9, time: 16 },
+    { x: 0.1, y: 0.2, width: 0.2, height: 0.3, confidence: 0.2, frameIndex: 10, time: 35 },
+  ], 10, 20);
+  assert.ok(center);
+  assert.ok(center.x > 0.70 && center.x < 0.73);
+  assert.ok(center.y > 0.38 && center.y < 0.42);
+  assert.equal(center.observations, 2);
+});
+
+test('person-focused crop filter centers the detected subject rather than the frame midpoint', () => {
+  const filter = buildCanvasFilter(1080, 1920, 'crop', '', '', 'none', 30, '[0:v]', { x: 0.75, y: 0.5 });
+  assert.match(filter, /0\.75000\*iw/);
+  assert.match(filter, /0\.50000\*ih/);
+  assert.match(filter, /crop=1080:1920/);
 });
