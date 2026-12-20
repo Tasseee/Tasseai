@@ -548,6 +548,8 @@ function registerIpc() {
   handle('tasse:preview:update', async (workspaceId, relativePath, content) => previewService.update(requireText(workspaceId, 'Workspace-ID', 100), requireText(relativePath, 'HTML-Dateipfad', 1024), content));
   handle('tasse:preview:stop', async workspaceId => previewService.stop(requireText(workspaceId, 'Workspace-ID', 100)));
   handle('tasse:file:save', async input => saveAssistantArtifact(input, dialog, mainWindow, app.getPath('downloads')));
+  handle('tasse:clip:search-broll', async query => clipStudio.searchBroll(requireText(query, 'B-Roll-Suchbegriff', 120)));
+  handle('tasse:clip:search-music', async query => clipStudio.searchMusic(requireText(query, 'Musik-Suchbegriff', 120)));
   handle('tasse:clip:status', async () => ({
     ...await clipStudio.status(),
     youtApi: await youtApi.status(),
