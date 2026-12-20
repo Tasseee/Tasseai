@@ -1078,7 +1078,7 @@ class ClipStudioService {
   }
   async recordFeedback(input) {
     if (!input || typeof input !== 'object' || typeof input.accepted !== 'boolean') throw new Error('Clip-Feedback ist ungültig.');
-    const profile = ['universal', 'gaming', 'podcast', 'reaction', 'tutorial'].includes(input.profile) ? input.profile : 'universal';
+    const profile = Object.prototype.hasOwnProperty.call(PROFILES, input.profile) ? input.profile : 'universal';
     const source = input.source === 'visual' ? 'visual' : 'transcript';
     const eventType = ['action', 'surprise', 'win', 'fail', 'build', 'discovery', 'social', 'other'].includes(input.eventType) ? input.eventType : 'other';
     const data = await this.readFeedback();
@@ -1210,7 +1210,7 @@ class ClipStudioService {
     const id = crypto.randomUUID(), controller = new AbortController();
     const job = { id, video, status: 'running', segments: [], candidates: [], subtitleSource: null, controller, createdAt: Date.now(), visionModel, model,
       contextLength: clamp(input.contextLength, 4096, 65536, 4096), maxTokens: clamp(input.maxTokens, 256, 16384, 4096),
-      cameraObservations: [], cameraInset: null, sampledFrameCount: 0, visualSummaries: [], videoAnalysis: null,
+      cameraObservations: [], subjectObservations: [], cameraInset: null, sampledFrameCount: 0, visualSummaries: [], sceneChanges: [], videoAnalysis: null,
       directory: path.join(this.root, 'jobs', id) };
     this.jobs.set(id, job); this.active.set(id, controller);
     const send = x => { try { emit(Object.assign({ jobId: id }, x)); } catch {} };
@@ -1334,6 +1334,15 @@ class ClipStudioService {
         emit({ type: 'warning', message: visualWarning });
       }
     }
+    try {
+      emit({ type: 'progress', stage: 'scene-detection', message: 'Szenenwechsel und visuelle Schnittpunkte werden lokal erkannt …' });
+      job.sceneChanges = await this.detectSceneChanges(job, tools);
+      job.videoAnalysis.sceneChangeCount = job.sceneChanges.length;
+      job.videoAnalysis.sceneChanges = job.sceneChanges.slice(0, 120);
+    } catch (sceneError) {
+      if (job.controller.signal.aborted) throw sceneError;
+      emit({ type: 'warning', message: 'Szenenwechsel konnten nicht vollständig analysiert werden; die übrige Highlight-Auswahl läuft weiter.' });
+    }
     const chunks = chunksOf(segments), found = [];
     let failed = 0;
     let firstChunkError = '';
@@ -1381,7 +1390,7 @@ class ClipStudioService {
     const ranking = await this.refineCandidateRanking(uniqueCandidates, segments, requestedCount, job, emit);
     const feedbackData = await this.readFeedback();
     const rankedCandidates = ranking.candidates.map(candidate => {
-      const profile = ['universal', 'gaming', 'podcast', 'reaction', 'tutorial'].includes(input.profile) ? input.profile : 'universal';
+      const profile = Object.prototype.hasOwnProperty.call(PROFILES, input.profile) ? input.profile : 'universal';
       const source = candidate.source === 'visual' ? 'visual' : 'transcript';
       const eventType = ['action', 'surprise', 'win', 'fail', 'build', 'discovery', 'social', 'other'].includes(candidate.eventType) ? candidate.eventType : 'other';
       return applyAudioAndFeedback(candidate, job.audioDynamics, feedbackData.buckets[[profile, source, eventType].join(':')]);
@@ -1407,7 +1416,8 @@ class ClipStudioService {
       video: { name: job.video.name, duration: job.video.duration }, profile, segments,
       visualModel: job.visionModel || null, videoAnalysis: job.videoAnalysis, subtitleSource: job.subtitleSource || null,
       audioSecondsAnalysed: job.audioDynamics?.length || 0,
-      cameraInset: job.cameraInset, candidateStats: job.candidateStats, candidates: job.candidates
+      cameraInset: job.cameraInset, subjectObservations: job.subjectObservations, sceneChanges: job.sceneChanges,
+      candidateStats: job.candidateStats, candidates: job.candidates
     }, null, 2), 'utf8');
     const warnings = [failed ? failed + ' Transkriptabschnitte konnten nicht ausgewertet werden.' : null, visualWarning, ranking.warning,
       job.candidates.length < requestedCount ? 'Nur ' + job.candidates.length + ' von ' + requestedCount + ' gewünschten Clips erreichten die Mindestqualität von ' + MIN_HIGHLIGHT_SCORE + '/100 oder waren ausreichend eigenständig.' : null].filter(Boolean);
@@ -1443,6 +1453,7 @@ class ClipStudioService {
           reason: candidate.reason,
           firstPassScore: candidate.score,
           transcriptContext: context || 'Kein klarer Sprachkontext im Transkript vorhanden.',
+          sceneChanges: (job.sceneChanges || []).filter(time => time >= candidate.start && time <= candidate.end).slice(0, 8),
         };
       });
       emit({
@@ -1501,7 +1512,7 @@ class ClipStudioService {
       .slice(0, 12000);
     const fallbackCategories = {
       gaming: 'gaming', podcast: 'podcast', reaction: 'reaction',
-      tutorial: 'tutorial', universal: 'other',
+      tutorial: 'tutorial', creator: 'vlog', funny: 'reaction', vlog: 'vlog', universal: 'other',
     };
     try {
       const raw = await this.ollama.completeJson(job.model, [
@@ -1572,6 +1583,7 @@ class ClipStudioService {
           'Erfinde keine Bewegungen zwischen Bildern, keine Spielereignisse und keine Reaktionen, die nicht sichtbar sind.',
           'Erkenne in camera_insets ausschließlich eine echte, separate Webcam-/Facecam-Einblendung mit einer Person aus dem Streamer-Setup. Nicht die Spielfigur, kein normales Video-Panel, kein Avatar und kein Vollbild-Gesicht.',
           'Für jede erkannte Facecam gib den umschließenden Bereich als normalisierte Werte x, y, width, height von 0 bis 1 bezogen auf das ganze Bild an. frame_index ist die lokale Bildnummer dieser Anfrage (1-basiert). confidence muss mindestens 0.65 sein. Nur melden, wenn die kleine separate Kamera-Kachel tatsächlich sichtbar ist; sonst camera_insets leer lassen.',
+          'Erkenne zusätzlich in subject_boxes die wichtigste echte Person im Hauptbild (Creator, Interviewgast oder Vlogger), nicht Spielfiguren, Avatare, Poster oder Personen in einer separaten Facecam-Kachel. Gib den normalisierten Personenbereich und die confidence zurück. Wenn keine klare Person sichtbar ist, bleibt subject_boxes leer.',
           'Gib bis zu 8 klare, voneinander unterscheidbare Ereignisse mit hoher Highlight-Relevanz zurück. Bewerte jedes Ereignis von 0 bis 100 nach Sichtbarkeit, Überraschung oder Aktion, Verständlichkeit und erkennbarem Ergebnis. Score ist redaktionelles Potenzial, keine Viralitätsvorhersage.',
           'Antwort ausschließlich im vorgegebenen JSON-Schema.',
         ].join('\n');
@@ -1590,6 +1602,12 @@ class ClipStudioService {
             const observation = normaliseCameraObservation(row, frame.index);
             if (observation) job.cameraObservations.push(observation);
           }
+          for (const row of Array.isArray(parsed.subject_boxes) ? parsed.subject_boxes : []) {
+            const frame = batch[Number(row.frame_index) - 1];
+            if (!frame) continue;
+            const observation = normaliseSubjectObservation(row, frame.index);
+            if (observation) job.subjectObservations.push({ ...observation, time: frame.time });
+          }
           const localFrames = batch.map((frame, index) => ({ index: index + 1, time: frame.time }));
           candidates.push(...createVisualCandidates(parsed.events, localFrames, job.video.duration,
             clamp(input.minDuration, 15, 90, 20), clamp(input.maxDuration, 15, 90, 60), profile));
@@ -1603,6 +1621,14 @@ class ClipStudioService {
       await this.ollama.unloadModel(model);
       await fs.rm(frameDirectory, { recursive: true, force: true }).catch(() => undefined);
     }
+  }
+  async detectSceneChanges(job, tools) {
+    const result = await run(tools.tools.ffmpeg.path, [
+      '-hide_banner', '-loglevel', 'info', '-i', job.video.path,
+      '-vf', "fps=2,scale=320:-2,select='gt(scene,0.28)',showinfo",
+      '-an', '-f', 'null', '-',
+    ], { signal: job.controller.signal, timeout: 90 * 60 * 1000, maxOutputChars: 6000000 });
+    return parseSceneChanges(result.stderr, job.video.duration);
   }
   async cancel(jobId) {
     const controller = this.active.get(jobId);
