@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Cpu, Download, FileUp, HardDrive, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
+import { resolveChatInference } from '../utils/inference-performance.mjs';
 
 const UPGRADE_MODEL_NAME = 'qwen3.8:27b-q8_0';
 const LEGACY_MODEL_NAME = 'qwen3:4b';
@@ -30,6 +31,12 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   const [importModel, setImportModel] = useState('tasse-local:latest');
   const [importing, setImporting] = useState(false);
   const [hardware, setHardware] = useState(null);
+  const [performanceProfile, setPerformanceProfile] = useState(
+    localStorage.getItem('tasse.performanceProfile') === 'speed' ? 'speed' : 'balanced',
+  );
+  const [runtimeModels, setRuntimeModels] = useState([]);
+  const [benchmarkResult, setBenchmarkResult] = useState(null);
+  const [benchmarkBusy, setBenchmarkBusy] = useState(false);
   const [upgradeBusy, setUpgradeBusy] = useState(false);
   const [upgradeVerifying, setUpgradeVerifying] = useState(false);
   const installed = useMemo(() => (health?.models || []).map(model => model.name), [health]);
@@ -44,6 +51,43 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   const setMaxTokensValue = value => {
     setMaxTokens(value);
     localStorage.setItem('tasse.maxTokens', value);
+  };
+  const setPerformanceProfileValue = value => {
+    const profile = value === 'speed' ? 'speed' : 'balanced';
+    setPerformanceProfile(profile);
+    localStorage.setItem('tasse.performanceProfile', profile);
+    setBenchmarkResult(null);
+  };
+  const refreshRuntimeModels = async () => {
+    const result = await window.tasse.runtimeStatus();
+    setRuntimeModels(Array.isArray(result?.models) ? result.models : []);
+    return result;
+  };
+  const runInferenceBenchmark = async () => {
+    const selectedModel = localStorage.getItem('tasse.chatModel') || UPGRADE_MODEL_NAME;
+    const target = resolveChatInference({
+      profile: performanceProfile,
+      selectedModel,
+      installedModels: installed,
+      hasImages: false,
+      contextLength: Number(context),
+    }).model;
+    if (!installed.includes(target)) {
+      setError('Das ausgewählte Chatmodell ist nicht installiert. Installiere es zuerst im lokalen Modellmanager.');
+      return;
+    }
+    setBenchmarkBusy(true);
+    setBenchmarkResult(null);
+    setError('');
+    try {
+      const result = await window.tasse.benchmarkModel(target);
+      setBenchmarkResult(result);
+      await refreshRuntimeModels();
+    } catch (e) {
+      setError(e.message || 'Der lokale Geschwindigkeitstest ist fehlgeschlagen.');
+    } finally {
+      setBenchmarkBusy(false);
+    }
   };
   const applyRecommendedSettings = () => {
     if (!hardware?.suggestedContext || !hardware?.suggestedMaxTokens) return;
@@ -128,8 +172,13 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   useEffect(() => {
     let mounted = true;
     window.tasse.hardware().then(value => { if (mounted) setHardware(value); }).catch(() => {});
+    if (health?.ok) {
+      window.tasse.runtimeStatus().then(value => {
+        if (mounted) setRuntimeModels(Array.isArray(value?.models) ? value.models : []);
+      }).catch(() => {});
+    }
     return () => { mounted = false; };
-  }, []);
+  }, [health?.ok]);
   useEffect(() => {
     if (!hardware?.suggestedContext || !hardware?.suggestedMaxTokens) return;
     try {
@@ -260,6 +309,42 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               <option value="32768">32.768 Tokens · Maximum, viel Speicher</option>
             </select>
           </div>
+          <div className="setting-row">
+            <div><strong>Inferenzprofil</strong><small>Der Schnellmodus verwendet Q4, wenn es installiert ist, und begrenzt den Chat-Kontext auf 8.192 Tokens. Das senkt den Speicherbedarf; Qualität kann leicht abnehmen.</small></div>
+            <select value={performanceProfile} onChange={event => setPerformanceProfileValue(event.target.value)}>
+              <option value="balanced">Ausgewogen · ausgewähltes Modell und Kontext</option>
+              <option value="speed">Schneller · Q4 bevorzugen, Kontext maximal 8K</option>
+            </select>
+          </div>
+          {performanceProfile === 'speed' && !installed.includes('qwen3.8:27b') && (
+            <p className="settings-footnote">Für den größten Geschwindigkeitsschub installiere im Modellmanager „Qwen3.8 27B · Q4“ (ca. 18–19 GB). Bis dahin bleibt dein ausgewähltes Modell aktiv; nur der Chat-Kontext wird auf maximal 8K begrenzt.</p>
+          )}
+          <div className="hardware-recommendation-row">
+            <div><strong>Tokens pro Sekunde messen</strong><small>Der Test wärmt das Modell zuerst auf und misst danach echte lokale Ausgabe-Tokens pro Sekunde.</small></div>
+            <button className="quiet-button" onClick={runInferenceBenchmark} disabled={!health?.ok || !installed.length || benchmarkBusy}>
+              <RefreshCw size={12}/>{benchmarkBusy ? 'Misst …' : 'Geschwindigkeit testen'}
+            </button>
+          </div>
+          {benchmarkResult && (
+            <p className="settings-footnote">
+              {benchmarkResult.model}: <strong>{benchmarkResult.outputTokensPerSecond.toLocaleString('de-DE')} Tokens/s</strong>
+              {benchmarkResult.promptTokensPerSecond !== null && (' · Prompt: ' + benchmarkResult.promptTokensPerSecond.toLocaleString('de-DE') + ' Tokens/s')}
+              {benchmarkResult.warmupLoadDurationMs !== null && (' · Modellstart: ' + (benchmarkResult.warmupLoadDurationMs / 1000).toLocaleString('de-DE') + ' s')}
+              . Gemessen bei 4K Kontext; echte Gespräche können je nach Länge und Aufgabe abweichen.
+            </p>
+          )}
+          <div className="hardware-recommendation-row">
+            <div><strong>Aktuelle GPU-Auslastung des Modells</strong><small>Ein CPU-Anteil kann die Token-Geschwindigkeit deutlich begrenzen.</small></div>
+            <button className="quiet-button" onClick={() => refreshRuntimeModels().catch(e => setError(e.message))} disabled={!health?.ok}>
+              <RefreshCw size={12}/> Aktualisieren
+            </button>
+          </div>
+          {runtimeModels.length ? runtimeModels.map(item => (
+            <div className="setting-row" key={item.name}>
+              <div><strong>{item.name}</strong><small>{item.processor}{item.contextLength ? ' · ' + item.contextLength.toLocaleString('de-DE') + ' Kontext' : ''}</small></div>
+              {item.gpuSharePercent !== null && <strong>{item.gpuSharePercent.toLocaleString('de-DE')} % GPU</strong>}
+            </div>
+          )) : <p className="settings-footnote">Aktuell ist kein laufendes Ollama-Modell gemeldet. Starte einen Chat und aktualisiere danach den Status.</p>}
           <div className="privacy-card"><ShieldCheck size={17}/><div><strong>Keine externen LLM-APIs</strong><p>Chat, Coding und Agenten laufen über Ollama auf 127.0.0.1. Deep Research nutzt öffentliche Websuche; es wird kein Cloud-KI-Modell aufgerufen.</p></div></div>
         </section>
 

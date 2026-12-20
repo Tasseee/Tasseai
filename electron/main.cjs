@@ -332,7 +332,7 @@ function registerIpc() {
 
   // Events are pushed only to the single trusted main window.
   const channels = [
-    'tasse:ollama:health', 'tasse:ollama:models', 'tasse:chat:start', 'tasse:chat:cancel',
+    'tasse:ollama:health', 'tasse:ollama:models', 'tasse:ollama:runtime', 'tasse:ollama:benchmark', 'tasse:chat:start', 'tasse:chat:cancel',
     'tasse:workspace:pick', 'tasse:workspace:create-default', 'tasse:workspace:recent', 'tasse:workspace:tree', 'tasse:workspace:read', 'tasse:workspace:inspect', 'tasse:workspace:search',
     'tasse:proposal:list', 'tasse:proposal:create', 'tasse:proposal:apply', 'tasse:proposal:apply-many', 'tasse:proposal:discard', 'tasse:proposal:undo',
     'tasse:agent:start', 'tasse:agent:cancel', 'tasse:terminal:run', 'tasse:terminal:discard', 'tasse:open:ollama',
@@ -354,6 +354,8 @@ function registerIpc() {
 
   handle('tasse:ollama:health', async () => ollama.health());
   handle('tasse:ollama:models', async () => ollama.health());
+  handle('tasse:ollama:runtime', async () => ollama.runtimeStatus());
+  handle('tasse:ollama:benchmark', async model => ollama.benchmarkModel(requireText(model, 'Benchmark-Modell', 120)));
   handle('tasse:system:hardware', async () => hardwareService.inspect());
   handle('tasse:pc:permission-status', async () => ({ mode: await pcActions.getApprovalMode() }));
   handle('tasse:pc:set-approval-mode', async mode => {

@@ -9,6 +9,7 @@ import Markdown from '../components/Markdown.jsx';
 import { createAssistantFilePayload, createCodeFilePayload } from '../utils/artifact-content.mjs';
 import { buildChatIntentGuidance, shouldAutoResearch, shouldPreferPcTools } from '../utils/chat-intent.mjs';
 import { selectContextWindow } from '../utils/context-window.mjs';
+import { resolveChatInference } from '../utils/inference-performance.mjs';
 import { extractSupportedClipLink, shouldStartClipWorkflow } from '../utils/video-link.mjs';
 import { parseRequestedClipCount } from '../utils/video-link.mjs';
 import { buildImagePrompt, shouldStartCodingTask, shouldAutoCreateWorkspace, suggestProjectName, isVisionModel, shouldStartImageGeneration, stripTransientMessages } from '../utils/chat-workflows.mjs';
@@ -725,7 +726,15 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       setError('Die Bilder sind angehängt. Für Bildanalyse brauchst du ein lokales Vision-Modell, zum Beispiel qwen2.5vl:3b oder llava. Installiere es in den Einstellungen und sende die Nachricht erneut.');
       return;
     }
-    const requestModel = imageModel || model;
+    const selectedRequestModel = imageModel || model;
+    const inferenceSettings = resolveChatInference({
+      profile: localStorage.getItem('tasse.performanceProfile') || 'balanced',
+      selectedModel: selectedRequestModel,
+      installedModels: installedModelNames,
+      hasImages: imageAttachments.length > 0,
+      contextLength: Number(localStorage.getItem('tasse.context') || 4096),
+    });
+    const requestModel = inferenceSettings.model;
     if (!connected || !installedModelNames.includes(requestModel)) {
       setError('Das benötigte lokale Modell ist nicht verfügbar. Öffne die Einstellungen und prüfe Ollama.');
       return;
@@ -745,7 +754,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     const assistant = { id: crypto.randomUUID(), role: 'assistant', content: '', createdAt: Date.now() };
     const next = [...messages, user, assistant].slice(-100); setMessages(next);
     try {
-      const contextLength = Number(localStorage.getItem('tasse.context') || 4096);
+      const contextLength = inferenceSettings.contextLength;
       const savedMemory = await window.tasse.listMemory('global').catch(() => memory);
       let savedProjectMemory = [];
       let projectMatches = [];

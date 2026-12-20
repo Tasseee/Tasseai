@@ -8,6 +8,8 @@ const subscribe = (channel, callback) => {
 
 contextBridge.exposeInMainWorld('tasse', Object.freeze({
   health: () => ipcRenderer.invoke('tasse:ollama:health'),
+  runtimeStatus: () => ipcRenderer.invoke('tasse:ollama:runtime'),
+  benchmarkModel: (model) => ipcRenderer.invoke('tasse:ollama:benchmark', model),
   hardware: () => ipcRenderer.invoke('tasse:system:hardware'),
   models: () => ipcRenderer.invoke('tasse:ollama:models'),
   startChat: (input) => ipcRenderer.invoke('tasse:chat:start', input),

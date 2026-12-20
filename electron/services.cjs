@@ -599,6 +599,92 @@ class OllamaService {
     try { const r = await fetch(`${this.base}/api/tags`, { signal: AbortSignal.timeout(3000) }); if (!r.ok) return { ok:false, models:[] }; const j=await r.json(); return { ok:true, models:(j.models||[]).filter(x=>{try{safeModel(x.name);return true;}catch{return false;}}).map(x=>({name:x.name,size:x.size||0})) }; }
     catch { return { ok:false, models:[] }; }
   }
+  async runtimeStatus() {
+    try {
+      const response = await fetch(this.base + '/api/ps', { signal: AbortSignal.timeout(4000) });
+      if (!response.ok) return { available: false, models: [] };
+      const payload = await response.json();
+      const models = (Array.isArray(payload.models) ? payload.models : []).flatMap(item => {
+        try { safeModel(item.name); } catch { return []; }
+        const sizeBytes = Number(item.size);
+        const sizeVramBytes = Number(item.size_vram);
+        const hasSizes = Number.isFinite(sizeBytes) && sizeBytes > 0
+          && Number.isFinite(sizeVramBytes) && sizeVramBytes >= 0;
+        const gpuSharePercent = hasSizes
+          ? Math.max(0, Math.min(100, Math.round(sizeVramBytes / sizeBytes * 1000) / 10))
+          : null;
+        const processor = gpuSharePercent === null ? 'GPU-Anteil unbekannt'
+          : gpuSharePercent >= 99 ? '100 % GPU'
+          : gpuSharePercent <= 1 ? '100 % CPU'
+          : String(Math.round(gpuSharePercent)) + ' % GPU / ' + String(Math.round(100 - gpuSharePercent)) + ' % CPU';
+        return [{
+          name: item.name,
+          sizeBytes: Number.isFinite(sizeBytes) && sizeBytes > 0 ? sizeBytes : null,
+          sizeVramBytes: Number.isFinite(sizeVramBytes) && sizeVramBytes >= 0 ? sizeVramBytes : null,
+          gpuSharePercent,
+          processor,
+          contextLength: Number.isFinite(Number(item.context_length)) ? Number(item.context_length) : null,
+          expiresAt: typeof item.expires_at === 'string' ? item.expires_at : null,
+        }];
+      });
+      return { available: true, models };
+    } catch {
+      return { available: false, models: [] };
+    }
+  }
+  async benchmarkModel(model) {
+    const safe = safeModel(model);
+    const timeout = () => AbortSignal.timeout(180000);
+    const warmupResponse = await this.request('/api/chat', {
+      model: safe,
+      messages: [{ role: 'user', content: 'Antworte nur mit dem Wort: bereit.' }],
+      stream: false,
+      think: false,
+      keep_alive: '30m',
+      options: { num_ctx: 4096, num_predict: 8, temperature: 0 },
+    }, timeout());
+    const warmup = await warmupResponse.json();
+    if (warmup.error) throw new Error(String(warmup.error).slice(0, 300));
+    const measuredResponse = await this.request('/api/chat', {
+      model: safe,
+      messages: [{
+        role: 'user',
+        content: 'Schreibe genau acht kurze, nummerierte Sätze auf Deutsch über lokale Software. Keine Einleitung.',
+      }],
+      stream: false,
+      think: false,
+      keep_alive: '30m',
+      options: { num_ctx: 4096, num_predict: 96, temperature: 0.1, top_p: 0.9 },
+    }, timeout());
+    const measured = await measuredResponse.json();
+    if (measured.error) throw new Error(String(measured.error).slice(0, 300));
+    const outputTokens = Number(measured.eval_count);
+    const evalDurationNs = Number(measured.eval_duration);
+    const promptTokens = Number(measured.prompt_eval_count);
+    const promptDurationNs = Number(measured.prompt_eval_duration);
+    if (!Number.isFinite(outputTokens) || outputTokens <= 0
+      || !Number.isFinite(evalDurationNs) || evalDurationNs <= 0) {
+      throw new Error('Ollama hat keine gültigen Token-/Zeitmesswerte für den Benchmark geliefert.');
+    }
+    const tokensPerSecond = outputTokens / (evalDurationNs / 1e9);
+    const promptTokensPerSecond = Number.isFinite(promptTokens) && promptTokens > 0
+      && Number.isFinite(promptDurationNs) && promptDurationNs > 0
+      ? promptTokens / (promptDurationNs / 1e9)
+      : null;
+    return {
+      model: safe,
+      outputTokens,
+      evalDurationMs: Math.round(evalDurationNs / 1e6),
+      outputTokensPerSecond: Math.round(tokensPerSecond * 10) / 10,
+      promptTokens,
+      promptTokensPerSecond: promptTokensPerSecond === null ? null : Math.round(promptTokensPerSecond * 10) / 10,
+      warmupLoadDurationMs: Number.isFinite(Number(warmup.load_duration))
+        ? Math.round(Number(warmup.load_duration) / 1e6)
+        : null,
+      contextLength: 4096,
+      measuredAt: new Date().toISOString(),
+    };
+  }
   async getEmbeddingModel() {
     const cacheMs = this.embeddingModelSnapshot.model ? 60000 : 10000;
     if (Date.now() - this.embeddingModelSnapshot.checkedAt < cacheMs) return this.embeddingModelSnapshot.model;
@@ -805,7 +891,7 @@ class OllamaService {
       messages,
       stream: true,
       think: opts.thinking === true && modelSupportsThinking(model),
-      keep_alive: '10m',
+      keep_alive: '30m',
       options: buildChatOptions(opts),
     }, signal);
     const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ''; let total = 0;
@@ -1114,7 +1200,7 @@ class OllamaService {
           ...(toolsAvailable ? { tools: toolDefinitions } : {}),
           stream: true,
           think: opts.thinking === true && modelSupportsThinking(model),
-          keep_alive: '10m',
+          keep_alive: '30m',
           options: buildChatOptions(opts),
         }, signal);
       } catch (error) {
@@ -1241,7 +1327,7 @@ class OllamaService {
       format: schema || 'json',
       stream: false,
       think: requestOptions.thinking === true && modelSupportsThinking(safe),
-      keep_alive: requestOptions.keepAlive ?? '10m',
+      keep_alive: requestOptions.keepAlive ?? '30m',
       options: {
         num_ctx: clamp(contextLength, 4096, 262144, 4096),
         temperature: Number.isFinite(requestOptions.temperature) ? requestOptions.temperature : 0.12,

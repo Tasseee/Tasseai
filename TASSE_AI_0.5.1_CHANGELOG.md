@@ -17,3 +17,11 @@ undefined
 - Die Antwortanweisung enthält eine stille Prüfung auf Vollständigkeit, Rechenfehler, Quellenbezug und unbelegte Aktionsbehauptungen.
 - Der Coding-Agent nutzt semantische Projekttreffer zusätzlich zu Manifesten und Dateiliste als untrusted Planungshinweise. Die Treffer werden nicht als vollständig gelesene Dateien markiert; vor Änderungen muss der Agent weiterhin die vollständige Datei lesen.
 - Der Coding-Agent kann bei ausdrücklich entsprechend groß gewähltem Hardwarekontext bis zu 262.144 Kontext-Tokens an Ollama übergeben; Dateiauswahl und Zeichenbudgets bleiben weiterhin begrenzt.
+
+
+## Inferenzgeschwindigkeit
+- Ein wählbares Schnellprofil bevorzugt für normale Textchats Qwen3.8 27B Q4, wenn Q4 installiert und das Q8-Modell ausgewählt ist. Bildanfragen bleiben beim gewählten Vision-Modell.
+- Im Schnellprofil wird der Chat-Kontext auf maximal 8.192 Tokens begrenzt; das Profil ändert nicht dauerhaft die gespeicherte Kontextgröße und reduziert nicht das Antwort-Tokenbudget.
+- Chat-, Tool- und strukturierte Anfragen halten das Modell 30 Minuten geladen, um erneute Modell-Ladevorgänge bei Folgeanfragen zu verringern.
+- Einstellungen zeigen über Ollamas Laufzeitstatus den GPU-/CPU-Anteil des geladenen Modells und bieten einen lokalen Warmup-Benchmark mit gemessener Ausgabe-Tokens/s und Prompt-Tokens/s.
+- Der Benchmark ist eine Messung des eigenen Rechners, kein versprochener Leistungswert.
