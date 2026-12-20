@@ -14,6 +14,7 @@ class ClipDownloadWatcher {
     this.inspectVideo = options.inspectVideo;
     this.onEvent = typeof options.onEvent === 'function' ? options.onEvent : () => {};
     this.onScan = typeof options.onScan === 'function' ? options.onScan : () => {};
+    this.onCandidateCheck = typeof options.onCandidateCheck === 'function' ? options.onCandidateCheck : () => {};
     this.watchFactory = options.watchFactory || fsSync.watch;
     this.stat = options.stat || fs.lstat;
     this.readDirectory = options.readDirectory || fs.readdir;
@@ -104,11 +105,15 @@ class ClipDownloadWatcher {
   }
 
   queueCandidate(filename) {
-    if (!this.active) return;
     const safeName = path.basename(String(filename).replace(/\\/g, '/'));
-    if (!safeName || safeName.startsWith('.') || !VIDEO_EXTENSIONS.has(path.extname(safeName).toLowerCase())) return;
     const filePath = path.resolve(this.directory, safeName);
-    if (path.dirname(filePath) !== this.directory || this.queued.has(filePath)) return;
+    const reason = !this.active ? 'inactive'
+      : (!safeName || safeName.startsWith('.') ? 'hidden-or-empty'
+        : (!VIDEO_EXTENSIONS.has(path.extname(safeName).toLowerCase()) ? 'unsupported-extension'
+          : (path.dirname(filePath).toLowerCase() !== this.directory.toLowerCase() ? 'outside-download-directory'
+            : (this.queued.has(filePath) ? 'already-queued' : 'queued'))));
+    try { this.onCandidateCheck({ filename: String(filename), safeName, filePath, directory: this.directory, reason, active: this.active, processing: this.processing }); } catch {}
+    if (reason !== 'queued') return;
     this.queued.add(filePath);
     this.queue.push(filePath);
     if (!this.processing) void this.processQueue();
