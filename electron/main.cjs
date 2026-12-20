@@ -512,7 +512,9 @@ function registerIpc() {
       workspaceId, task: requireText(input.task, 'Aufgabe', 20000), projectMemory: savedMemory,
       model, contextLength: Number(input.contextLength) || 4096,
       maxTokens: Number(input.maxTokens) || 4096,
-      maxSteps: Number(input.maxSteps) || 248,
+      maxSteps: Number(input.maxSteps) || 1000,
+      maxDurationMs: Number(input.maxDurationMs) || 7200000,
+      autoRunChecks: input.autoRunChecks === true,
     }, event => send('tasse:agent:event', event));
   });
   handle('tasse:multiagent:cancel', async id => multiAgent.cancel(requireText(id, 'Multi-Agent-ID', 100)));
