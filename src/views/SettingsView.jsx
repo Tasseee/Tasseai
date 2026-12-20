@@ -7,7 +7,11 @@ const MODEL_CATALOG = [
   { name: 'qwen2.5-coder:3b', title: 'Qwen2.5-Coder 3B', purpose: 'Leichtes Coding-Modell für Rechner mit 6 GB VRAM', size: 'ca. 1,9 GB', tier: 'small' },
   { name: 'starcoder2:3b', title: 'StarCoder2 3B', purpose: 'Codevervollständigung und mehrere Programmiersprachen', size: 'ca. 1,8 GB', tier: 'small' },
   { name: 'deepseek-coder:6.7b', title: 'DeepSeek Coder 6.7B', purpose: 'Größeres Coding-Modell; kann auf 6 GB VRAM teilweise CPU nutzen', size: 'ca. 3,8 GB', tier: 'medium' },
-  { name: 'qwen2.5-coder:7b', title: 'Qwen2.5-Coder 7B', purpose: 'Stärkeres Coding-Modell für spätere Hardware-Upgrades', size: 'ca. 4,7 GB', tier: 'medium' },
+  { name: 'qwen2.5-coder:7b', title: 'Qwen2.5-Coder 7B', purpose: 'Stärkeres Coding-Modell für mittlere bis stärkere Rechner', size: 'ca. 4,7 GB', tier: 'medium' },
+  { name: 'qwen3.6:27b', title: 'Qwen3.6 27B', purpose: 'Stärkeres Reasoning und Coding für leistungsfähige Rechner', size: 'ca. 18–19 GB', tier: 'large' },
+  { name: 'qwen3.8:27b', title: 'Qwen3.8 27B', purpose: 'Starkes Allround-Modell mit Coding, Bildverständnis und Werkzeugnutzung', size: 'ca. 18–19 GB', tier: 'large' },
+  { name: 'qwen3-coder:30b', title: 'Qwen3-Coder 30B', purpose: 'Spezialisiertes Coding-Modell für Agent-Aufgaben', size: 'ca. 19 GB', tier: 'large' },
+  { name: 'qwen3-coder-next:latest', title: 'Qwen3-Coder-Next', purpose: 'Großes Agent-Coding-Modell; nur mit sehr viel freiem Speicher sinnvoll', size: 'ca. 52 GB', tier: 'ultra' },
 ];
 
 export default function SettingsView({ health, onRefresh, onOpenSetup }) {
@@ -34,6 +38,12 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
   const setMaxTokensValue = value => {
     setMaxTokens(value);
     localStorage.setItem('tasse.maxTokens', value);
+  };
+  const applyRecommendedSettings = () => {
+    if (!hardware?.suggestedContext || !hardware?.suggestedMaxTokens) return;
+    setContextValue(String(hardware.suggestedContext));
+    setMaxTokensValue(String(hardware.suggestedMaxTokens));
+    setSuccess('Hardware-Empfehlung übernommen: ' + hardware.suggestedContext.toLocaleString('de-DE') + ' Kontext-Tokens und ' + hardware.suggestedMaxTokens.toLocaleString('de-DE') + ' Antwort-Tokens.');
   };
 
   const handlePullEvent = useCallback(event => {
@@ -122,7 +132,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
   }
 
   const gpuText = hardware?.gpus?.length
-    ? hardware.gpus.map(gpu => `${gpu.name}${gpu.vramGiB ? ` · ${gpu.vramGiB} GB VRAM` : ''}`).join(' / ')
+    ? hardware.gpus.map(gpu => `${gpu.name}${gpu.vramGiB ? ` · ${gpu.vramGiB} GB VRAM${gpu.vramFreeGiB !== null && gpu.vramFreeGiB !== undefined ? ` · ${gpu.vramFreeGiB} GB frei` : ''}` : ''}`).join(' / ')
     : 'Keine NVIDIA-GPU über nvidia-smi erkannt';
   const formatPercent = value => Number.isFinite(value) ? `${value.toLocaleString('de-DE', { maximumFractionDigits: 1 })}%` : 'Nicht verfügbar';
   const gpuTelemetry = (hardware?.gpus || []).filter(gpu => gpu.vramUsagePercent !== null || gpu.gpuUtilizationPercent !== null);
@@ -177,7 +187,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
           <div className="model-catalog">
             {MODEL_CATALOG.map(model => {
               const isInstalled = installed.includes(model.name);
-              return <article className="model-option" key={model.name}>
+              return <article className={`model-option ${model.tier === 'ultra' ? 'model-option-ultra' : model.tier === 'large' ? 'model-option-large' : ''}`} key={model.name}>
                 <div className="model-info"><div className="model-name">{model.title} {model.recommended && <span className="installed"><CheckCircle2 size={12}/> Startmodell</span>} {isInstalled && <span className="installed"><CheckCircle2 size={12}/> Installiert</span>}</div><p>{model.purpose}</p><small>{model.name} · {model.size}</small></div>
                 {isInstalled ? <button className="quiet-button" onClick={() => removeModel(model.name)} disabled={busyDelete === model.name || installed.length <= 1}><Trash2 size={12}/> {busyDelete === model.name ? 'Lösche …' : 'Entfernen'}</button> : <button className="approve-button" onClick={() => downloadModel(model.name)} disabled={!health?.ok || Boolean(pulling) || importing}><Download size={12}/> Herunterladen</button>}
               </article>;
@@ -197,7 +207,8 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
         </section>
 
         <section className="settings-card hardware-card">
-          <div className="settings-title"><div className="settings-icon green"><SlidersHorizontal size={18}/></div><div><h2>Automatische Hardwareerkennung</h2><p>Das Profil wird beim Start anhand deines PCs ermittelt.</p></div><button className="quiet-button" onClick={() => window.tasse.hardware().then(setHardware).catch(e => setError(e.message))}><RefreshCw size={12}/> Erkennen</button></div>
+          <div className="settings-title"><div className="settings-icon green"><SlidersHorizontal size={18}/></div><div><h2>Automatische Hardwareerkennung</h2><p>Das Profil wird anhand des verfügbaren RAMs und VRAMs ermittelt.</p></div><button className="quiet-button" onClick={() => window.tasse.hardware().then(setHardware).catch(e => setError(e.message))}><RefreshCw size={12}/> Erkennen</button></div>
+          {hardware && <div className="hardware-recommendation-row"><div><strong>Empfohlen: {contextHint.toLocaleString('de-DE')} Kontext · {(hardware.suggestedMaxTokens || 4096).toLocaleString('de-DE')} Antwort-Tokens</strong><small>Die Werte werden erst nach deinem Klick aktiviert.</small></div><button className="approve-button" onClick={applyRecommendedSettings}>Empfehlung übernehmen</button></div>}
           <div className="hardware-grid">
             <div><span>Grafikkarte</span><strong>{gpuText}</strong>
               {gpuTelemetry.map(gpu => <div className="hardware-telemetry" key={gpu.name}>
@@ -205,13 +216,13 @@ export default function SettingsView({ health, onRefresh, onOpenSetup }) {
                 {gpu.gpuUtilizationPercent !== null && <small>GPU-Auslastung · {formatPercent(gpu.gpuUtilizationPercent)}</small>}
               </div>)}
             </div>
-            <div><span>Arbeitsspeicher</span><strong>{hardware ? `${hardware.ramUsedGiB} / ${hardware.ramGiB} GB belegt` : 'Wird erkannt …'}</strong>
+            <div><span>Arbeitsspeicher</span><strong>{hardware ? `${hardware.ramUsedGiB} / ${hardware.ramGiB} GB belegt · ${hardware.ramFreeGiB} GB frei` : 'Wird erkannt …'}</strong>
               {hardware?.ramUsagePercent !== null && hardware?.ramUsagePercent !== undefined && <div className="hardware-telemetry"><small>RAM-Auslastung · {formatPercent(hardware.ramUsagePercent)}</small><div className="hardware-meter"><i style={{ width: `${Math.max(0, Math.min(100, hardware.ramUsagePercent))}%` }}/></div></div>}
             </div>
             <div><span>Prozessor</span><strong>{hardware ? `${hardware.cpuModel} · ${hardware.logicalCores} Threads` : 'Wird erkannt …'}</strong></div>
-            <div><span>Empfohlener Kontext</span><strong>{contextHint.toLocaleString('de-DE')} Tokens</strong></div>
+            <div><span>Empfohlener Kontext</span><strong>{contextHint.toLocaleString('de-DE')} Tokens</strong><small>{(hardware?.suggestedMaxTokens || 4096).toLocaleString('de-DE')} Antwort-Tokens</small></div>
           </div>
-          <p className="settings-footnote">Die automatische Empfehlung ist bewusst konservativ. Größere Kontextfenster und Modelle können auf 6 GB VRAM langsamer werden und in den gemeinsamen RAM ausweichen. Nach einem Hardware-Upgrade kannst du das Profil neu erkennen lassen.</p>
+          <p className="settings-footnote">Die Empfehlung berücksichtigt den erkannten System-RAM und NVIDIA-VRAM. Größere Modelle und Kontextfenster benötigen ausreichend freien Speicher und können sonst deutlich langsamer werden. Nach einem Hardware-Upgrade kannst du das Profil neu erkennen lassen.</p>
         </section>
       </div>
     </section>

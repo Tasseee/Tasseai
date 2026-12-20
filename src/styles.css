@@ -2276,3 +2276,6 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
 .chat-code-actions .approve-button { border-color: #5b50a9; background: #302b52; color: #e0dcff; }
 .chat-terminal-command { display: block; margin: 9px 0; padding: 9px; border-radius: 6px; background: #0f121a; color: #e1d8b8; font: 10px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .chat-image-options { width: calc(100% - 24px); } .chat-image-privacy { width: 100%; margin-left: 0; } }
+
+
+.hardware-recommendation-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;margin:12px 0;border:1px solid #3b3658;border-radius:9px;background:#1a1b29}.hardware-recommendation-row>div{display:flex;flex-direction:column;gap:5px}.hardware-recommendation-row strong{font-size:11px;color:#e3ddff}.hardware-recommendation-row small{font-size:9px;color:#929bb0}.model-option-large,.model-option-ultra{border-color:#514b72}.model-option-ultra{background:#211c2e}.chat-coding-model-select{max-width:170px;min-width:110px}

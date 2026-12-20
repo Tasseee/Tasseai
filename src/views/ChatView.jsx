@@ -11,7 +11,7 @@ import { selectContextWindow } from '../utils/context-window.mjs';
 import { extractSupportedClipLink, shouldStartClipWorkflow } from '../utils/video-link.mjs';
 import { parseRequestedClipCount } from '../utils/video-link.mjs';
 import { buildImagePrompt, shouldStartCodingTask, shouldStartImageGeneration, stripTransientMessages } from '../utils/chat-workflows.mjs';
-import { DEFAULT_CHAT_MODEL, chooseChatModel } from '../utils/model-selection.mjs';
+import { DEFAULT_CHAT_MODEL, chooseAgentModel, chooseChatModel } from '../utils/model-selection.mjs';
 import Generating from '../components/Generating.jsx';
 
 const CHAT_MODEL = DEFAULT_CHAT_MODEL;
@@ -72,6 +72,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
   const [attachedVideo, setAttachedVideo] = useState(null);
   const [clipCount, setClipCount] = useState('5');
   const [model, setModel] = useState(localStorage.getItem('tasse.chatModel') || CHAT_MODEL);
+  const [codingModelChoice, setCodingModelChoice] = useState(localStorage.getItem('tasse.codingModel') || 'auto');
   const [mode, setMode] = useState(localStorage.getItem('tasse.mode') || 'fast');
   const [history, setHistory] = useState([]);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -106,9 +107,11 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
   const speakRef = useRef(null);
   const startVoiceInputRef = useRef(null);
   const activeMode = useMemo(() => MODES.find(item => item.id === mode) || MODES[0], [mode]);
-  const thinkingSupported = /^(qwen3|deepseek-r1)([:.-]|$)/i.test(model);
+  const thinkingSupported = /^(qwen3(?:\.\d+)?|deepseek-r1)([:.-]|$)/i.test(model);
   const connected = health?.ok;
   const modelAvailable = Boolean(health?.models?.some(item => item.name === model));
+  const installedModelNames = useMemo(() => (health?.models || []).map(item => item.name), [health]);
+  const resolvedCodingModel = chooseAgentModel(codingModelChoice, installedModelNames) || model;
 
   const refreshHistory = useCallback(async () => { try { setHistory(await window.tasse.listConversations()); } catch {} }, []);
   const refreshMemory = useCallback(async () => { try { setMemory(await window.tasse.listMemory('global')); } catch {} }, []);
@@ -383,7 +386,8 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         clipCount: requestedClipCount,
         minDuration: 15,
         maxDuration: 60,
-        contextLength: 4096,
+        contextLength: Number(localStorage.getItem('tasse.context') || 4096),
+        maxTokens: Number(localStorage.getItem('tasse.maxTokens') || 8192),
         visual: visionReady,
         visionModel: 'qwen2.5vl:3b',
         frameInterval: 5,
@@ -392,6 +396,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       if (clipWorkflowRef.current) clipWorkflowRef.current.jobId = started.jobId;
       if (!visionReady) setResearchStatus('Transkriptanalyse läuft. Für zusätzliche Bildanalyse kannst du qwen2.5vl:3b im Modellmanager installieren.');
     } catch (e) {
+      if (taskEpoch !== chatEpochRef.current) return;
       const flow = clipWorkflowRef.current;
       if (flow) {
         setMessages(old => old.map(message => message.id === flow.assistantId
@@ -453,6 +458,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         setResearchStatus((result?.message || 'Download-Dienst geöffnet.') + (result?.downloadDirectory ? ' Zielordner: ' + result.downloadDirectory : ''));
       }
     } catch (error) {
+      if (taskEpoch !== chatEpochRef.current) return;
       if (assistantId) {
         setMessages(old => old.map(item => item.id === assistantId
           ? { ...item, content: 'Der Video-Workflow konnte nicht gestartet werden: ' + (error.message || 'Unbekannter Fehler') }
@@ -512,9 +518,9 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       const started = await window.tasse.startAgent({
         workspaceId: workspace.id,
         task: prompt,
-        model,
+        model: resolvedCodingModel,
         contextLength: Number(localStorage.getItem('tasse.context') || 4096),
-        maxTokens: Number(localStorage.getItem('tasse.maxTokens') || 4096),
+        maxTokens: Number(localStorage.getItem('tasse.maxTokens') || 8192),
         maxSteps: 1000,
         maxDurationMs: 7200000,
         autoRunChecks: false,
@@ -541,7 +547,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         setResearchStatus('');
       }
     }
-  }, [chatWorkspace, connected, model, modelAvailable]);
+  }, [chatWorkspace, connected, model, modelAvailable, resolvedCodingModel]);
   const applyChatProposal = async proposal => {
     try {
       const result = await window.tasse.applyProposal(proposal.id);
@@ -660,7 +666,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       if (taskEpoch !== chatEpochRef.current) { void window.tasse.cancelChat(result.id).catch(() => {}); return; }
       if (doneEarly.current.has(result.id)) { doneEarly.current.delete(result.id); pending.current = false; activeId.current = null; }
       else { activeId.current = result.id; pending.current = false; }
-    } catch (e) { pending.current = false; activeId.current = null; setBusy(false); setError(e.message || 'Die lokale KI konnte nicht antworten.'); }
+    } catch (e) { if (taskEpoch !== chatEpochRef.current) return; pending.current = false; activeId.current = null; setBusy(false); setError(e.message || 'Die lokale KI konnte nicht antworten.'); }
   }, [input, busy, messages, model, mode, pcMode, connected, modelAvailable, memory, attachedVideo, createTikTokClips, startLinkedClipWorkflow, imageMode, generateImageFromChat, runCodingTask]);
 
   const stop = async () => {
@@ -939,7 +945,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
   }, [mode]);
 
   return <section className="chat-page">
-    <header className="page-topbar chat-topbar"><div><div className="eyebrow">ASSISTENT · LOCAL FIRST</div><h1>Ein Chat für alles</h1></div><div className="topbar-actions"><button type="button" className={`icon-button chat-project-picker ${chatWorkspace ? 'active' : ''}`} onClick={chooseChatWorkspace} title={chatWorkspace ? 'Projekt wechseln: ' + chatWorkspace.displayName : 'Projektordner für Coding-Aufgaben auswählen'}><FolderOpen size={16}/></button><span className={`connection ${connected ? 'online' : 'offline'}`}>{connected ? <Wifi size={14}/> : <WifiOff size={14}/>} {connected ? 'Lokal verbunden' : 'Ollama offline'}</span><select value={model} onChange={event => { setModel(event.target.value); localStorage.setItem('tasse.chatModel', event.target.value); }} aria-label="KI-Modell wechseln (optional)" title="KI-Modell wechseln (optional)">{[CHAT_MODEL, ...(health?.models || []).map(x => x.name)].filter((x, i, a) => a.indexOf(x) === i).map(x => <option key={x} value={x}>{x}</option>)}</select><button className="icon-button" onClick={() => setHistoryOpen(value => !value)} title="Gesprächsverlauf"><Clock3 size={16}/></button><button className="icon-button" onClick={() => setMemoryOpen(value => !value)} title="Gedächtnis"><Database size={16}/></button><button className="icon-button" onClick={clear} title="Neuer Chat"><Plus size={17}/></button></div></header>
+    <header className="page-topbar chat-topbar"><div><div className="eyebrow">ASSISTENT · LOCAL FIRST</div><h1>Ein Chat für alles</h1></div><div className="topbar-actions"><button type="button" className={`icon-button chat-project-picker ${chatWorkspace ? 'active' : ''}`} onClick={chooseChatWorkspace} title={chatWorkspace ? 'Projekt wechseln: ' + chatWorkspace.displayName : 'Projektordner für Coding-Aufgaben auswählen'}><FolderOpen size={16}/></button><span className={`connection ${connected ? 'online' : 'offline'}`}>{connected ? <Wifi size={14}/> : <WifiOff size={14}/>} {connected ? 'Lokal verbunden' : 'Ollama offline'}</span><select value={model} onChange={event => { setModel(event.target.value); localStorage.setItem('tasse.chatModel', event.target.value); }} aria-label="KI-Modell wechseln (optional)" title="KI-Modell wechseln (optional)">{[CHAT_MODEL, ...(health?.models || []).map(x => x.name)].filter((x, i, a) => a.indexOf(x) === i).map(x => <option key={x} value={x}>{x}</option>)}</select><select className="chat-coding-model-select" value={codingModelChoice} onChange={event => { setCodingModelChoice(event.target.value); localStorage.setItem('tasse.codingModel', event.target.value); }} aria-label="Coding-Modell auswählen" title="Eigenes lokales Coding-Modell für Projektaufgaben">{[{ name: 'auto', title: 'Coding: Auto' }, ...installedModelNames.map(name => ({ name, title: 'Code: ' + name }))].filter(option => option.name === 'auto' || chooseAgentModel(option.name, installedModelNames)).map(option => <option key={option.name} value={option.name}>{option.title}</option>)}</select><button className="icon-button" onClick={() => setHistoryOpen(value => !value)} title="Gesprächsverlauf"><Clock3 size={16}/></button><button className="icon-button" onClick={() => setMemoryOpen(value => !value)} title="Gedächtnis"><Database size={16}/></button><button className="icon-button" onClick={clear} title="Neuer Chat"><Plus size={17}/></button></div></header>
     <div className="mode-switch" role="group" aria-label="KI-Modus">{MODES.map(item => { const Icon = item.icon; return <button key={item.id} className={mode === item.id ? 'active' : ''} onClick={() => { setMode(item.id); localStorage.setItem('tasse.mode', item.id); }} disabled={busy}><Icon size={14}/><span>{item.label}</span></button>; })}</div>
     <div className="mode-caption"><span>{activeMode.hint}</span>{mode === 'research' && <span className="research-local-note"><ShieldCheck size={12}/> Websuche ohne KI-API · Antwort lokal über Ollama</span>}{mode === 'think' && !thinkingSupported && <span className="research-local-note">Das gewählte Modell unterstützt kein natives Thinking.</span>}{pcMode && <span className="pc-mode-indicator"><ShieldCheck size={12}/> PC-Modus aktiv · Aktionen auf ausdrückliche Anweisung</span>}</div>
     {historyOpen && <aside className="chat-popover history-popover"><div className="popover-heading"><strong>Gesprächsverlauf</strong><button onClick={() => setHistoryOpen(false)}><X size={14}/></button></div>{history.length ? history.map(item => <button className={`history-item ${item.id === conversationId ? 'selected' : ''}`} key={item.id} onClick={() => loadConversation(item.id)}><span><strong>{item.title}</strong><small>{new Date(item.updatedAt).toLocaleString()} · {item.messageCount} Nachrichten</small></span><i onClick={event => deleteConversation(item.id, event)} role="button" title="Gespräch löschen"><Trash2 size={13}/></i></button>) : <p className="popover-empty">Noch keine gespeicherten Gespräche.</p>}</aside>}
