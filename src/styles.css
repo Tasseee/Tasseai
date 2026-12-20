@@ -2129,11 +2129,7 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
     radial-gradient(500px 300px at 90% 100%, color-mix(in srgb, var(--cyan) 10%, transparent), transparent 70%);
   animation: tasse-aurora-drift 24s ease-in-out infinite alternate;
 }
-.app-main > .chat-page,
-.app-main > div > .chat-page,
-.app-main > div > .coding-page,
-.app-main > div > .clip-page,
-.app-main > div > .settings-page {
+.app-main > div > * {
   position: relative;
   z-index: 1;
 }
