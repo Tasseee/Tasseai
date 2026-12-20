@@ -991,18 +991,19 @@ function buildChatOptions(opts = {}) {
     fast: { temperature: 0.55, topP: 0.92, maxTokens: 1536 },
     think: { temperature: 0.38, topP: 0.9, maxTokens: 4096 },
     research: { temperature: 0.3, topP: 0.9, maxTokens: 6144 },
-    coding: { temperature: 0.2, topP: 0.9, maxTokens: 4096 },
+    coding: { temperature: 0.18, topP: 0.92, maxTokens: 8192 },
+    security: { temperature: 0.25, topP: 0.9, maxTokens: 6144 },
   };
   const profile = profiles[mode];
   const temperature = Number.isFinite(opts.temperature) && opts.temperature >= 0 && opts.temperature <= 2
     ? opts.temperature
     : profile.temperature;
   return {
-    num_ctx: clamp(opts.contextLength, 4096, 65536, 4096),
+    num_ctx: clamp(opts.contextLength, 4096, 131072, 4096),
     temperature,
     top_p: profile.topP,
     repeat_penalty: 1.05,
-    num_predict: clamp(opts.maxTokens, 256, 16384, profile.maxTokens),
+    num_predict: clamp(opts.maxTokens, 256, 32768, profile.maxTokens),
   };
 }
 
