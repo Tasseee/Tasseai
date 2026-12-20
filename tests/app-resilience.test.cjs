@@ -17,6 +17,7 @@ test('all main views stay mounted so navigation does not discard editor or media
     ['coding', 'CodingView'],
     ['clips', 'ClipStudioView'],
     ['settings', 'SettingsView'],
+    ['artifacts', 'ArtifactsView'],
   ];
   for (const [page, component] of pages) {
     assert.ok(app.includes("display: page === '" + page + "' ? 'contents' : 'none'"));

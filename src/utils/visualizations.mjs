@@ -168,7 +168,7 @@ export function parseSequenceDiagram(source) {
     const declaration = /^(?:participant|actor)\s+([A-Za-z][\w-]*)(?:\s+as\s+(.+))?$/i.exec(line);
     if (declaration) { addParticipant(declaration[1], declaration[2] || declaration[1]); continue; }
     if (/^(?:title|autonumber|activate|deactivate|critical|option|loop|alt|else|end|par|and|rect)\b/i.test(line)) continue;
-    const message = /^([A-Za-z][\w-]*)(-->>|->>|-->|->|--x|-x|--\)|-\))([A-Za-z][\w-]*)\s*:\s*(.+)$/.exec(line);
+    const message = /^([A-Za-z][\w-]*?)(-->>|->>|-->|->|--x|-x|--\)|-\))([A-Za-z][\w-]*)\s*:\s*(.+)$/.exec(line);
     if (!message) continue;
     addParticipant(message[1], message[1]);
     addParticipant(message[3], message[3]);

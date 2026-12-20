@@ -62,7 +62,7 @@ export function updateArtifact(id, changes, storage) {
     ...items[index],
     title: patch.title === undefined ? items[index].title : String(patch.title).trim().slice(0, 90) || 'Unbenanntes Artefakt',
     content,
-    updatedAt: Date.now(),
+    updatedAt: Math.max(Date.now(), Number(items[index].updatedAt || 0) + 1),
   };
   writeRaw(items, storage);
   return items[index];
