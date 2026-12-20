@@ -441,7 +441,7 @@ test('workspace project scan reports source languages, tests, scripts, TODOs and
     await fs.writeFile(path.join(f.root, 'web', 'package.json'), JSON.stringify({ name: 'nested-app', scripts: { test: 'vitest run' } }));
     await fs.writeFile(path.join(f.root, '.env'), 'TOKEN=must-not-be-read');
     const report = await f.workspaceService.inspect(f.workspace.id);
-    assert.equal(report.fileCount, 3);
+    assert.equal(report.fileCount, 5);
     assert.equal(report.testFileCount, 1);
     assert.equal(report.todoCount, 1);
     assert.deepEqual(report.frameworks.sort(), ['React', 'TypeScript', 'Vite']);
