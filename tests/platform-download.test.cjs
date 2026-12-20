@@ -17,6 +17,7 @@ test('completed video downloads are inspected and emitted automatically', async 
     await fs.rm(directory, { recursive: true, force: true });
   });
   const events = [];
+  const scans = [];
   let resolveComplete;
   const completed = new Promise(resolve => { resolveComplete = resolve; });
   watcher = new ClipDownloadWatcher({
@@ -26,6 +27,7 @@ test('completed video downloads are inspected and emitted automatically', async 
       events.push(event);
       if (event.type === 'complete') resolveComplete(event);
     },
+    onScan: entries => scans.push(entries),
     stableIntervalMs: 15,
     stableChecks: 2,
     minimumBytes: 16,
@@ -38,7 +40,7 @@ test('completed video downloads are inspected and emitted automatically', async 
     completed,
     pause(2500).then(() => null),
   ]);
-  assert.ok(result, 'expected a completed download event; observed events: ' + JSON.stringify(events));
+  assert.ok(result, 'expected a completed download event; observed events: ' + JSON.stringify(events) + '; scans: ' + JSON.stringify(scans));
   assert.equal(result.provider, 'youtube');
   assert.equal(result.video.path, filePath);
   assert.equal(watcher.active, false);
@@ -53,6 +55,7 @@ test('partial browser downloads are not handed to FFprobe before completion', as
     await fs.rm(directory, { recursive: true, force: true });
   });
   const events = [];
+  const scans = [];
   let resolveComplete;
   const completed = new Promise(resolve => { resolveComplete = resolve; });
   watcher = new ClipDownloadWatcher({
@@ -62,6 +65,7 @@ test('partial browser downloads are not handed to FFprobe before completion', as
       events.push(event);
       if (event.type === 'complete') resolveComplete(event);
     },
+    onScan: entries => scans.push(entries),
     stableIntervalMs: 20,
     stableChecks: 2,
     minimumBytes: 16,
@@ -77,7 +81,7 @@ test('partial browser downloads are not handed to FFprobe before completion', as
     completed,
     pause(2500).then(() => null),
   ]);
-  assert.ok(result, 'expected the final video to be imported after the partial file disappeared; observed events: ' + JSON.stringify(events));
+  assert.ok(result, 'expected the final video to be imported after the partial file disappeared; observed events: ' + JSON.stringify(events) + '; scans: ' + JSON.stringify(scans));
   assert.equal(result.provider, 'twitch');
 });
 
@@ -90,12 +94,14 @@ test('download watcher falls back to directory polling when Windows fs.watch eve
     await fs.rm(directory, { recursive: true, force: true });
   });
   let resolveComplete;
+  const scans = [];
   const completed = new Promise(resolve => { resolveComplete = resolve; });
   watcher = new ClipDownloadWatcher({
     directory,
     watchFactory: () => ({ close() {}, on() { return this; } }),
     inspectVideo: async filePath => ({ path: filePath, name: path.basename(filePath), duration: 180, width: 1280, height: 720 }),
     onEvent: event => { if (event.type === 'complete') resolveComplete(event); },
+    onScan: entries => scans.push(entries),
     pollIntervalMs: 15,
     stableIntervalMs: 10,
     stableChecks: 2,
@@ -106,6 +112,6 @@ test('download watcher falls back to directory polling when Windows fs.watch eve
   const filePath = path.join(directory, 'poll-detected.mp4');
   await fs.writeFile(filePath, Buffer.alloc(512, 7));
   const result = await Promise.race([completed, pause(2000).then(() => null)]);
-  assert.ok(result, 'polling should detect the file when fs.watch does not emit; observed events: ' + JSON.stringify(watcher.active));
+  assert.ok(result, 'polling should detect the file when fs.watch does not emit; scans: ' + JSON.stringify(scans));
   assert.equal(result.video.path, filePath);
 });
