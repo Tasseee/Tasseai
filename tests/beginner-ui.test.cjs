@@ -67,10 +67,25 @@ test('Chat is the single user-facing workspace for clips and coding', () => {
   assert.match(chat, /Mach 8 TikToks daraus/);
   assert.match(chat, /parseRequestedClipCount/);
   assert.match(chat, /Du möchtest etwas programmieren/);
-  assert.match(chat, /Wähle oben den Projektordner/);
+  assert.match(chat, /Neue Projekte legt Tasse AI automatisch/);
+  assert.match(chat, /shouldAutoCreateWorkspace/);
+  assert.match(chat, /Datei importieren/);
   assert.match(app, /label: 'Chat'/);
   assert.match(app, /label: 'Einstellungen'/);
   assert.doesNotMatch(app, /label: 'Code-Hilfe'/);
   assert.doesNotMatch(app, /label: 'Video-Clips'/);
   assert.match(chat, /onClick=\{onOpenClips\}/);
+});
+
+
+test('Chat-Composer bleibt kompakt, importiert generische Dateien und scrollt die Nachrichten separat', () => {
+  const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src', 'styles.css'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.match(chat, /onClick=\\{importChatFiles\\}/);
+  assert.match(chat, /pickChatFiles/);
+  assert.match(css, /\\.chat-scroll \\{[\\s\\S]*overflow-y: auto/);
+  assert.match(css, /\\.composer \\{[\\s\\S]*flex: 0 0 auto/);
+  assert.match(main, /tasse:workspace:create-default/);
+  assert.match(main, /Tasse AI Projekte/);
 });

@@ -16,7 +16,7 @@ const MODEL_CATALOG = [
 
 export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenClips }) {
   const [context, setContext] = useState(localStorage.getItem('tasse.context') || '4096');
-  const [maxTokens, setMaxTokens] = useState(localStorage.getItem('tasse.maxTokens') || '4096');
+  const [maxTokens, setMaxTokens] = useState(localStorage.getItem('tasse.maxTokens') || '8192');
   const [pulling, setPulling] = useState(null);
   const [pullStatus, setPullStatus] = useState('');
   const [pullPercent, setPullPercent] = useState(0);
@@ -177,11 +177,13 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             </select>
           </div>
           <div className="setting-row">
-            <div><strong>Maximale Antwort-Tokens</strong><small>Begrenzt, wie lang Chat, Recherche, Coding und Videoanalyse antworten dürfen. Mehr Tokens benötigen mehr Arbeitsspeicher.</small></div>
+            <div><strong>Maximales Antwortbudget</strong><small>Nur die Obergrenze: Tasse AI wählt je nach Aufgabe automatisch weniger oder mehr Tokens. Kurze Fragen bleiben klein, komplexes Coding bekommt mehr. Das Modell darf früher fertig werden.</small></div>
             <select value={maxTokens} onChange={event => setMaxTokensValue(event.target.value)}>
+              <option value="512">512 Tokens · sehr kurz</option>
+              <option value="1024">1.024 Tokens · kurze Antworten</option>
               <option value="2048">2.048 Tokens</option>
               <option value="4096">4.096 Tokens</option>
-              <option value="8192">8.192 Tokens · mehr Speicher</option>
+              <option value="8192">8.192 Tokens · Standard</option>
               <option value="16384">16.384 Tokens · hoher Speicherbedarf</option>
               <option value="24576">24.576 Tokens · sehr hoher Speicherbedarf</option>
               <option value="32768">32.768 Tokens · Maximum, viel Speicher</option>
