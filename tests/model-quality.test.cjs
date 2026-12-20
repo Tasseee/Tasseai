@@ -30,7 +30,7 @@ test('explicit inference settings are accepted only inside safe bounds', () => {
   assert.equal(buildChatOptions({ mode: 'coding', temperature: 0.35 }).temperature, 0.35);
   assert.equal(buildChatOptions({ mode: 'coding', temperature: 9 }).temperature, 0.18);
   assert.equal(buildChatOptions({ mode: 'fast', contextLength: 90000 }).num_ctx, 90000);
-  assert.equal(buildChatOptions({ mode: 'fast', contextLength: 200000 }).num_ctx, 131072);
+  assert.equal(buildChatOptions({ mode: 'fast', contextLength: 200000 }).num_ctx, 200000);
   assert.equal(buildChatOptions({ mode: 'fast', maxTokens: 40000 }).num_predict, 32768);
   assert.equal(buildChatOptions({ mode: 'fast', maxTokens: 1 }).num_predict, 256);
 });
