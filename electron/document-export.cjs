@@ -189,6 +189,35 @@ function pdfBuffer(title, content) {
   output += 'trailer\n<< /Size ' + objects.length + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
   return Buffer.from(output, 'binary');
 }
+
+function parseCsvMatrix(text) {
+  const firstLine = text.split(/\r?\n/, 1)[0] || '';
+  const count = delimiter => (firstLine.match(new RegExp(delimiter === '\t' ? '\\t' : delimiter, 'g')) || []).length;
+  const delimiter = [';', '\t', ','].sort((a, b) => count(b) - count(a))[0];
+  if (!count(delimiter)) return null;
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (char === '"' && quoted && text[i + 1] === '"') { cell += '"'; i += 1; }
+    else if (char === '"') quoted = !quoted;
+    else if (char === delimiter && !quoted) { row.push(cell); cell = ''; }
+    else if ((char === '\n' || char === '\r') && !quoted) {
+      if (char === '\r' && text[i + 1] === '\n') i += 1;
+      row.push(cell); rows.push(row); row = []; cell = '';
+      if (rows.length >= 501) break;
+    } else cell += char;
+  }
+  if (cell.length || row.length) { row.push(cell); rows.push(row); }
+  const normalized = rows.filter(line => line.some(value => String(value).trim())).slice(0, 501).map(line => line.slice(0, 32));
+  if (normalized.length < 2 || normalized[0].length < 2) return null;
+  const width = normalized[0].length;
+  if (!normalized.some(line => line.length > 1)) return null;
+  return normalized.map(line => Array.from({ length: width }, (_, index) => line[index] == null ? '' : String(line[index])));
+}
+
 function workbookRows(content) {
   const text = String(content || '');
   try {
@@ -198,6 +227,8 @@ function workbookRows(content) {
       return [headers, ...data.slice(0, 500).map(row => headers.map(key => row[key] == null ? '' : typeof row[key] === 'object' ? JSON.stringify(row[key]) : String(row[key])))];
     }
   } catch {}
+  const csvRows = parseCsvMatrix(text);
+  if (csvRows) return csvRows;
   const tableLines = text.split(/\r?\n/).filter(line => /^\s*\|.*\|\s*$/.test(line));
   if (tableLines.length >= 2) {
     const rows = tableLines.filter(line => !/^\s*\|?[\s:|-]+\|?\s*$/.test(line))

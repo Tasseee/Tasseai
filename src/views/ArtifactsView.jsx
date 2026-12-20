@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Eye, FileText, Files, Pencil, Plus, Save, Trash2 } from 'lucide-react';
+import { Eye, FileText, Files, Pencil, Plus, Save, Trash2, Upload } from 'lucide-react';
 import Markdown from '../components/Markdown.jsx';
 import { ARTIFACTS_CHANGED_EVENT, createArtifact, deleteArtifact, listArtifacts, updateArtifact } from '../utils/artifacts-store.mjs';
 
@@ -14,6 +14,7 @@ export default function ArtifactsView() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState('');
+  const [importing, setImporting] = useState(false);
   const selected = useMemo(() => items.find(item => item.id === selectedId) || null, [items, selectedId]);
 
   function refresh() {
@@ -65,6 +66,30 @@ export default function ArtifactsView() {
     refresh();
     setNotice('Artefakt gelöscht.');
   }
+  async function importCsv() {
+    setImporting(true);
+    setError('');
+    setNotice('');
+    try {
+      const attachments = await window.tasse.pickChatFiles();
+      const csvFiles = (Array.isArray(attachments) ? attachments : []).filter(file =>
+        file && file.kind === 'text' && typeof file.content === 'string'
+        && /\.(csv|tsv)$/i.test(String(file.name || '')));
+      if (!csvFiles.length) {
+        setError('Keine lesbare CSV- oder TSV-Datei ausgewählt. Bitte wähle eine UTF-8-Datei aus.');
+        return;
+      }
+      const created = csvFiles.map(file => createArtifact(file.content, file.name || 'Import.csv'));
+      refresh();
+      setSelectedId(created[0].id);
+      setNotice(created.length + ' CSV-Datei' + (created.length === 1 ? '' : 'en') + ' lokal importiert.');
+    } catch (reason) {
+      setError(reason.message || 'Die CSV-Datei konnte nicht importiert werden.');
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function exportAs(format) {
     if (!selected) return;
     setExporting(format);
@@ -77,6 +102,9 @@ export default function ArtifactsView() {
     finally { setExporting(''); }
   }
   const dirty = Boolean(selected && (title !== selected.title || content !== selected.content));
+  const previewContent = selected && /\.(csv|tsv)$/i.test(selected.title)
+    ? String.fromCharCode(96).repeat(3) + 'csv\n' + content + '\n' + String.fromCharCode(96).repeat(3)
+    : content || '*Noch kein Inhalt.*';
 
   return <section className="artifacts-page">
     <header className="artifacts-header">
@@ -85,7 +113,7 @@ export default function ArtifactsView() {
         <h1>Artefakte</h1>
         <p>Texte, Konzepte, Tabellen und Präsentationen lokal bearbeiten und exportieren.</p>
       </div>
-      <button type="button" className="primary-button" onClick={createNew}><Plus size={14}/> Neues Artefakt</button>
+      <div className="artifacts-header-actions"><button type="button" onClick={() => void importCsv()} disabled={importing}><Upload size={13}/> {importing ? 'Importiert …' : 'CSV importieren'}</button><button type="button" className="primary-button" onClick={createNew}><Plus size={14}/> Neues Artefakt</button></div>
     </header>
     <div className="artifacts-workspace">
       <aside className="artifacts-library">
@@ -107,7 +135,7 @@ export default function ArtifactsView() {
             <button type="button" className={mode === 'edit' ? 'active' : ''} onClick={() => setMode('edit')}><Pencil size={12}/> Bearbeiten</button>
             <button type="button" className={mode === 'preview' ? 'active' : ''} onClick={() => setMode('preview')}><Eye size={12}/> Vorschau</button>
           </div>
-          {mode === 'edit' ? <textarea className="artifact-text-editor" value={content} onChange={event => setContent(event.target.value)} spellCheck={false} aria-label="Artefakt bearbeiten"/> : <div className="artifact-markdown-preview"><Markdown>{content || '*Noch kein Inhalt.*'}</Markdown></div>}
+          {mode === 'edit' ? <textarea className="artifact-text-editor" value={content} onChange={event => setContent(event.target.value)} spellCheck={false} aria-label="Artefakt bearbeiten"/> : <div className="artifact-markdown-preview"><Markdown>{previewContent}</Markdown></div>}
           <footer className="artifact-export-footer">
             <div><strong>Exportieren</strong><small>Lokale Dateierstellung ohne Cloud-Dienst</small></div>
             <div className="artifact-export-buttons">{EXPORT_FORMATS.map(format => <button type="button" key={format} disabled={Boolean(exporting)} onClick={() => void exportAs(format)}>{exporting === format ? 'Erstellt …' : format.toUpperCase()}</button>)}</div>

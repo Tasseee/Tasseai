@@ -1,3 +1,7 @@
+## Gemessene Modellnutzung
+- Chat-Antworten übernehmen die echten Ollama-Abschlussmetriken für Prompt-Tokens, generierte Tokens, Ladezeit, Prompt-Auswertung und Generierungszeit.
+- Bei Werkzeugnutzung werden die Werte über abgeschlossene Modellrunden addiert. Die Anzeige trennt tatsächliche Ollama-Messwerte weiterhin von den approximativen Token-Plan-Schätzungen.
+
 ## Artefaktbereich und Office-Export
 - Chat-Antworten können in einen eigenen lokalen Artefaktbereich übernommen, umbenannt, bearbeitet, als Markdown-Vorschau geprüft und gelöscht werden.
 - Der Artefaktbereich speichert Entwürfe im lokalen App-Profil, begrenzt Größe und Anzahl und benötigt keinen Cloud-Dienst.
@@ -33,11 +37,10 @@
 
 
 ## Visuelle Antworten
-- Mermaid-Flowcharts mit gerichteten Kanten, Entscheidungs-, Rechteck- und Rund-Knoten werden lokal als SVG gerendert.
-- `chart`-Codeblöcke unterstützen Balken-, Linien- und Kreisdiagramme aus eingebettetem JSON.
-- Diagramme können als SVG exportiert werden. Darstellung und Export erfolgen lokal ohne Diagramm-Webdienst oder zusätzliche Laufzeitabhängigkeit.
-- Die Unterstützung ist bewusst auf Flowcharts und die genannten Charttypen begrenzt; Sequenzdiagramme, Gantt, ein eigenständiger Artifacts-Editor und Office-Dateigeneratoren sind noch nicht enthalten.
-
+- Flowcharts, Mermaid-Sequenzdiagramme und Mermaid-Gantt-Zeitpläne werden lokal als SVG gerendert und können exportiert werden. Gantt unterstützt Aufgaben mit Startdaten, Dauern in Tagen/Wochen und einfache Abhängigkeiten über \`after\`.
+- \`chart\`-Codeblöcke unterstützen Balken-, Linien-, Kreis- und Streudiagramme. Das Dashboard-Format kombiniert Kennzahlen, Diagramme und erklärende Karten; Infografiken kombinieren Statistiken, Schritte und Hervorhebungen.
+- CSV-/TSV-Codeblöcke werden als durchsuchbare Tabelle dargestellt. CSV- und TSV-Dateien können direkt im Artefaktbereich importiert werden. XLSX-Export übernimmt rohe CSV-Daten, Markdown-Tabellen und JSON-Datensätze.
+- Die Visualisierungen laufen lokal, verwenden begrenzte Eingabegrößen und führen keine Inhalte aus. Die Mermaid-Unterstützung ist auf die dokumentierten Teilmengen beschränkt.
 
 ## Intelligente Tokenplanung
 - Das Antwortbudget wird anhand des Modus und der Aufgabenmerkmale (kurze Antwort, ausführlich, Coding, Recherche, Schritte, Visualisierung und Mehrfachanforderungen) geschätzt und bleibt unter der vom Nutzer gesetzten Obergrenze.

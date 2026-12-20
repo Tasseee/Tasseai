@@ -2640,3 +2640,9 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
 .infographic-steps b { display:grid; place-items:center; flex:0 0 25px; width:25px; height:25px; border-radius:50%; background:#39345f; color:#d6ceff; font-size:10px; }
 .visual-infographic ul { margin:12px 0 0; padding-left:19px; color:#c7d0e0; font-size:10px; line-height:1.7; }
 @media(max-width:620px) { .visual-dashboard,.visual-infographic { padding:10px; } .dashboard-charts { grid-template-columns:minmax(0,1fr); } .dashboard-metric strong,.infographic-stats strong { font-size:17px; } }
+
+
+.artifacts-header-actions { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+.artifacts-header-actions>button:not(.primary-button) { display:inline-flex; align-items:center; gap:6px; padding:8px 10px; border:1px solid #343c50; border-radius:7px; background:#1b2231; color:#c1cada; font-size:9px; cursor:pointer; }
+.artifacts-header-actions>button:disabled { opacity:.5; cursor:wait; }
+@media(max-width:620px) { .artifacts-header { align-items:flex-start; flex-direction:column; } .artifacts-header-actions { width:100%; } }

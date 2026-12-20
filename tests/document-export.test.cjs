@@ -15,7 +15,8 @@ test('PDF-Export erzeugt eine vollständige PDF-Datei', () => {
   assert.equal(result.subarray(0, 8).toString('ascii'), '%PDF-1.7');
   assert.ok(result.toString('binary').includes('%%EOF'));
 });
-test('XLSX erkennt Markdown-Tabellen und JSON-Datensätze', () => {
+test('XLSX erkennt Markdown-Tabellen, JSON-Datensätze und rohe CSV-Dateien', () => {
   assert.deepEqual(workbookRows('| Name | Wert |\n| --- | ---: |\n| A | 12 |'), [['Name', 'Wert'], ['A', '12']]);
   assert.deepEqual(workbookRows('[{"name":"A","count":2}]'), [['name', 'count'], ['A', '2']]);
+  assert.deepEqual(workbookRows('Name;Notiz;Wert\nA;erste Zeile;4'), [['Name', 'Notiz', 'Wert'], ['A', 'erste Zeile', '4']]);
 });
