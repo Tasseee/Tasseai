@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, Bot, BookOpen, Check, Clock3, Code2, Copy, Cpu, Database,
+  ArrowUp, Bot, BookOpen, Check, Clock3, Code2, Copy, Cpu, Database, Files,
   Lightbulb, Mic, Plus, Search, Settings2, ShieldCheck, Sparkles, Square,
   Trash2, Volume2, Wifi, WifiOff, X, Download, Video, ExternalLink, Pencil, FolderOpen, ImagePlus,
   Paperclip, FileText, Image as ImageIcon, RefreshCw,
 } from 'lucide-react';
 import Markdown from '../components/Markdown.jsx';
 import { createAssistantFilePayload, createCodeFilePayload } from '../utils/artifact-content.mjs';
+import { ARTIFACTS_CHANGED_EVENT, createArtifact } from '../utils/artifacts-store.mjs';
 import { buildChatIntentGuidance, shouldAutoResearch, shouldPreferPcTools } from '../utils/chat-intent.mjs';
 import { selectContextWindow } from '../utils/context-window.mjs';
 import { resolveChatInference } from '../utils/inference-performance.mjs';
@@ -1041,6 +1042,16 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     };
     window.speechSynthesis.speak(utterance);
   };
+  const addAssistantArtifact = content => {
+    try {
+      const item = createArtifact(content);
+      window.dispatchEvent(new Event(ARTIFACTS_CHANGED_EVENT));
+      setFileNotice('Im Artefaktbereich gespeichert: ' + item.title);
+      setError('');
+    } catch (reason) {
+      setError(reason.message || 'Das Artefakt konnte nicht gespeichert werden.');
+    }
+  };
   const saveCodeFile = async (language, code) => {
     setError('');
     setFileNotice('');
@@ -1272,7 +1283,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       </div>}</> : <p className="user-message-text">{m.content}</p>}{m.role === 'user' && Array.isArray(m.attachments) && m.attachments.length > 0 && <div className="message-attachments">{m.attachments.map(item => {
         const Icon = item.kind === 'video' ? Video : item.kind === 'image' ? ImageIcon : item.kind === 'text' ? FileText : Paperclip;
         return <span className="message-attachment" key={item.id}><Icon size={12}/>{item.name}</span>;
-      })}</div>}{m.role === 'assistant' && m.content && <div className="message-tools"><button className="subtle-button copy-answer" onClick={() => navigator.clipboard.writeText(m.content)}><Copy size={13}/> Kopieren</button><button className="subtle-button" onClick={() => saveAssistantFile(m.content)}><Download size={13}/> Als Datei speichern</button><button className="subtle-button" onClick={() => speak(m.content)}><Volume2 size={13}/> Vorlesen</button>{m.tiktokExportReady && <><button className="subtle-button" onClick={() => openVideoOutput(m.videoOutput)}><Download size={13}/> Exportordner</button><button className="subtle-button" onClick={openTikTokUpload}><ExternalLink size={13}/> TikTok öffnen</button></>}</div>}{m.role === 'assistant' && codingProposals.filter(proposal => proposal.chatMessageId === m.id).map(proposal => <section className="chat-code-proposal" key={proposal.id}>
+      })}</div>}{m.role === 'assistant' && m.content && <div className="message-tools"><button className="subtle-button copy-answer" onClick={() => navigator.clipboard.writeText(m.content)}><Copy size={13}/> Kopieren</button><button className="subtle-button" onClick={() => saveAssistantFile(m.content)}><Download size={13}/> Als Datei speichern</button><button className="subtle-button" onClick={() => addAssistantArtifact(m.content)}><Files size={13}/> In Artefakten speichern</button><button className="subtle-button" onClick={() => speak(m.content)}><Volume2 size={13}/> Vorlesen</button>{m.tiktokExportReady && <><button className="subtle-button" onClick={() => openVideoOutput(m.videoOutput)}><Download size={13}/> Exportordner</button><button className="subtle-button" onClick={openTikTokUpload}><ExternalLink size={13}/> TikTok öffnen</button></>}</div>}{m.role === 'assistant' && codingProposals.filter(proposal => proposal.chatMessageId === m.id).map(proposal => <section className="chat-code-proposal" key={proposal.id}>
         <div><strong>{proposal.relativePath}</strong><small>{proposal.isNewFile ? 'Neue Datei' : 'Änderungsvorschlag'} · vor dem Übernehmen prüfen</small></div>
         <div className="chat-code-diff">{(proposal.diff || []).slice(0, 60).map((line, index) => <code className={line.kind} key={proposal.id + '-' + index}>{line.kind === 'insert' ? '+ ' : line.kind === 'delete' ? '− ' : '  '}{line.line}</code>)}</div>
         <div className="chat-code-actions"><button type="button" onClick={() => discardChatProposal(proposal)}>Verwerfen</button><button type="button" className="approve-button" onClick={() => applyChatProposal(proposal)}>Änderung prüfen und übernehmen</button></div>

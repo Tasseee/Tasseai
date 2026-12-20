@@ -1,0 +1,75 @@
+export const ARTIFACTS_STORAGE_KEY = 'tasse.artifacts.v1';
+export const ARTIFACTS_CHANGED_EVENT = 'tasse:artifacts-changed';
+const MAX_ARTIFACTS = 60;
+const MAX_CONTENT_LENGTH = 260000;
+const MAX_STORAGE_LENGTH = 4200000;
+
+function getStorage(storage) {
+  if (storage) return storage;
+  try { return globalThis.localStorage || null; } catch { return null; }
+}
+function readRaw(storage) {
+  const target = getStorage(storage);
+  if (!target) return [];
+  try {
+    const value = JSON.parse(target.getItem(ARTIFACTS_STORAGE_KEY) || '[]');
+    if (!Array.isArray(value)) return [];
+    return value.filter(item => item && typeof item.id === 'string'
+      && typeof item.title === 'string' && typeof item.content === 'string').slice(0, MAX_ARTIFACTS);
+  } catch { return []; }
+}
+function writeRaw(items, storage) {
+  const target = getStorage(storage);
+  if (!target) throw new Error('Der lokale Artefaktspeicher ist nicht verfügbar.');
+  const limited = items.slice(0, MAX_ARTIFACTS);
+  let serialized = JSON.stringify(limited);
+  while (serialized.length > MAX_STORAGE_LENGTH && limited.length > 1) {
+    limited.pop();
+    serialized = JSON.stringify(limited);
+  }
+  if (serialized.length > MAX_STORAGE_LENGTH) throw new Error('Der Artefaktspeicher ist voll. Lösche ältere Einträge.');
+  try { target.setItem(ARTIFACTS_STORAGE_KEY, serialized); }
+  catch { throw new Error('Der Artefaktspeicher ist voll oder gesperrt. Lösche ältere Einträge und versuche es erneut.'); }
+  return limited;
+}
+function makeTitle(content) {
+  const text = String(content || '');
+  const heading = text.split(/\r?\n/).map(line => line.trim()).find(line => /^#{1,3}\s+/.test(line));
+  return String(heading || text.split(/\r?\n/).find(line => line.trim()) || 'Neues Artefakt')
+    .replace(/^#{1,6}\s+/, '').replace(/[*_~]/g, '').trim().slice(0, 90) || 'Neues Artefakt';
+}
+export function listArtifacts(storage) {
+  return readRaw(storage).sort((a, b) => Number(b.updatedAt) - Number(a.updatedAt));
+}
+export function createArtifact(content = '', title = '', storage) {
+  const value = String(content);
+  if (value.length > MAX_CONTENT_LENGTH) throw new Error('Das Artefakt ist zu groß für den lokalen Arbeitsbereich.');
+  const now = Date.now();
+  const id = globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function'
+    ? globalThis.crypto.randomUUID() : 'artifact-' + now + '-' + Math.floor(Math.random() * 1000000000);
+  const item = { id, title: String(title || makeTitle(value)).trim().slice(0, 90) || 'Neues Artefakt', content: value, createdAt: now, updatedAt: now };
+  writeRaw([item].concat(readRaw(storage)), storage);
+  return item;
+}
+export function updateArtifact(id, changes, storage) {
+  const items = readRaw(storage);
+  const index = items.findIndex(item => item.id === String(id));
+  if (index < 0) throw new Error('Das Artefakt wurde nicht gefunden.');
+  const patch = changes && typeof changes === 'object' ? changes : {};
+  const content = patch.content === undefined ? items[index].content : String(patch.content);
+  if (content.length > MAX_CONTENT_LENGTH) throw new Error('Das Artefakt ist zu groß für den lokalen Arbeitsbereich.');
+  items[index] = {
+    ...items[index],
+    title: patch.title === undefined ? items[index].title : String(patch.title).trim().slice(0, 90) || 'Unbenanntes Artefakt',
+    content,
+    updatedAt: Date.now(),
+  };
+  writeRaw(items, storage);
+  return items[index];
+}
+export function deleteArtifact(id, storage) {
+  const items = readRaw(storage);
+  const next = items.filter(item => item.id !== String(id));
+  writeRaw(next, storage);
+  return next.length !== items.length;
+}

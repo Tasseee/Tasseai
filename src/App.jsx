@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { markFirstRunComplete, normalizeHealthSnapshot, readLastPage, shouldShowFirstRun } from './utils/app-state.mjs';
-import { Activity, Coffee, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
+import { Activity, Coffee, Files, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
 import ChatView from './views/ChatView.jsx';
 import CodingView from './views/CodingView.jsx';
 import ClipStudioView from './views/ClipStudioView.jsx';
 import SettingsView from './views/SettingsView.jsx';
+import ArtifactsView from './views/ArtifactsView.jsx';
 import FirstRunWizard from './components/FirstRunWizard.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
@@ -12,6 +13,7 @@ import IntroSplash from './components/IntroSplash.jsx';
 
 const NAV_ITEMS = [
   { id: 'chat', label: 'Chat', description: 'Alle Aufgaben in einem Chat', icon: MessageSquare },
+  { id: 'artifacts', label: 'Artefakte', description: 'Entwürfe & Exporte', icon: Files },
   { id: 'settings', label: 'Einstellungen', description: 'Modelle & System', icon: Settings },
 ];
 
@@ -159,6 +161,9 @@ export default function App() {
         </div>
         <div style={{ display: page === 'clips' ? 'contents' : 'none' }} aria-hidden={page !== 'clips'}>
           <ErrorBoundary><ClipStudioView health={health}/></ErrorBoundary>
+        </div>
+        <div style={{ display: page === 'artifacts' ? 'contents' : 'none' }} aria-hidden={page !== 'artifacts'}>
+          <ErrorBoundary><ArtifactsView/></ErrorBoundary>
         </div>
         <div style={{ display: page === 'settings' ? 'contents' : 'none' }} aria-hidden={page !== 'settings'}>
           <ErrorBoundary><SettingsView health={health} onRefresh={refresh} onOpenSetup={() => setShowSetup(true)} onOpenClips={() => setPage('clips')}/></ErrorBoundary>
