@@ -22,8 +22,11 @@ class ClipDownloadWatcher {
     this.stableIntervalMs = Number(options.stableIntervalMs) > 0 ? Number(options.stableIntervalMs) : 2000;
     this.stableChecks = Math.max(2, Number(options.stableChecks) || 4);
     this.minimumBytes = Math.max(0, Number(options.minimumBytes) || 64 * 1024);
+    this.pollIntervalMs = Number(options.pollIntervalMs) > 0 ? Number(options.pollIntervalMs) : Math.min(1000, Math.max(100, this.stableIntervalMs));
     this.watcher = null;
     this.timeoutId = null;
+    this.pollId = null;
+    this.scanning = false;
     this.active = false;
     this.processing = false;
     this.queue = [];
@@ -64,7 +67,10 @@ class ClipDownloadWatcher {
       this.emit('timeout', { message: 'Im Downloads-Ordner wurde innerhalb von 15 Minuten kein fertiges Video erkannt.' });
       this.stop();
     }, this.timeoutMs);
+    this.pollId = setInterval(() => { void this.scanDirectory(); }, this.pollIntervalMs);
+    this.pollId.unref?.();
     this.emit('waiting', { message: 'Tasse AI wartet auf den fertigen Video-Download.' });
+    void this.scanDirectory();
     return { directory: this.directory, startedAt: this.startedAt };
   }
 
@@ -72,10 +78,28 @@ class ClipDownloadWatcher {
     this.active = false;
     if (this.timeoutId) clearTimeout(this.timeoutId);
     this.timeoutId = null;
+    if (this.pollId) clearInterval(this.pollId);
+    this.pollId = null;
     try { this.watcher?.close(); } catch {}
     this.watcher = null;
     this.queue = [];
     this.queued.clear();
+  }
+
+  async scanDirectory() {
+    if (!this.active || this.scanning) return;
+    this.scanning = true;
+    try {
+      const entries = await this.readDirectory(this.directory);
+      for (const entry of entries) {
+        if (!this.active) break;
+        this.queueCandidate(String(entry));
+      }
+    } catch {
+      // fs.watch remains active; transient directory-read failures are retried on the next poll.
+    } finally {
+      this.scanning = false;
+    }
   }
 
   queueCandidate(filename) {
