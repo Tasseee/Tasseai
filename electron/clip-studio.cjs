@@ -287,15 +287,16 @@ function buildCanvasFilter(width, height, framing = 'blur', effects = '', subtit
     source + 'scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2[fg];' +
     '[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1' + (finish ? ',' + finish : '') + '[v]';
 }
-function buildStreamerLayoutFilter(video, inset, effects = '', subtitleFilter = '', motionPreset = 'none', frameRate = 30) {
+function buildStreamerLayoutFilter(video, inset, effects = '', subtitleFilter = '', motionPreset = 'none', frameRate = 30, inputLabels = '[0:v]') {
   const rect = cameraCropPixels(video, inset);
   if (!rect) return null;
   const { x, y, width, height } = rect;
+  const sources = Array.isArray(inputLabels) ? inputLabels : [inputLabels, inputLabels, inputLabels];
   const motionFilter = buildMotionFilter(1080, 1920, motionPreset, frameRate);
   const filters = [
-    '[0:v]scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=20:10[bg]',
-    '[0:v]delogo=x=' + x + ':y=' + y + ':w=' + width + ':h=' + height + ':show=0,scale=1080:1200:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1200:(ow-iw)/2:(oh-ih)/2:color=black[main]',
-    '[0:v]crop=w=' + width + ':h=' + height + ':x=' + x + ':y=' + y + ',scale=920:560:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=920:560:(ow-iw)/2:(oh-ih)/2:color=black[cam]',
+    sources[0] + 'scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=20:10[bg]',
+    sources[1] + 'delogo=x=' + x + ':y=' + y + ':w=' + width + ':h=' + height + ':show=0,scale=1080:1200:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1200:(ow-iw)/2:(oh-ih)/2:color=black[main]',
+    sources[2] + 'crop=w=' + width + ':h=' + height + ':x=' + x + ':y=' + y + ',scale=920:560:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=920:560:(ow-iw)/2:(oh-ih)/2:color=black[cam]',
     '[bg][main]overlay=0:100[base]',
     '[base][cam]overlay=80:1320,drawbox=x=78:y=1318:w=924:h=564:color=white@0.92:t=4' + (motionFilter ? ',' + motionFilter : '') + (effects ? ',' + effects : '') + (subtitleFilter ? ',' + subtitleFilter : '') + '[v]',
   ];
@@ -752,7 +753,8 @@ function buildPacingFilterComplex(ranges) {
     filters.push('[0:a]atrim=start=' + start + ':end=' + end + ',asetpts=PTS-STARTPTS[a' + index + ']');
   });
   const inputs = list.map((_, index) => '[v' + index + '][a' + index + ']').join('');
-  filters.push(inputs + 'concat=n=' + list.length + ':v=1:a=1[vbase][abase]');
+  filters.push(inputs + 'concat=n=' + list.length + ':v=1:a=1[vconcat][abase]');
+  filters.push('[vconcat]split=3[vbase0][vbase1][vbase2]');
   return filters.join(';');
 }
 function clipSrtWithCuts(segments, start, end, ranges) {
@@ -1679,16 +1681,25 @@ class ClipStudioService {
       const coverPath = path.join(folder, name + '-cover.jpg');
       const srtPath = path.join(folder, String(i + 1).padStart(2, '0') + '-captions.srt');
       const burnSubtitles = input.burnSubtitles !== false;
-      const subtitles = clipSrt(job.segments, item.start, item.end);
+      const pacing = input.jumpCuts === false
+        ? { ranges: [{ start: 0, end: item.end - item.start }], cutCount: 0, removedSeconds: 0 }
+        : createPacingEditList(job.segments, item.start, item.end);
+      const pacingFilter = pacing.cutCount ? buildPacingFilterComplex(pacing.ranges) : '';
+      const subtitles = pacing.cutCount
+        ? clipSrtWithCuts(job.segments, item.start, item.end, pacing.ranges)
+        : clipSrt(job.segments, item.start, item.end);
       if (subtitles) await fs.writeFile(srtPath, subtitles, 'utf8');
-      const requestedSubtitleFilter = burnSubtitles && subtitles ? buildSubtitleFilter(path.basename(srtPath), subtitleStyle) : '';
+      const assPath = path.join(folder, String(i + 1).padStart(2, '0') + '-captions.ass');
+      const assCaptions = burnSubtitles ? buildKaraokeAss(job.segments, item.start, item.end, pacing.ranges) : '';
+      if (assCaptions) await fs.writeFile(assPath, assCaptions, 'utf8');
+      const requestedSubtitleFilter = burnSubtitles && assCaptions ? buildSubtitleFilter(path.basename(assPath), subtitleStyle) : '';
       emit({ type: 'export-progress', message: 'Clip ' + (i + 1) + '/' + selected.length + ' wird in einem Durchgang geschnitten und gestaltet …' });
 
       // Seek before input to avoid decoding the full source from the start for every later clip.
       // During transcoding FFmpeg keeps accurate seek enabled and decodes the short boundary region.
       const baseArgs = ['-hide_banner', '-loglevel', 'error', '-y',
         '-ss', item.start.toFixed(3), '-i', job.video.path, '-t', (item.end - item.start).toFixed(3)];
-      const encoderArgs = ['-map', '0:a?', '-c:v', 'libx264', '-preset', quality.preset, '-crf', String(quality.crf), '-pix_fmt', 'yuv420p'];
+      const encoderArgs = ['-c:v', 'libx264', '-preset', quality.preset, '-crf', String(quality.crf), '-pix_fmt', 'yuv420p'];
       if (frameRate !== 'source') encoderArgs.push('-r', frameRate);
       if (normalizeAudio) encoderArgs.push('-af', 'loudnorm=I=-16:TP=-1.5:LRA=11');
       encoderArgs.push('-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', videoPath);
@@ -1706,19 +1717,29 @@ class ClipStudioService {
 
       for (let attempt = 0; attempt < 3 && !rendered; attempt += 1) {
         const subtitleFilter = useBurnedSubtitles ? requestedSubtitleFilter : '';
+        const filterInput = pacingFilter ? '[vbase0]' : '[0:v]';
+        const cameraInputs = pacingFilter ? ['[vbase0]', '[vbase1]', '[vbase2]'] : '[0:v]';
+        const subjectCenter = format !== 'original' && framing === 'crop'
+          ? aggregateSubjectCenter(job.subjectObservations, item.start, item.end) : null;
         const smartCameraFilter = useCameraLayout
-          ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, subtitleFilter, zoomPreset, effectiveFrameRate)
+          ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, subtitleFilter, zoomPreset, effectiveFrameRate, cameraInputs)
           : null;
         const regularOutputFilter = outputProfile
-          ? buildCanvasFilter(outputProfile.width, outputProfile.height, framing, effectFilter, subtitleFilter, zoomPreset, effectiveFrameRate)
+          ? buildCanvasFilter(outputProfile.width, outputProfile.height, framing, effectFilter, subtitleFilter, zoomPreset, effectiveFrameRate, filterInput, subjectCenter)
           : '';
         const renderArgs = [...baseArgs];
         if (outputProfile) {
-          renderArgs.push('-filter_complex', smartCameraFilter || regularOutputFilter, '-map', '[v]');
+          const outputGraph = smartCameraFilter || regularOutputFilter;
+          renderArgs.push('-filter_complex', pacingFilter ? pacingFilter + ';' + outputGraph : outputGraph, '-map', '[v]');
+          renderArgs.push('-map', pacingFilter ? '[abase]' : '0:a?');
         } else {
           const filters = [buildMotionFilter(job.video.width, job.video.height, zoomPreset, effectiveFrameRate), effectFilter, subtitleFilter].filter(Boolean).join(',');
-          if (filters) renderArgs.push('-vf', filters);
-          renderArgs.push('-map', '0:v:0');
+          if (pacingFilter) {
+            renderArgs.push('-filter_complex', pacingFilter + ';' + (filters ? '[vbase0]' + filters + '[v]' : '[vbase0]null[v]'), '-map', '[v]', '-map', '[abase]');
+          } else {
+            if (filters) renderArgs.push('-vf', filters);
+            renderArgs.push('-map', '0:v:0', '-map', '0:a?');
+          }
         }
         renderArgs.push(...encoderArgs);
 
@@ -1748,7 +1769,7 @@ class ClipStudioService {
       if (!rendered) throw new Error('Der Clip konnte nach den sicheren Export-Fallbacks nicht gerendert werden.');
 
       const exportedVideo = await this.inspectVideo(videoPath);
-      const expectedDuration = item.end - item.start;
+      const expectedDuration = item.end - item.start - pacing.removedSeconds;
       if (outputProfile && (exportedVideo.width !== outputProfile.width || exportedVideo.height !== outputProfile.height)) {
         throw new Error('Der fertige Export hat nicht das erwartete Format ' + outputProfile.width + '×' + outputProfile.height + '.');
       }
@@ -1773,7 +1794,9 @@ class ClipStudioService {
         outputFormat: outputProfile?.id || 'original', outputLabel: outputProfile?.label || 'Originalformat',
         framing: outputProfile ? framing : 'original', renderQuality, frameRate, normalizeAudio, subtitleStyle,
         cameraOverlayApplied, cameraOverlayWarning, cameraLocation: cameraOverlayApplied ? cameraInset?.location || null : null,
-        burnedInSubtitles, subtitleWarning,
+        burnedInSubtitles, subtitleWarning, assFileName: assCaptions ? path.basename(assPath) : null,
+        jumpCutsApplied: Boolean(pacing.cutCount), jumpCutCount: pacing.cutCount, removedSilenceSeconds: pacing.removedSeconds,
+        smartReframeApplied: Boolean(subjectCenter && format !== 'original' && framing === 'crop' && !smartCameraFilter),
         fileName: path.basename(videoPath), coverFileName: path.basename(coverPath),
         coverSource: typeof item.coverTime === 'number' && Number.isFinite(item.coverTime) ? 'visual-highlight' : 'clip-still',
         coverAtSeconds: coverAt,
@@ -1795,4 +1818,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, subtitleCuesForRange, VIDEO_EXT };
+module.exports = { ClipStudioService, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, clipSrtWithCuts, buildKaraokeAss, createPacingEditList, buildPacingFilterComplex, parseSceneChanges, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, normaliseSubjectObservation, aggregateSubjectCenter, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, subtitleCuesForRange, VIDEO_EXT };
