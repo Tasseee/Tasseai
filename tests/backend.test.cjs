@@ -147,11 +147,13 @@ test('agent creates proposal only after reading an existing file and never appli
     const agent=new AgentService(f.workspaceService,f.proposals,fakeOllama);
     const events=[];
     agent.start({workspaceId:f.workspace.id,task:'Ändere number auf 2',model:'qwen3:4b'},e=>events.push(e));
-    await new Promise((resolve,reject)=>{const start=Date.now();const tick=()=>{if(events.some(e=>e.type==='complete'))resolve();else if(events.some(e=>e.type==='error'))reject(new Error(events.find(e=>e.type==='error').message));else if(Date.now()-start>3000)reject(new Error('Agent test timeout'));else setTimeout(tick,10);};tick();});
+    await new Promise((resolve,reject)=>{const start=Date.now();const tick=()=>{if(events.some(e=>e.type==='complete'||e.type==='needs_approval'))resolve();else if(events.some(e=>e.type==='error'))reject(new Error(events.find(e=>e.type==='error').message));else if(Date.now()-start>3000)reject(new Error('Agent test timeout'));else setTimeout(tick,10);};tick();});
     assert.equal((await fs.readFile(file,'utf8')),'const number = 1;\n');
     assert.equal(f.proposals.list().length,1);
     assert.ok(events.some(e=>e.type==='file_read'));
     assert.ok(events.some(e=>e.type==='proposal'));
+    assert.ok(events.some(e=>e.type==='needs_approval'));
+    assert.ok(!events.some(e=>e.type==='complete'));
   } finally { await fs.rm(f.base,{recursive:true,force:true}); }
 });
 
@@ -224,7 +226,7 @@ test('agent can search the project and create an exact patch proposal for a larg
     await new Promise((resolve, reject) => {
       const started = Date.now();
       const poll = () => {
-        if (events.some(event => event.type === 'complete')) resolve();
+        if (events.some(event => event.type === 'complete' || event.type === 'needs_approval')) resolve();
         else if (events.some(event => event.type === 'error')) reject(new Error(events.find(event => event.type === 'error').message));
         else if (Date.now() - started > 4000) reject(new Error('Agent test timeout'));
         else setTimeout(poll, 10);
@@ -235,6 +237,8 @@ test('agent can search the project and create an exact patch proposal for a larg
     assert.equal(f.proposals.list().length, 1);
     assert.ok(events.some(event => event.type === 'search' && event.matches === 1));
     assert.ok(events.some(event => event.type === 'proposal' && event.proposal.relativePath === 'large-module.js'));
+    assert.ok(events.some(event => event.type === 'needs_approval'));
+    assert.ok(!events.some(event => event.type === 'complete'));
   } finally { await fs.rm(f.base, { recursive: true, force: true }); }
 });
 
@@ -265,7 +269,7 @@ test('independent self-review rejects a concrete bug and asks the coding agent t
     await new Promise((resolve, reject) => {
       const start = Date.now();
       const poll = () => {
-        if (events.some(event => event.type === 'complete')) resolve();
+        if (events.some(event => event.type === 'complete' || event.type === 'needs_approval')) resolve();
         else if (events.some(event => event.type === 'error')) reject(new Error(events.find(event => event.type === 'error').message));
         else if (Date.now() - start > 5000) reject(new Error('Agent self-review test timeout'));
         else setTimeout(poll, 10);
@@ -276,6 +280,8 @@ test('independent self-review rejects a concrete bug and asks the coding agent t
     assert.equal(f.proposals.list()[0].newContent, 'export const value = 2;\n');
     assert.equal(events.filter(event => event.type === 'self_review' && event.status === 'revise').length, 1);
     assert.ok(events.some(event => event.type === 'self_review' && event.status === 'pass'));
+    assert.ok(events.some(event => event.type === 'needs_approval'));
+    assert.ok(!events.some(event => event.type === 'complete'));
     assert.equal(await fs.readFile(file, 'utf8'), 'export const value = 1;\n');
   } finally { await fs.rm(f.base, { recursive: true, force: true }); }
 });

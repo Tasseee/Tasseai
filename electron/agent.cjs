@@ -485,7 +485,8 @@ class AgentService {
           const finalSummary = (action.summary + '\n\nUnabhängige Abnahme: ' + completion.summary + pending).slice(0, 2500);
           if (proposalEvidence.length || hasPendingTerminalProposal) {
             const approvalNotes = [];
-            if (proposalEvidence.length) approvalNotes.push(`${proposalEvidence.length} Dateiänderungsvorschlag${proposalEvidence.length === 1 ? '' : 'e'} warten auf deine Prüfung und Freigabe. Keine dieser Änderungen wurde übernommen.`);
+            if (proposalEvidence.length === 1) approvalNotes.push('Ein Dateiänderungsvorschlag wartet auf deine Prüfung und Freigabe. Er wurde noch nicht übernommen.');
+            else if (proposalEvidence.length > 1) approvalNotes.push(`${proposalEvidence.length} Dateiänderungsvorschläge warten auf deine Prüfung und Freigabe. Sie wurden noch nicht übernommen.`);
             if (hasPendingTerminalProposal) approvalNotes.push('Mindestens ein Terminal-Befehl wartet auf deine ausdrückliche Bestätigung und wurde noch nicht ausgeführt.');
             emit({ type: 'needs_approval', runId, summary: (finalSummary + '\n\nFreigabe erforderlich: ' + approvalNotes.join(' ')).slice(0, 3000) });
           } else {
