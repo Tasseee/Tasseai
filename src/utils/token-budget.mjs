@@ -49,6 +49,11 @@ export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximu
   const multiFeature = /\b(mit|einschließlich|plus|sowie|und)\b/.test(normalized) && /[,;]|\b(und|sowie|plus)\b/.test(normalized);
   const asksForVisual = /\b(diagramm|schaubild|grafik|infografik|chart|flussdiagramm|visualisier)\b/.test(normalized);
   const asksForSteps = /\b(anleitung|schritt|schritte|how to|vorgehen|plan|checkliste)\b/.test(normalized);
+  const asksForList = /\b(liste|ideen|beispiele|alternativen|optionen|vorschläge|vorschlaege|aufzählung|aufzaehlung|nenne|nenn mir|gib mir|top\s+\d+)\b/.test(normalized);
+  const requestedItemCount = Number(text.match(/\b(\d{1,2})\s+(?:ideen|beispiele|alternativen|optionen|punkte|tipps|schritte)\b/i)?.[1] || 0);
+  const containsCode = /\x60{3}|\x60[^\x60]{2,}\x60|(?:^|\n)\s*(?:function\s+\w+|(?:const|let|var)\s+\w+\s*=|def\s+\w+\s*\(|class\s+\w+|import\s+\w+)/im.test(text)
+    || /(?:=>|\{\s*\w+\s*:|;\s*(?:\n|$))/.test(text);
+  const asksForDebugging = /\b(?:debugg\w*|fehlersuche|fehlerbeheb\w*|bug\b|exception|traceback|stack trace|funktioniert nicht|crasht|absturz)\b/i.test(normalized);
 
   if (codingAction) estimate += 1280;
   if (workflow === 'agent' && codingAction) estimate += 1280;
@@ -59,6 +64,9 @@ export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximu
   if (detailed) estimate += 1536;
   if (asksForVisual) estimate += 768;
   if (asksForSteps) estimate += 640;
+  if (asksForList) estimate += Math.min(1792, 512 + (requestedItemCount ? requestedItemCount * 96 : 0));
+  if (containsCode) estimate += 1024;
+  if (asksForDebugging) estimate += 768;
   if (shortAnswer) estimate = Math.min(estimate, 768);
   // In fast mode, keep ordinary one-line questions concise. Explicit coding,
   // multi-part and detailed requests retain their larger budgets.
@@ -70,7 +78,10 @@ export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximu
     && !complex
     && !multiFeature
     && !asksForVisual
-    && !asksForSteps;
+    && !asksForSteps
+    && !asksForList
+    && !containsCode
+    && !asksForDebugging;
   if (simpleFastRequest) estimate = Math.min(estimate, 256);
 
   estimate = Math.ceil(estimate / 256) * 256;
