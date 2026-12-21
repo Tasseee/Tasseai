@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
 const {
   ImageGenService,
   validateImageRequest,
@@ -18,6 +21,11 @@ test('validiert Prompts und begrenzt Bildgröße und Parameter', () => {
   assert.equal(request.width, 1344);
   assert.equal(request.steps, 60);
   assert.equal(request.seed, -1);
+  assert.equal(request.cfgScale, 7);
+  assert.equal(request.negativePrompt, '');
+  const detailed = validateImageRequest({ prompt: 'Test', cfgScale: 14.6, negativePrompt: '  watermark  ' });
+  assert.equal(detailed.cfgScale, 15);
+  assert.equal(detailed.negativePrompt, 'watermark');
 });
 
 test('clampInteger verwendet sichere Fallbacks', () => {
@@ -44,6 +52,8 @@ test('Status und Bildgenerierung verwenden ausschließlich Loopback', async () =
   const sent = JSON.parse(generationCall.options.body);
   assert.equal(sent.batch_size, 1);
   assert.equal(sent.prompt, 'a lighthouse');
+  assert.equal(sent.cfg_scale, 7);
+  assert.equal(sent.negative_prompt, '');
 });
 
 test('weist fehlerhafte Antworten und fehlenden Bildserver zurück', async () => {
@@ -96,4 +106,54 @@ test('findet Forge oder Stable Diffusion automatisch auch auf alternativem lokal
   assert.equal(status.endpoint, 'http://127.0.0.1:7861');
   assert.equal(status.provider, 'Stable Diffusion WebUI / Forge');
   assert.equal(calls.length, 3);
+});
+
+
+test('Bildgenerierung übergibt negative prompts und CFG-Scale an den lokalen Server', async () => {
+  let body = null;
+  const service = new ImageGenService({
+    fetchImpl: async (url, options = {}) => {
+      if (url.endsWith('/txt2img')) {
+        body = JSON.parse(options.body);
+        return Response.json({ images: [Buffer.from('fake-png').toString('base64')] });
+      }
+      throw new Error('Unexpected request: ' + url);
+    },
+  });
+  await service.generate({
+    prompt: 'soft blue clouds',
+    negativePrompt: 'watermark, text',
+    cfgScale: 11,
+    steps: 32,
+  });
+  assert.equal(body.negative_prompt, 'watermark, text');
+  assert.equal(body.cfg_scale, 11);
+  assert.equal(body.steps, 32);
+});
+
+test('erzeugte PNG-Bilder werden sicher im konfigurierten lokalen Bilderordner gespeichert', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'tasse-image-save-'));
+  const pngBytes = Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    Buffer.from('TASSE_TEST_PNG'),
+  ]);
+  const imageData = 'data:image/png;base64,' + pngBytes.toString('base64');
+  try {
+    const service = new ImageGenService({ outputDirectory: directory });
+    const saved = await service.saveGeneratedImage({ imageData, prompt: 'Ein Fuchs im Wald' });
+    assert.equal(saved.saved, true);
+    assert.match(saved.fileName, /fuchs-im-wald.*\.png$/);
+    assert.equal(saved.bytes, pngBytes.length);
+    assert.deepEqual(await fs.readFile(saved.path), pngBytes);
+    await assert.rejects(
+      service.saveGeneratedImage({ imageData: 'data:image/png;base64,PGh0bWw+' }),
+      /gültiges PNG/i,
+    );
+    await assert.rejects(
+      new ImageGenService().saveGeneratedImage({ imageData }),
+      /nicht konfiguriert/i,
+    );
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
 });
