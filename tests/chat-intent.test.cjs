@@ -200,3 +200,21 @@ test('stable definitions remain local and compact; current facts and explicit re
   assert.equal(shouldAutoResearch('Recherchiere die neuesten Ollama-Versionen mit Quellen'), true);
   assert.equal(shouldAutoResearch('Wie installiere ich Python?'), true);
 });
+
+
+test('stable beginner FAQs are answered locally without an Ollama request', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { getInstantChatReply } = await import(moduleUrl);
+  const cases = [
+    ['Was ist HTML?', /Auszeichnungssprache/],
+    ['Was ist CSS?', /Aussehen einer Webseite/],
+    ['Was ist JavaScript?', /Programmiersprache/],
+    ['Was ist eine API?', /Schnittstelle/],
+    ['Was ist RAM?', /Arbeitsspeicher/],
+    ['Was ist Git?', /Versionsverwaltungssystem/],
+    ['Was ist ein Browser?', /Webseiten/],
+  ];
+  for (const [prompt, expected] of cases) assert.match(getInstantChatReply(prompt), expected, prompt);
+  assert.equal(getInstantChatReply('Was ist HTML und CSS?'), null, 'combined questions still go to the model');
+  assert.equal(getInstantChatReply('Was ist die neueste HTML-Version?'), null, 'volatile facts are not answered from static templates');
+});
