@@ -48,6 +48,9 @@ function assessAgentTask(task, fileCount = 0) {
     /\b(auth|anmeldung|berechtigung|zahlung|payment|sicherheit|security|verschlüsselung)\b/,
     /\b(tests?|build|debug|fehlerbehandlung|performance|skalierbar|barrierefrei)\b/,
     /\b(ui|oberfläche|dashboard|workflow|system|editor|mehrere dateien)\b/,
+    /\b(game|spiel|angeln|fischen|fisch(?:e|arten)?|fishing|minigame|minispiel)\b/,
+    /\b(animation(?:en)?|effekt(?:e)?|sounds?|musik|inventar|level|steuerung|kollision|physik|speichern)\b/,
+    /\b(html|css|javascript|website|webseite|frontend|responsive|responsiv|mobile)\b/,
   ].filter(pattern => pattern.test(normalized)).length;
   let score = 1;
   if (text.length > 240) score += 1;

@@ -98,3 +98,14 @@ test('coding phase token budgets provide enough room for larger implementation a
   assert.ok(EFFORT_BUDGETS.critical.action >= 8000);
   assert.ok(EFFORT_BUDGETS.critical.completion > EFFORT_BUDGETS.deep.completion);
 });
+
+
+test('HTML games with fish mechanics, minigames and animation are rated above light effort', () => {
+  const fishingGame = assessAgentTask(
+    'Erstelle ein HTML-Game zum Angeln mit verschiedenen Fischen, Fang-Minispiel und coolen Animationen.',
+    2,
+  );
+  assert.equal(fishingGame.level, 'balanced');
+  assert.ok(fishingGame.budgets.action >= EFFORT_BUDGETS.balanced.action);
+  assert.ok(fishingGame.budgets.review >= EFFORT_BUDGETS.balanced.review);
+});
