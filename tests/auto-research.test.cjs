@@ -7,13 +7,16 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const root = path.join(__dirname, '..');
 
-test('automatic web lookup covers definitions and short topic names but skips small talk and creative tasks', async () => {
+test('automatic web lookup prioritizes current facts, explicit setup and sources over stable everyday questions', async () => {
   const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
-  const { shouldAutoResearch } = await import(moduleUrl);
-  assert.equal(shouldAutoResearch('Was ist Hugmsmp?'), true);
-  assert.equal(shouldAutoResearch('Minecraft Server'), true);
-  assert.equal(shouldAutoResearch('Und was bedeutet SMP?'), true);
+  const { shouldAutoResearch, isCompactChatRequest } = await import(moduleUrl);
+  assert.equal(shouldAutoResearch('Was ist HTML?'), false);
+  assert.equal(shouldAutoResearch('Minecraft Server'), false);
+  assert.equal(shouldAutoResearch('Und was bedeutet SMP?'), false);
+  assert.equal(isCompactChatRequest('Was ist HTML?'), true);
   assert.equal(shouldAutoResearch('Wie erstelle ich einen Minecraft Server'), true);
+  assert.equal(shouldAutoResearch('Finde aktuelle Informationen zu Ollama'), true);
+  assert.equal(shouldAutoResearch('Recherchiere Ollama mit Quellen'), true);
   assert.equal(shouldAutoResearch('Hallo'), false);
   assert.equal(shouldAutoResearch('Erstelle mir eine Website'), false);
   assert.equal(shouldAutoResearch('Programmiere eine Website'), false);
