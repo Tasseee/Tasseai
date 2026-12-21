@@ -85,7 +85,6 @@ const INSTANT_PRESENCE = /^(?:bist du (?:da|online)|are you there)[.!?…]*$/i;
 const INSTANT_CAPABILITIES = /^(?:was kannst du(?: alles)?|was kannst du machen|what can you do)[?!.…]*$/i;
 
 /**
- * Returns a tiny local reply/**
  * Returns a tiny local reply for a standalone greeting. No model, prompt,
  * project search or history retrieval is needed for these messages.
  */
@@ -113,7 +112,6 @@ export function getInstantChatReply(message) {
 }
 
 /**
- * Short, low-risk fast-mode turns/**
  * Short, low-risk fast-mode turns can use a tiny system prompt and only the
  * last two conversational turns. Tasks needing tools, project context,
  * research, attachments or deeper reasoning always keep the full prompt.
