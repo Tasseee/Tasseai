@@ -10,6 +10,7 @@
 - **Code-Navigation:** Der Coding-Agent kann Symboldefinitionen und Verwendungsstellen in unterstützten Quellsprachen finden. Die Treffer sind heuristische Navigationshinweise und ersetzen keinen vollwertigen Sprachserver.
 - Bei umfangreichen Aufgaben können Architektur- und Test-Scouts parallel mit getrennten Kontexten recherchieren. Ihre Dateihinweise werden gegen den tatsächlichen Workspace geprüft; der Hauptagent muss die empfohlenen Quellen selbst lesen. Beide Scouts verwenden das ausgewählte lokale Ollama-Modell.
 - **Clip Studio:** lokaler Videoimport, Transkript- und optionale Bildstichprobenanalyse, Highlight-Auswahl, Videovorschau mit IN-/OUT-Schnittpunkten, Untertitel-/Coverkontrolle und FFmpeg-Export. Es gibt keine automatische Veröffentlichung.
+- **Bildstudio:** eigener Menüpunkt zum lokalen Erstellen von Bildern mit Forge oder Stable Diffusion WebUI. Es bietet Stile, Formate, Negative Prompt, Qualitätsschritte, Vorschau, Abbrechen und Speichern unter `Bilder/Tasse AI`. Der lokale Bildserver muss separat installiert und mit aktivierter `--api`-Schnittstelle gestartet werden; Tasse AI sendet keine Prompts an einen Cloud-Bilddienst.
 - **Artefakte:** lokale Entwürfe und Chat-Antworten, Markdown-Bearbeitung/-Vorschau, CSV-/TSV-Import und DOCX/PDF/PPTX/XLSX-Export.
 - **Sicherheit:** Electron-Renderer ohne Node-Integration, isolierte Preload-Bridge, validierte IPC-Aufrufe, lokale Projektpfadprüfungen und explizite Freigaben für PC-Aktionen.
 
@@ -20,6 +21,8 @@
 - Die irreführende Anzeige „~0 Antwort bisher“ vor dem ersten Text wurde korrigiert.
 - Normale Chatantworten werden intern vollständig gesammelt und erst nach Abschluss als ein fertiger Antwortblock angezeigt. Dadurch gibt es kein sichtbares Wort-für-Wort-Tröpfeln; die tatsächliche Modellgeschwindigkeit (Tokens/s) wird dadurch nicht erhöht und hängt weiter von Modell, Kontext und GPU-/CPU-Auslastung ab. Recherche-/Werkzeug-Zwischenschritte bleiben verborgen, bis die endgültige Antwort bereit ist.
 - Die automatische Chat-/Coding-Modellwahl berücksichtigt jetzt konservative RAM-/VRAM-Schätzungen. Das Schnellprofil kann bei zu großen ausgewählten Modellen auf eine kleinere installierte Variante ausweichen und reduziert den Kontext anhand der Hardware-Empfehlung. Es lädt keine Modelle ungefragt herunter; manuell gewählte Modelle bleiben im ausgewogenen Profil erhalten. Die Speicherwerte sind Näherungen und keine Messung des tatsächlichen Modellverbrauchs.
+- Ein eigenes Bildstudio ergänzt die vorhandene lokale Bildgenerierung: mehrere Stilvoreinstellungen, Formate, Negative Prompt, Bildvorschau, Abbrechen und lokales Speichern.
+- Der Modellmanager bietet Katalogsuche, erneutes Ziehen installierter Modell-Tags zur Aktualisierung und direkte Chat-Standardauswahl.
 - Die visuelle Clip-Analyse passt die Zahl der Bildstichproben an das erkannte Hardwareprofil an (180 bis 720 Frames). Dadurch erhalten schwächere Systeme weniger Vision-Aufrufe; stärkere Systeme können mehr Bildmaterial für die Highlight-Suche auswerten.
 
 Tasse AI ist eine Windows-Desktop-Anwendung auf Basis von **Node.js, Electron, React und Vite**. Chat, Coding-Agent und Multi-Agent verwenden lokale Modelle über Ollama unter `http://127.0.0.1:11434`. Es sind keine OpenAI-, ChatGPT-, DeepSeek- oder sonstigen Cloud-LLM-API-Schlüssel erforderlich.
@@ -119,7 +122,8 @@ Die folgenden Unterabschnitte dokumentieren den damaligen Entwicklungsstand. Sie
 - Erfordert Git for Windows bzw. eine lokale Git-Installation.
 
 ### Lokaler Modellmanager und Hardwareprofil
-- Installierte lokale Ollama-Modelle anzeigen, weitere Modell-Tags herunterladen und Modelle entfernen.
+- Installierte lokale Ollama-Modelle anzeigen, den Modellkatalog durchsuchen, weitere Modell-Tags herunterladen, vorhandene Tags per erneutem Ollama-Pull aktualisieren und Modelle entfernen.
+- Jedes installierte Modell kann direkt als Chat-Standard gesetzt werden; die Auswahl wird zwischen Chat und Modellmanager synchronisiert.
 - Lokale GGUF-Datei über den nativen Dateidialog importieren (`ollama create`).
 - Erkennt CPU, logische Kerne, RAM und – falls `nvidia-smi` verfügbar ist – NVIDIA-GPU und VRAM.
 - Kontextgrößen können in den Einstellungen angepasst werden. Größere Kontextfenster benötigen deutlich mehr RAM/VRAM.
