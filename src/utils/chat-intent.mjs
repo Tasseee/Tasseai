@@ -22,6 +22,8 @@ export function isExploratoryInterest(message, history = []) {
   return UNCERTAIN_FOLLOW_UP.test(text) || /^[\p{L}\p{N}][\p{L}\p{N}\s'’-]{0,79}$/u.test(text);
 }
 
+const EXPLICIT_HOW_TO = /^(?:how\\s+(?:do|can|should)\\s+i\\b|how\\s+to\\b|wie\\s+(?:kann|soll|muss)\\s+ich\\b)/i;
+
 const CREATION_ACTION = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|start\w*|setz\w*\s+(?:auf|ein)|mach\w*|programmier\w*|entwickl\w*|schreib\w*|generier\w*|deploy\w*|create|build|implement|develop|generate|write)\b/i;
 
 const NON_TOPIC_START = /^(?:hi|hallo|hey|moin|servus|danke|thx|ok|okay|ja|nein|hilfe|bitte|gib|geb|nenn|nenne|such|suche|find|finde|zeig|zeige|mach|mache|schreib|schreibe|liste|vergleiche|bewerte|empfiehl|empfehle|hilf|hilf[e]?|kannst|könntest|koenntest|ich|wir|du|mein|meine|dein|deine|was|wer|wie|wo|wann|welche|welcher|welches|wieviel|wieviel|wie\s+viel|wie\s+viele)\b/i;
@@ -35,6 +37,7 @@ export function inferChatIntent(message, history = []) {
   const text = String(message ?? '').trim().replace(/^["'`]+|["'`]+$/g, '');
   if (!text) return 'direct';
 
+  if (EXPLICIT_HOW_TO.test(text)) return 'how_to';
   if (EXPLANATION_START.test(text)) return 'explain';
   if (isExploratoryInterest(text, history)) return 'collaborate';
   if (CREATION_ACTION.test(text)) return 'how_to';
