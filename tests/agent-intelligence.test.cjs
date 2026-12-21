@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {
   EFFORT_BUDGETS,
   SPECIALIST_SCHEMA,
+  isInteractiveBuildTask,
   assessAgentTask,
   parseSpecialistResult,
   runPlanningSpecialists,
@@ -100,12 +101,34 @@ test('coding phase token budgets provide enough room for larger implementation a
 });
 
 
-test('HTML games with fish mechanics, minigames and animation are rated above light effort', () => {
-  const fishingGame = assessAgentTask(
-    'Erstelle ein HTML-Game zum Angeln mit verschiedenen Fischen, Fang-Minispiel und coolen Animationen.',
-    2,
-  );
-  assert.equal(fishingGame.level, 'balanced');
-  assert.ok(fishingGame.budgets.action >= EFFORT_BUDGETS.balanced.action);
-  assert.ok(fishingGame.budgets.review >= EFFORT_BUDGETS.balanced.review);
+test('interactive greenfield games receive deep effort and independent specialists', () => {
+  const prompt = 'Erstelle ein HTML-Game zum Angeln mit verschiedenen Fischen, Fang-Minispiel und coolen Animationen.';
+  const fishingGame = assessAgentTask(prompt, 2);
+  assert.equal(isInteractiveBuildTask(prompt), true);
+  assert.equal(fishingGame.level, 'deep');
+  assert.equal(fishingGame.useSpecialists, true);
+  assert.ok(fishingGame.budgets.action >= EFFORT_BUDGETS.deep.action);
+  assert.ok(fishingGame.budgets.review >= EFFORT_BUDGETS.deep.review);
+});
+
+test('ordinary facts questions do not trigger interactive build specialization', () => {
+  assert.equal(isInteractiveBuildTask('Was ist ein HTML-Spiel mit Animationen?'), false);
+  assert.equal(isInteractiveBuildTask('Was ist ein HTML-Formular?'), false);
+});
+
+test('interactive project planning adds a separate user-experience scout', async () => {
+  const calls = [];
+  const ollama = {
+    completeJson: async (_model, messages) => {
+      calls.push(messages[0].content);
+      return JSON.stringify({ summary: 'Flow-Hinweise gefunden.', relevantFiles: [], risks: [], questions: [] });
+    },
+  };
+  const prompt = 'Erstelle ein HTML-Spiel mit Angel-Minispiel, Animationen und Touch-Steuerung.';
+  const results = await runPlanningSpecialists(ollama, {
+    task: prompt, model: 'qwen3:27b', contextLength: 32768, maxTokens: 1200,
+    signal: new AbortController().signal, files: [], contextText: '', commands: [],
+  });
+  assert.equal(calls.length, 3);
+  assert.deepEqual(results.map(item => item.role).sort(), ['architecture', 'experience', 'verification']);
 });

@@ -124,7 +124,10 @@ SPRACHE UND STIL
 ARBEITSQUALITÄT
 - Untersuche das Projekt, bevor du Änderungen vorschlägst. Nutze den automatisch bereitgestellten Kontext aus Projektmanifesten (z. B. package.json, pyproject.toml, Cargo.toml, go.mod, Projekt-README) und lies danach relevante Dateien sowie vorhandene Tests. Verifiziere Versionen und Scripts anhand der tatsächlichen Dateien; rate keine APIs.
 - Suche nach Symbolen, Aufrufen und Verwendungen, bevor du Schnittstellen umbenennst oder entfernst.
-- Erstelle einen realistischen Plan mit mindestens drei sinnvollen Punkten und arbeite ihn vollständig ab. Bei größeren Aufgaben dürfen die Schritte nicht auf eine sichtbare Kleinigkeit reduziert werden.
+- Erstelle einen realistischen Plan mit 3 bis 12 konkreten, überprüfbaren Punkten und arbeite ihn vollständig ab. Nutze mehr Punkte, wenn UI, Datenmodell, Kernlogik, Integration, Fehlerfälle, Tests und Abschlussprüfung getrennt bearbeitet werden müssen.
+- Arbeite iterativ wie ein sorgfältiger Tool-Agent: Kontext prüfen → Hypothese/Teilziel wählen → gezielt lesen/suchen → kleine zusammenhängende Änderung vorschlagen → unabhängigen Review auswerten → nächsten offenen Punkt bearbeiten. Behaupte niemals, einen Schritt ausgeführt oder getestet zu haben, wenn dafür kein echtes Tool-Ergebnis vorliegt.
+- Analysiere intern Schritt für Schritt, aber gib keine verborgene Gedankenkette aus. Nach außen gehören nur kurze Entscheidungen, konkrete Aktionen, belegte Ergebnisse und offene Unsicherheiten.
+- Bei umfangreichen UI-/Game-Aufgaben prüfe zusätzlich Interaktionsabläufe und Zustände: Start, Eingabe, Erfolg, Fehlschlag, Wiederholen, Pause, Mobil-/Tastaturbedienung und sinnvolle Animationen. Implementiere nicht nur die Optik, sondern verbinde die Mechanik Ende-zu-Ende.
 - Wenn der Nutzer eine Website, App, ein Spiel oder mehrere Funktionen verlangt, baue die wesentlichen verbundenen Abläufe statt nur eines Buttons, Platzhalters oder Grundgerüsts. Prüfe Oberfläche, Interaktionen, Zustände, Datenfluss, Validierung, Fehlerzustände und relevante Dateien.
 - Beende eine mehrteilige Aufgabe niemals direkt nach dem ersten Änderungsvorschlag. Prüfe jeden ursprünglichen Planpunkt und die dazugehörigen Diffs, bevor du finish anforderst.
 - Bevorzuge minimale, zusammenhängende Änderungen gegenüber vollständigen Neuschreibungen.
@@ -444,7 +447,7 @@ class AgentService {
 
       const planRaw = await this.ollama.completeJson(req.model, fitMessages(messages, req.contextLength), req.contextLength, signal, PLAN_SCHEMA, { thinking: true, maxTokens: Math.min(req.maxTokens, intelligence.budgets.plan), temperature: 0.1, onUsage: reportUsage('Arbeitsplan') });
       const plan = parseObject(planRaw);
-      if (plan.kind !== 'plan' || !Array.isArray(plan.steps) || plan.steps.length < 3 || plan.steps.length > 8 || !plan.steps.every(x => typeof x === 'string' && x.trim() && x.length <= 280)) {
+      if (plan.kind !== 'plan' || !Array.isArray(plan.steps) || plan.steps.length < 3 || plan.steps.length > 12 || !plan.steps.every(x => typeof x === 'string' && x.trim() && x.length <= 280)) {
         throw new Error('Das Modell lieferte keinen gültigen Arbeitsplan. Bitte versuche es erneut oder wähle ein größeres Coding-Modell.');
       }
       emit({ type: 'plan', runId, steps: plan.steps.slice(0, 12) });
@@ -462,7 +465,23 @@ class AgentService {
           messages.push({ role: 'assistant', content: JSON.stringify(action) });
           emit({ type: 'step', runId, label: `Bereite ${action.path} vor (${queuedActions.length + 1} weitere Teile im Auftrag)`, status: 'started' });
         } else {
-          messages.push({ role: 'user', content: `Wähle die nächste sinnvolle Aktion und arbeite ALLE offenen Planpunkte ab. Bei einer mehrteiligen Funktion baue die verbundenen Teile statt nach einer kleinen sichtbaren Änderung abzubrechen. Prüfe Aufrufstellen, Fehlerzustände und Tests. Lies alle benötigten Quellen vor einer Änderung. Für kleine vollständig gelesene Dateien nutze propose_write; für größere Dateien propose_patch. Wenn 2 bis 4 zusammenhängende Dateien geändert werden müssen und alle benötigten Inhalte bereits gelesen wurden, nutze propose_batch, damit die Änderungen gemeinsam geplant, aber anschließend einzeln geprüft werden. Keine unabhängigen oder leeren Platzhalter-Dateien erstellen. Nutze search_files für Aufrufstellen. Erlaubte Terminal-Befehle: ${availableTerminalCommands.join(', ')}. Projekt-Scripts dürfen nur mit exakt passendem cwd verwendet werden und werden niemals automatisch ausgeführt. Antworte nur als JSON-Objekt.` });
+          messages.push({ role: 'user', content: [
+            'Wähle die nächste sinnvolle Aktion und arbeite ALLE offenen Planpunkte ab. Denke intern sorgfältig über Abhängigkeiten, Alternativen und Fehlerfälle nach; gib keine verborgene Gedankenkette aus, sondern setze konkrete nächste Schritte um.',
+            'VERBINDLICHER ARBEITSPLAN – kein Punkt darf stillschweigend ausgelassen werden:',
+            ...plan.steps.map((item, index) => `${index + 1}. ${item}`),
+            '',
+            'ARBEITSSTAND:',
+            'Gelesene Dateien: ' + ([...revisions.keys()].slice(-30).join(', ') || 'noch keine Quellcodedatei'),
+            'Vorgeschlagene Änderungen: ' + (proposalEvidence.map(item => item.relativePath + ' [' + item.reviewStatus + ']').join(', ') || 'noch keine'),
+            'Offene Review-Befunde: ' + ([...unresolvedReviewPaths].join(', ') || 'keine bekannten'),
+            '',
+            'UMSETZUNGSREGELN:',
+            'Bei mehrteiligen Funktionen verbinde Oberfläche, Zustandsmodell, Kernlogik, Persistenz/API und Fehlerbehandlung statt nach einer kleinen sichtbaren Änderung abzubrechen. Prüfe Aufrufstellen, Fehlerzustände, leere/Lade-/Erfolgszustände, Tastatur-/Mobile-Bedienung und Tests, soweit relevant.',
+            'Lies alle benötigten Quellen vor einer Änderung. Für kleine vollständig gelesene Dateien nutze propose_write; für größere Dateien propose_patch. Wenn 2 bis 4 zusammenhängende Dateien geändert werden müssen und alle benötigten Inhalte bereits gelesen wurden, nutze propose_batch, damit Änderungen gemeinsam geplant, aber anschließend einzeln geprüft werden.',
+            'Keine unabhängigen oder leeren Platzhalter-Dateien erstellen. Keine TODO-Attrappen statt echter Funktionen. Nutze search_files/search_symbols für Aufrufstellen. Führe keine unbekannten oder nicht erlaubten Befehle aus.',
+            'Erlaubte Terminal-Befehle: ' + availableTerminalCommands.join(', ') + '. Projekt-Scripts dürfen nur mit exakt passendem cwd verwendet werden und werden niemals automatisch ausgeführt.',
+            'Antworte nur als JSON-Objekt gemäß Tool-Schema.'
+          ].join('\n') });
           actionContext = fitMessages(messages, req.contextLength);
           const raw = await this.ollama.completeJson(req.model, actionContext, req.contextLength, signal, ACTION_SCHEMA, { thinking: true, maxTokens: Math.min(req.maxTokens, intelligence.budgets.action), temperature: 0.12, onUsage: reportUsage('Implementierung') });
           if (cancelled()) throw new DOMException('Abgebrochen', 'AbortError');
@@ -825,9 +844,9 @@ class AgentService {
       ], Math.min(req.contextLength, 8192), signal, REVIEW_SCHEMA, { thinking: true, maxTokens: reviewTokens, temperature: 0.08, keepAlive: '4m', onUsage });
       const primary = parseReview(raw);
 
-      // On the hardest tasks, a second reviewer receives a separate context and
+      // On deep and critical tasks, a second reviewer receives a separate context and
       // does not see the first review, reducing anchoring and single-review blind spots.
-      if (req.enableSubagents === true && intelligence?.level === 'critical') {
+      if (req.enableSubagents === true && ['deep', 'critical'].includes(intelligence?.level)) {
         const challengeRaw = await this.ollama.completeJson(req.model, [
           { role: 'system', content: ADVERSARIAL_REVIEW_SYSTEM },
           { role: 'user', content: reviewInput },

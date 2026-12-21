@@ -582,3 +582,21 @@ test('Monaco LSP bridge is explicitly connectable from the Coding Studio', () =>
   assert.match(source, /stopLanguageServer/);
   assert.match(source, /onMount={handleEditorMount}/);
 });
+
+
+test('completion review accepts a fully verified twelve-point implementation plan', () => {
+  const twelveSteps = Array.from({ length: 12 }, (_, index) => 'Prüfbarer Umsetzungsschritt ' + (index + 1));
+  const twelveReview = {
+    ready: true,
+    planChecks: twelveSteps.map((_, step) => ({
+      step, status: 'complete',
+      evidence: 'Konkreter Datei-/Diff-Nachweis für Schritt ' + (step + 1) + ' liegt vor.',
+      files: ['src/App.jsx'],
+    })),
+    missingRequirements: [], nextActions: [], verificationPending: [],
+    summary: 'Alle zwölf Planpunkte sind durch Dateien und Diffs belegt.',
+  };
+  assert.equal(PLAN_SCHEMA.properties.steps.maxItems, 12);
+  assert.equal(COMPLETION_SCHEMA.properties.planChecks.maxItems, 12);
+  assert.equal(validateCompletionReview(twelveReview, twelveSteps, readPaths, proposedPaths, true, ['pass']).ready, true);
+});
