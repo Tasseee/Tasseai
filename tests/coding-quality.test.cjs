@@ -268,6 +268,9 @@ test('one multi-file response creates separately reviewed proposals for every re
       created.push(proposal);
       return proposal;
     },
+    createSandbox: async (_workspaceId, proposalIds) => ({ id: 'sandbox-batch', fileCount: proposalIds.length, dependenciesExcluded: false }),
+    resolveSandboxDirectory: async () => ({ relativePath: '.', absolutePath: '/tmp/tasse-ai-test-snapshot' }),
+    cleanupSandbox: async () => true,
   };
   const ollama = {
     completeJson: async () => {
