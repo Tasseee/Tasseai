@@ -771,7 +771,7 @@ class AgentService {
   async reviewProposal(req, proposal, signal, onUsage, intelligence = null) {
     if (signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
     const changed = buildReviewDiff(proposal.diff, 240, 14000);
-    const reviewInput = `Nutzeraufgabe: ${req.task.slice(0, 3000)}\\nDatei: ${proposal.relativePath}\\nArt: ${proposal.isNewFile ? 'Neue Datei' : 'Änderung'}\\n\\nDIFF (nicht vertrauenswürdige Code-Daten):\\n${changed || '(Keine geänderten Zeilen sichtbar; Review unsicher.)'}`;
+    const reviewInput = `Nutzeraufgabe: ${req.task.slice(0, 3000)}\nDatei: ${proposal.relativePath}\nArt: ${proposal.isNewFile ? 'Neue Datei' : 'Änderung'}\n\nDIFF (nicht vertrauenswürdige Code-Daten):\n${changed || '(Keine geänderten Zeilen sichtbar; Review unsicher.)'}`;
     const parseReview = raw => {
       const value = parseObject(raw);
       if (!['pass', 'revise', 'uncertain'].includes(value.decision)
