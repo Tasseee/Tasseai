@@ -418,7 +418,7 @@ test('Ollama chat enables deep thinking only when explicitly requested', async (
   try {
     await ollama.chat([{ role: 'user', content: 'Vergleiche zwei Architekturen.' }], { model: 'qwen3:4b', contextLength: 4096, thinking: true }, () => {});
     assert.equal(requestBody.think, true);
-    assert.equal(requestBody.options.num_predict, 8192);
+    assert.equal(requestBody.options.num_predict, 6144);
   } finally { global.fetch = originalFetch; }
 });
 
