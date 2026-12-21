@@ -737,6 +737,17 @@ function removeOverlaps(rows) {
   }
   return kept;
 }
+function recommendVisualFrameBudget(profile) {
+  switch (String(profile || '').toLowerCase()) {
+    case 'small': return 180;
+    case 'balanced': return 240;
+    case 'medium': return 360;
+    case 'large': return 540;
+    case 'ultra': return 720;
+    default: return 360;
+  }
+}
+
 function visualSampleInterval(duration, requestedInterval = 5, maxFrames = 360) {
   const safeDuration = clamp(duration, 0.1, 60 * 60 * 24, 1);
   const preferred = clamp(requestedInterval, 1, 20, 5);
@@ -1576,8 +1587,9 @@ function applyCandidateEdit(candidate, edit, videoDuration) {
 }
 
 class ClipStudioService {
-  constructor(userData, ollama) {
+  constructor(userData, ollama, hardwareService = null) {
     this.root = path.join(userData, 'clip-studio');
+    this.hardwareService = hardwareService;
     this.settingsFile = path.join(this.root, 'tools.json');
     this.feedbackFile = path.join(this.root, 'feedback.json');
     this.ollama = ollama;
@@ -2221,13 +2233,23 @@ class ClipStudioService {
       };
     }
   }
+  async getVisualFrameBudget() {
+    if (typeof this.hardwareService?.inspect !== 'function') return 360;
+    try {
+      const hardware = await this.hardwareService.inspect();
+      return recommendVisualFrameBudget(hardware?.recommendation);
+    } catch {
+      return 360;
+    }
+  }
+
   async detectVisualHighlights(job, input, tools, profile, emit) {
     const model = job.visionModel;
     if (!model) return [];
     const frameDirectory = path.join(job.directory, 'visual-frames');
     await fs.mkdir(frameDirectory, { recursive: true });
     const requestedInterval = clamp(input.frameInterval, 1, 20, 5);
-    const maxFrames = 720;
+    const maxFrames = await this.getVisualFrameBudget();
     const interval = visualSampleInterval(job.video.duration, requestedInterval, maxFrames);
     const pattern = path.join(frameDirectory, 'frame-%04d.jpg');
     emit({ type: 'progress', stage: 'vision', message: 'Visuelle Analyse: bis zu ' + maxFrames + ' Schlüsselbilder, ungefähr alle ' + interval.toFixed(1) + ' Sekunden …' });
@@ -2613,4 +2635,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, decodeVoiceAudioInput, normalizeVoiceTranscript, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, clipSrtWithCuts, buildKaraokeAss, buildKaraokeAssFromWords, createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, parseSceneChanges, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, normaliseSubjectObservation, aggregateSubjectCenter, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, analyseBeatGridFromWave, buildOpenverseMusicSearchUrl, normaliseOpenverseAudio, buildCommonsVideoSearchUrl, normaliseCommonsVideo, allowedCommonsLicense, buildWordTokenList, wordTokenMatchRatio, groupWordSegments, snapToBeatGrid, buildMusicMixFilter, buildBrollOverlayFilter, buildPacingAudioNormalizeFilter, downloadApprovedMedia, subtitleCuesForRange, VIDEO_EXT };
+module.exports = { ClipStudioService, decodeVoiceAudioInput, normalizeVoiceTranscript, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, clipSrtWithCuts, buildKaraokeAss, buildKaraokeAssFromWords, createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, parseSceneChanges, cleanName, recommendVisualFrameBudget, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, normaliseSubjectObservation, aggregateSubjectCenter, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, analyseBeatGridFromWave, buildOpenverseMusicSearchUrl, normaliseOpenverseAudio, buildCommonsVideoSearchUrl, normaliseCommonsVideo, allowedCommonsLicense, buildWordTokenList, wordTokenMatchRatio, groupWordSegments, snapToBeatGrid, buildMusicMixFilter, buildBrollOverlayFilter, buildPacingAudioNormalizeFilter, downloadApprovedMedia, subtitleCuesForRange, VIDEO_EXT };
