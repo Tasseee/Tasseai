@@ -371,6 +371,7 @@ export default function CodingView({ health }) {
       if (!chosen) return;
       if (workspace && preview) await window.tasse.stopPreview(workspace.id).catch(() => {});
       setWorkspace(chosen); setSelected(null); setValue(''); setUndo([]); setEvents([]); setTermResults([]); setPreview(false); setPreviewUrl(''); setTreeQuery(''); setProjectReport(null); setJarResult(null);
+      setProjectSearchQuery(''); setProjectSearchResults(null); setNewFileOpen(false); setNewFilePath(''); setNewFileContent(''); setPendingReveal(null);
       setEditingMemoryId(''); setMemoryDraft('');
       await refresh(chosen.id);
       const [savedMemory, status] = await Promise.all([window.tasse.listMemory(chosen.id), window.tasse.gitStatus(chosen.id)]);
@@ -385,6 +386,10 @@ export default function CodingView({ health }) {
     monacoRef.current = monaco;
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       if (saveDraftRef.current) void saveDraftRef.current();
+    });
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyP, () => {
+      setSimpleMode(false);
+      requestAnimationFrame(() => fileFilterInputRef.current?.focus());
     });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, () => {
       setSimpleMode(false);
@@ -468,14 +473,21 @@ export default function CodingView({ health }) {
   }, [dirty, workspace]);
 
   useEffect(() => {
-    if (!pendingReveal || selected?.relativePath !== pendingReveal.relativePath || !editorRef.current) return;
-    const frame = requestAnimationFrame(() => {
-      if (!editorRef.current) return;
-      editorRef.current.revealLineInCenter(pendingReveal.lineNumber);
-      editorRef.current.setPosition({ lineNumber: pendingReveal.lineNumber, column: 1 });
-      editorRef.current.focus();
-      setPendingReveal(null);
-    });
+    if (!pendingReveal || selected?.relativePath !== pendingReveal.relativePath) return;
+    let frame = 0;
+    let attempts = 0;
+    const revealWhenReady = () => {
+      if (editorRef.current) {
+        editorRef.current.revealLineInCenter(pendingReveal.lineNumber);
+        editorRef.current.setPosition({ lineNumber: pendingReveal.lineNumber, column: 1 });
+        editorRef.current.focus();
+        setPendingReveal(null);
+        return;
+      }
+      attempts += 1;
+      if (attempts < 120) frame = requestAnimationFrame(revealWhenReady);
+    };
+    frame = requestAnimationFrame(revealWhenReady);
     return () => cancelAnimationFrame(frame);
   }, [pendingReveal, selected?.relativePath]);
 
@@ -1016,7 +1028,7 @@ export default function CodingView({ health }) {
                 {projectSearchResults.truncated && <small className="project-search-truncated">Weitere Treffer sind vorhanden; die Anzeige wurde begrenzt.</small>}
                 {!projectSearchResults.matches.length && <small className="project-search-truncated">Keine passenden Stellen gefunden.</small>}
               </div>}
-              <small className="project-search-hint">Strg+Umschalt+F öffnet diese Suche direkt im Editor.</small>
+              <small className="project-search-hint">Strg+P filtert Dateien · Strg+Umschalt+F sucht im gesamten Projekt.</small>
             </div>
             <div className="file-tree">{visibleTree.map(node => <TreeItem key={node.relativePath} node={node} selected={selected?.relativePath} onOpen={openFile}/>)}</div>
           </> : <div className="empty-sidebar"><Folder size={28}/><p>Öffne einen Projektordner, um Dateien zu durchsuchen und mit Tasse AI daran zu arbeiten.</p><button className="secondary-button" onClick={openFolder}>Ordner auswählen</button></div>}
