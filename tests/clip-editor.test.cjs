@@ -214,7 +214,7 @@ test('person-focused crop filter centers the detected subject rather than the fr
 
 
 test('clip export keeps camera overlay status in scope for the FFmpeg success path', () => {
-  const service = fs.readFileSync(require.resolve('../electron/clip-studio.cjs'), 'utf8');
+  const service = fs.readFileSync(require.resolve('../electron/clip-studio.cjs'), 'utf8').replace(/\r\n/g, '\n');
   const start = service.indexOf('      for (let attempt = 0; attempt < 3 && !rendered; attempt += 1) {');
   const end = service.indexOf('      if (!rendered) throw', start);
   assert.ok(start >= 0 && end > start, 'export retry loop should be present');
