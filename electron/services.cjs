@@ -9,6 +9,9 @@ const OLLAMA_BASE = 'http://127.0.0.1:11434';
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_PROPOSAL_BYTES = 1024 * 1024;
 const MAX_TREE_ENTRIES = 6000;
+const MAX_SANDBOX_FILES = 6000;
+const MAX_SANDBOX_BYTES = 350 * 1024 * 1024;
+const SANDBOX_TTL_MS = 2 * 60 * 60 * 1000;
 const IGNORED = new Set([
   '.git', '.hg', '.svn', 'node_modules', 'bower_components', 'dist', 'build', 'out', 'target',
   'coverage', '.next', '.nuxt', '.svelte-kit', '.expo', '.turbo', '.cache', '.venv', 'venv',
@@ -392,7 +395,14 @@ class WorkspaceService {
 }
 
 class ProposalService {
-  constructor(workspaces, userData) { this.workspaces = workspaces; this.backups = path.join(userData, 'coding-backups'); this.proposals = new Map(); this.undos = new Map(); }
+  constructor(workspaces, userData) {
+    this.workspaces = workspaces;
+    this.backups = path.join(userData, 'coding-backups');
+    this.sandboxRoot = path.join(userData, 'coding-sandboxes');
+    this.proposals = new Map();
+    this.undos = new Map();
+    this.sandboxes = new Map();
+  }
   async propose(id, rel, content, revision) {
     if (typeof content !== 'string' || Buffer.byteLength(content) > MAX_PROPOSAL_BYTES) throw new Error('Änderung ist zu groß (maximal 1 MB).');
     const target = await this.workspaces.assertWritable(id, rel); let old = ''; let oldHash = null;
@@ -439,6 +449,175 @@ class ProposalService {
     return { undoId, workspaceId: record.workspaceId, relativePath: record.relativePath, restoresExistingFile: record.existed };
   }
   discard(id) { this.proposals.delete(id); }
+
+  async createSandbox(workspaceId, proposalIds = []) {
+    if (!Array.isArray(proposalIds) || proposalIds.length > 50
+      || proposalIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 100)
+      || new Set(proposalIds).size !== proposalIds.length) {
+      throw new Error('Die Prüfkopie benötigt höchstens 50 eindeutige Änderungsvorschläge.');
+    }
+    const workspace = this.workspaces.get(workspaceId);
+    const projectRoot = await this.workspaces.assertRoot(workspace);
+    const records = proposalIds.map(id => {
+      const stored = this.proposals.get(id);
+      if (!stored || stored.proposal.workspaceId !== workspaceId) {
+        throw new Error('Mindestens ein Änderungsvorschlag gehört nicht mehr zu diesem Projekt.');
+      }
+      return stored;
+    });
+    const pathKeys = new Set();
+    for (const stored of records) {
+      const proposal = stored.proposal;
+      const key = proposal.relativePath.replace(/\\/g, '/').toLocaleLowerCase('en-US');
+      if (pathKeys.has(key)) throw new Error('Die Prüfkopie enthält denselben Dateipfad mehrfach.');
+      pathKeys.add(key);
+      const target = await this.workspaces.assertWritable(workspaceId, proposal.relativePath);
+      if (stored.oldHash) {
+        if (!target.exists) throw new Error('Eine Quelldatei wurde vor dem Test entfernt: ' + proposal.relativePath);
+        const stat = await fs.lstat(target.absolutePath);
+        if (!stat.isFile() || stat.isSymbolicLink() || sha256(await fs.readFile(target.absolutePath)) !== stored.oldHash) {
+          throw new Error('Eine Quelldatei wurde seit dem Vorschlag geändert: ' + proposal.relativePath + '. Bitte erstelle den Vorschlag erneut.');
+        }
+      } else if (target.exists) {
+        throw new Error('Eine neue Zieldatei existiert inzwischen im Projekt: ' + proposal.relativePath);
+      }
+    }
+
+    await fs.mkdir(this.sandboxRoot, { recursive: true });
+    const sandboxParent = await fs.realpath(this.sandboxRoot);
+    if (isInside(projectRoot, sandboxParent)) {
+      throw new Error('Die Prüfkopie muss außerhalb des Originalprojekts liegen.');
+    }
+    const sandboxId = crypto.randomUUID();
+    const sandboxDirectory = path.join(sandboxParent, sandboxId);
+    const snapshotRoot = path.join(sandboxDirectory, 'project');
+    await fs.mkdir(snapshotRoot, { recursive: true });
+
+    try {
+      const tree = await this.workspaces.tree(workspaceId);
+      const files = [];
+      const directories = [];
+      const collect = nodes => {
+        for (const node of nodes || []) {
+          if (node.kind === 'directory') {
+            directories.push(node.relativePath);
+            collect(node.children || []);
+          } else if (node.kind === 'file') {
+            files.push(node);
+          }
+        }
+      };
+      collect(tree);
+      const totalBytes = files.reduce((sum, item) => sum + (Number(item.size) || 0), 0);
+      if (files.length > MAX_SANDBOX_FILES || totalBytes > MAX_SANDBOX_BYTES) {
+        throw new Error('Das Projekt ist für eine sichere Prüfkopie zu groß (maximal '
+          + MAX_SANDBOX_FILES + ' Dateien und ' + Math.round(MAX_SANDBOX_BYTES / 1024 / 1024) + ' MB).');
+      }
+
+      for (const relativePath of directories.sort((a, b) => a.length - b.length)) {
+        const destination = path.join(snapshotRoot, normalizeRelative(relativePath));
+        if (!isInside(snapshotRoot, destination)) throw new Error('Ungültiger Ordnerpfad in der Prüfkopie.');
+        await fs.mkdir(destination, { recursive: true });
+      }
+      let copiedBytes = 0;
+      for (const item of files) {
+        const source = await this.workspaces.resolve(workspaceId, item.relativePath);
+        const before = await fs.lstat(source.absolutePath);
+        if (!before.isFile() || before.isSymbolicLink()) {
+          throw new Error('Eine Quelldatei ist während der Snapshot-Erstellung nicht mehr sicher lesbar: ' + item.relativePath);
+        }
+        const relative = normalizeRelative(item.relativePath);
+        const destination = path.join(snapshotRoot, relative);
+        if (!isInside(snapshotRoot, destination)) throw new Error('Ungültiger Dateipfad in der Prüfkopie.');
+        await fs.mkdir(path.dirname(destination), { recursive: true });
+        await fs.copyFile(source.absolutePath, destination);
+        const after = await fs.lstat(source.absolutePath);
+        if (!after.isFile() || after.isSymbolicLink()
+          || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ino !== after.ino) {
+          throw new Error('Das Projekt wurde während der Snapshot-Erstellung verändert. Bitte starte den Test erneut.');
+        }
+        copiedBytes += after.size;
+      }
+
+      for (const stored of records) {
+        const proposal = stored.proposal;
+        const relative = normalizeRelative(proposal.relativePath);
+        const destination = path.join(snapshotRoot, relative);
+        if (!isInside(snapshotRoot, destination)) throw new Error('Änderungspfad verlässt die Prüfkopie.');
+        await fs.mkdir(path.dirname(destination), { recursive: true });
+        const existing = await fs.lstat(destination).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+        if (existing && (!existing.isFile() || existing.isSymbolicLink())) {
+          throw new Error('Das Änderungsziel in der Prüfkopie ist keine normale Datei: ' + proposal.relativePath);
+        }
+        await fs.writeFile(destination, proposal.newContent, { flag: existing ? 'w' : 'wx' });
+      }
+
+      const dependenciesPath = path.join(projectRoot, 'node_modules');
+      const dependenciesStat = await fs.lstat(dependenciesPath).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+      const info = {
+        id: sandboxId,
+        workspaceId,
+        root: snapshotRoot,
+        createdAt: Date.now(),
+        fileCount: files.length + records.filter(item => item.proposal.isNewFile).length,
+        totalBytes: copiedBytes + records.reduce((sum, item) => sum + Buffer.byteLength(item.proposal.newContent), 0),
+        proposalCount: records.length,
+        dependenciesExcluded: Boolean(dependenciesStat),
+      };
+      this.sandboxes.set(sandboxId, info);
+      return {
+        id: sandboxId,
+        fileCount: info.fileCount,
+        totalBytes: info.totalBytes,
+        proposalCount: info.proposalCount,
+        dependenciesExcluded: info.dependenciesExcluded,
+        notice: 'Geprüft wird eine temporäre Kopie. Originaldateien bleiben unverändert; node_modules, .git, Geheimnisdateien und Symlinks werden nicht kopiert.',
+      };
+    } catch (error) {
+      await fs.rm(sandboxDirectory, { recursive: true, force: true }).catch(() => {});
+      throw error;
+    }
+  }
+
+  async resolveSandboxDirectory(sandboxId, userPath = '.') {
+    const sandbox = this.sandboxes.get(sandboxId);
+    if (!sandbox) throw new Error('Die temporäre Prüfkopie ist nicht mehr verfügbar. Erstelle sie erneut.');
+    if (Date.now() - sandbox.createdAt > SANDBOX_TTL_MS) {
+      await this.cleanupSandbox(sandboxId);
+      throw new Error('Die Prüfkopie ist abgelaufen. Bitte starte die Prüfung erneut.');
+    }
+    const root = await fs.realpath(sandbox.root);
+    const relative = userPath === '.' || userPath === '' ? '' : normalizeRelative(userPath);
+    let current = root;
+    if (relative) {
+      for (const part of relative.split(path.sep)) {
+        current = path.join(current, part);
+        const stat = await fs.lstat(current);
+        if (stat.isSymbolicLink() || !stat.isDirectory()) {
+          throw new Error('Der Arbeitsordner in der Prüfkopie ist ungültig oder enthält einen Symlink.');
+        }
+        const canonical = await fs.realpath(current);
+        if (!isInside(root, canonical)) throw new Error('Der Arbeitsordner verlässt die Prüfkopie.');
+      }
+    }
+    if (!isInside(root, current)) throw new Error('Der Arbeitsordner verlässt die Prüfkopie.');
+    return { absolutePath: current, relativePath: relative ? relative.split(path.sep).join('/') : '.' };
+  }
+
+  async cleanupSandbox(sandboxId) {
+    const sandbox = this.sandboxes.get(sandboxId);
+    if (!sandbox) return false;
+    const root = await fs.realpath(sandbox.root).catch(() => sandbox.root);
+    const parent = path.dirname(root);
+    const allowedRoot = await fs.realpath(this.sandboxRoot).catch(() => this.sandboxRoot);
+    if (!isInside(allowedRoot, parent) || parent === allowedRoot) {
+      throw new Error('Die Prüfkopie liegt außerhalb des verwalteten temporären Ordners.');
+    }
+    await fs.rm(parent, { recursive: true, force: true });
+    this.sandboxes.delete(sandboxId);
+    return true;
+  }
+
   async apply(id) {
     const stored = this.proposals.get(id); if (!stored) throw new Error('Änderungsvorschlag wurde nicht gefunden.');
     const p = stored.proposal; const target = await this.workspaces.assertWritable(p.workspaceId, p.relativePath);

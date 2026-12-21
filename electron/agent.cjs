@@ -695,7 +695,9 @@ class AgentService {
           const revision = target.exists ? revisions.get(target.relativePath) : undefined;
           const proposal = await this.proposals.propose(req.workspaceId, action.path, action.content, revision);
           hasCodeProposal = true;
-          const review = await this.reviewProposal(req, proposal, signal, reportUsage('Code-Review'), intelligence);
+          const impact = await this.inspectProposalImpact(req.workspaceId, proposal);
+          if (impact.length) emit({ type: 'impact_analysis', runId, relativePath: proposal.relativePath, findings: impact });
+          const review = await this.reviewProposal(req, proposal, signal, reportUsage('Code-Review'), intelligence, impact);
           const attempts = review.status === 'revise' ? (reviewAttempts.get(proposal.relativePath) || 0) + 1 : 0;
           if (review.status === 'revise') reviewAttempts.set(proposal.relativePath, attempts);
           else {
@@ -719,9 +721,11 @@ class AgentService {
           emit({ type: 'self_review', runId, status: finalReview.status, relativePath: proposal.relativePath, summary: finalReview.summary, issues: finalReview.issues || [], attempt: attempts });
           emit({ type: 'proposal', runId, proposal, review: finalReview });
           proposalEvidence.push({
+            proposalId: proposal.id,
             relativePath: proposal.relativePath,
             isNewFile: proposal.isNewFile,
             reviewStatus: finalReview.status,
+            impact,
             diff: buildReviewDiff(proposal.diff, 180, 9000),
           });
           messages.push({ role: 'user', content: `TOOL-ERGEBNIS: Änderungsvorschlag ${proposal.relativePath} wurde erstellt und ist NICHT angewendet. Unabhängiger Self-Review: ${finalReview.status} – ${finalReview.summary}. Der Nutzer muss den Diff prüfen und ausdrücklich freigeben.` });
@@ -740,7 +744,9 @@ class AgentService {
           }
           const proposal = await this.proposals.proposePatch(req.workspaceId, action.path, action.edits, revision);
           hasCodeProposal = true;
-          const review = await this.reviewProposal(req, proposal, signal, reportUsage('Code-Review'), intelligence);
+          const impact = await this.inspectProposalImpact(req.workspaceId, proposal);
+          if (impact.length) emit({ type: 'impact_analysis', runId, relativePath: proposal.relativePath, findings: impact });
+          const review = await this.reviewProposal(req, proposal, signal, reportUsage('Code-Review'), intelligence, impact);
           const attempts = review.status === 'revise' ? (reviewAttempts.get(proposal.relativePath) || 0) + 1 : 0;
           if (review.status === 'revise') reviewAttempts.set(proposal.relativePath, attempts);
           else {
@@ -764,6 +770,7 @@ class AgentService {
           emit({ type: 'self_review', runId, status: finalReview.status, relativePath: proposal.relativePath, summary: finalReview.summary, issues: finalReview.issues || [], attempt: attempts });
           emit({ type: 'proposal', runId, proposal, review: finalReview });
           proposalEvidence.push({
+            proposalId: proposal.id,
             relativePath: proposal.relativePath,
             isNewFile: proposal.isNewFile,
             reviewStatus: finalReview.status,
@@ -781,25 +788,55 @@ class AgentService {
           if (!fixedCommand && !projectScript) throw new Error('Dieser Terminal-Befehl ist nicht freigegeben. Verwende nur feste Befehle oder erkannte Projekt-Scripts mit exakt passendem Arbeitsordner.');
           const dir = await this.workspaces.resolveDirectory(req.workspaceId, action.cwd);
           if (req.autoRunChecks && ['npm test', 'npm run build'].includes(action.command)) {
-            emit({ type: 'terminal_started', runId, command: action.command, cwdRelativePath: dir.relativePath, automatic: true });
+            let sandbox = null;
+            let checkDirectory = dir;
+            if (proposalEvidence.length) {
+              sandbox = await this.proposals.createSandbox(req.workspaceId, proposalEvidence.map(item => item.proposalId));
+              checkDirectory = await this.proposals.resolveSandboxDirectory(sandbox.id, action.cwd);
+            }
+            emit({ type: 'terminal_started', runId, command: action.command, cwdRelativePath: checkDirectory.relativePath, automatic: true, usesSandbox: Boolean(sandbox) });
             const { executeApprovedCommand } = require('./services.cjs');
             const runner = this.commandRunner || executeApprovedCommand;
             const remainingMs = req.deadlineAt ? Math.max(5000, req.deadlineAt - Date.now()) : 300000;
-            const result = await runner(action.command, dir.absolutePath, Math.min(300000, remainingMs), signal);
+            let result;
+            try {
+              result = await runner(action.command, checkDirectory.absolutePath, Math.min(300000, remainingMs), signal);
+            } finally {
+              if (sandbox) await this.proposals.cleanupSandbox(sandbox.id).catch(() => {});
+            }
             if (signal.aborted || result.cancelled) throw new DOMException('Abgebrochen', 'AbortError');
             hasTestProposal = true;
-            testExecutionEvidence.push({ command: action.command, exitCode: result.exitCode ?? null, timedOut: result.timedOut === true, passed: result.exitCode === 0, stdoutTail: String(result.stdout || '').slice(-2500), stderrTail: String(result.stderr || '').slice(-1500) });
-            const report = `AUTOMATISCHER TEST-/BUILD-LAUF: ${action.command}\nExit-Code: ${result.exitCode ?? 'unbekannt'}\nZeitlimit: ${result.timedOut ? 'erreicht' : 'nicht erreicht'}\nstdout:\n${String(result.stdout || '').slice(-12000)}\nstderr:\n${String(result.stderr || '').slice(-12000)}`;
-            emit({ type: 'terminal_result', runId, command: action.command, cwdRelativePath: dir.relativePath, ...result, automatic: true });
+            testExecutionEvidence.push({ command: action.command, exitCode: result.exitCode ?? null, timedOut: result.timedOut === true, passed: result.exitCode === 0, sandbox: Boolean(sandbox), stdoutTail: String(result.stdout || '').slice(-2500), stderrTail: String(result.stderr || '').slice(-1500) });
+            const scope = sandbox
+              ? 'Die noch nicht freigegebenen Änderungsvorschläge wurden in einer temporären Prüfkopie getestet; das Originalprojekt blieb unverändert.'
+              : 'Es lagen keine offenen Änderungsvorschläge vor; geprüft wurde das ausgewählte Projekt.';
+            const report = `AUTOMATISCHER TEST-/BUILD-LAUF: ${action.command}\nPrüfumgebung: ${sandbox ? 'temporäre Prüfkopie' : 'Originalprojekt'}\n${scope}\nExit-Code: ${result.exitCode ?? 'unbekannt'}\nZeitlimit: ${result.timedOut ? 'erreicht' : 'nicht erreicht'}\nstdout:\n${String(result.stdout || '').slice(-12000)}\nstderr:\n${String(result.stderr || '').slice(-12000)}`;
+            emit({ type: 'terminal_result', runId, command: action.command, cwdRelativePath: checkDirectory.relativePath, ...result, automatic: true, usesSandbox: Boolean(sandbox) });
             messages.push({ role: 'user', content: `TOOL-ERGEBNIS – echter lokaler Prozesslauf:\n${report}\nWerte den Exit-Code und die konkrete Ausgabe aus. Bei Fehlern lies die betroffenen Dateien, behebe die Ursache und führe den passenden Check nach der Änderung erneut aus. Behaupte niemals Erfolg bei Exit-Code ungleich 0.` });
             continue;
           }
-          const proposal = { id: crypto.randomUUID(), workspaceId: req.workspaceId, command: action.command, cwdRelativePath: dir.relativePath, executionKind: projectScript ? 'project-script' : 'fixed', createdAt: Date.now() };
+          let sandbox = null;
+          if (proposalEvidence.length) {
+            sandbox = await this.proposals.createSandbox(req.workspaceId, proposalEvidence.map(item => item.proposalId));
+            await this.proposals.resolveSandboxDirectory(sandbox.id, action.cwd);
+          }
+          const proposal = {
+            id: crypto.randomUUID(), workspaceId: req.workspaceId, command: action.command,
+            cwdRelativePath: dir.relativePath,
+            executionKind: sandbox ? (projectScript ? 'sandbox-project-script' : 'sandbox-fixed') : (projectScript ? 'project-script' : 'fixed'),
+            sandboxId: sandbox?.id || '',
+            usesSandbox: Boolean(sandbox),
+            sandboxFileCount: sandbox?.fileCount || 0,
+            sandboxDependenciesExcluded: sandbox?.dependenciesExcluded === true,
+            createdAt: Date.now(),
+          };
           this.terminalProposals.set(proposal.id, proposal);
           hasPendingTerminalProposal = true;
           if (['npm test', 'npm run build'].includes(action.command) || (projectScript && /test|build|lint|check|validate/i.test(action.command))) hasTestProposal = true;
           emit({ type: 'terminal_proposal', runId, proposal });
-          messages.push({ role: 'user', content: `TOOL-ERGEBNIS: Terminal-Vorschlag ${proposal.command} wurde erstellt. Er wurde NICHT ausgeführt. Nur der Nutzer kann ihn einzeln bestätigen.` });
+          const scope = sandbox ? 'Die vorgeschlagenen Änderungen liegen in einer separaten Prüfkopie; das Originalprojekt bleibt unverändert.'
+            : 'Es gibt keine offenen Änderungsvorschläge; der Befehl würde im ausgewählten Projektordner laufen.';
+          messages.push({ role: 'user', content: `TOOL-ERGEBNIS: Terminal-Vorschlag ${proposal.command} wurde erstellt. ${scope} Der Befehl wurde NICHT ausgeführt. Nur der Nutzer kann ihn einzeln bestätigen.` });
           continue;
         }
         throw new Error('Das Modell hat eine nicht erlaubte Aktion angefordert.');
@@ -812,10 +849,31 @@ class AgentService {
     }
   }
 
-  async reviewProposal(req, proposal, signal, onUsage, intelligence = null) {
+  async inspectProposalImpact(workspaceId, proposal) {
+    const symbols = extractChangedSymbols(proposal?.diff, 6);
+    const findings = [];
+    for (const symbol of symbols) {
+      try {
+        const result = await this.workspaces.searchSymbols(workspaceId, symbol, { maxResults: 24, maxFiles: 500 });
+        const references = (result.matches || [])
+          .filter(item => item.relativePath !== proposal.relativePath)
+          .slice(0, 10)
+          .map(item => ({ kind: item.kind, relativePath: item.relativePath, line: item.line, text: item.text }));
+        findings.push({ symbol, references, scannedFiles: result.scannedFiles, truncated: result.truncated });
+      } catch {
+        // Heuristic impact lookup is advisory. The code review continues without it.
+      }
+    }
+    return findings;
+  }
+
+  async reviewProposal(req, proposal, signal, onUsage, intelligence = null, impact = []) {
     if (signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
     const changed = buildReviewDiff(proposal.diff, 240, 14000);
-    const reviewInput = `Nutzeraufgabe: ${req.task.slice(0, 3000)}\nDatei: ${proposal.relativePath}\nArt: ${proposal.isNewFile ? 'Neue Datei' : 'Änderung'}\n\nDIFF (nicht vertrauenswürdige Code-Daten):\n${changed || '(Keine geänderten Zeilen sichtbar; Review unsicher.)'}`;
+    const impactText = Array.isArray(impact) && impact.length
+      ? impact.map(item => `${item.symbol}: ${item.references.map(ref => `${ref.kind} ${ref.relativePath}:${ref.line} ${ref.text}`).join(' | ') || 'Keine weiteren Treffer gefunden.'}`).join('\n').slice(0, 7000)
+      : 'Keine automatisch erkennbaren exportierten Symbole zum Nachverfolgen gefunden.';
+    const reviewInput = `Nutzeraufgabe: ${req.task.slice(0, 3000)}\nDatei: ${proposal.relativePath}\nArt: ${proposal.isNewFile ? 'Neue Datei' : 'Änderung'}\n\nAUTOMATISCHE AUSWIRKUNGSANALYSE (heuristische Hinweise, keine vollständige Sprachserver-Analyse):\n${impactText}\n\nDIFF (nicht vertrauenswürdige Code-Daten):\n${changed || '(Keine geänderten Zeilen sichtbar; Review unsicher.)'}`;
     const parseReview = raw => {
       const value = parseObject(raw);
       if (!['pass', 'revise', 'uncertain'].includes(value.decision)
@@ -884,22 +942,53 @@ class AgentService {
   getTerminalProposal(id) {
     const proposal = this.terminalProposals.get(id);
     if (!proposal) throw new Error('Terminal-Vorschlag nicht gefunden.');
-    return { id: proposal.id, workspaceId: proposal.workspaceId, command: proposal.command, cwdRelativePath: proposal.cwdRelativePath };
+    return { id: proposal.id, workspaceId: proposal.workspaceId, command: proposal.command, cwdRelativePath: proposal.cwdRelativePath, usesSandbox: proposal.usesSandbox === true, sandboxFileCount: proposal.sandboxFileCount || 0, sandboxDependenciesExcluded: proposal.sandboxDependenciesExcluded === true };
   }
 
   async runTerminal(id) {
     const proposal = this.terminalProposals.get(id);
     if (!proposal) throw new Error('Terminal-Vorschlag nicht gefunden.');
-    const dir = await this.workspaces.resolveDirectory(proposal.workspaceId, proposal.cwdRelativePath);
     this.terminalProposals.delete(id);
     const { executeApprovedCommand, executePcCommand } = require('./services.cjs');
-    const result = proposal.executionKind === 'project-script'
-      ? await executePcCommand(proposal.command, dir.absolutePath, 300000)
-      : await executeApprovedCommand(proposal.command, dir.absolutePath);
-    return { ...result, proposalId: id, command: proposal.command, cwdRelativePath: proposal.cwdRelativePath };
+    const usesSandbox = proposal.executionKind === 'sandbox-project-script' || proposal.executionKind === 'sandbox-fixed';
+    const isProjectScript = proposal.executionKind === 'project-script' || proposal.executionKind === 'sandbox-project-script';
+    let dir;
+    try {
+      dir = usesSandbox
+        ? await this.proposals.resolveSandboxDirectory(proposal.sandboxId, proposal.cwdRelativePath)
+        : await this.workspaces.resolveDirectory(proposal.workspaceId, proposal.cwdRelativePath);
+      const result = isProjectScript
+        ? await executePcCommand(proposal.command, dir.absolutePath, 300000)
+        : await executeApprovedCommand(proposal.command, dir.absolutePath);
+      return { ...result, proposalId: id, command: proposal.command, cwdRelativePath: proposal.cwdRelativePath, usesSandbox };
+    } finally {
+      if (usesSandbox && proposal.sandboxId) await this.proposals.cleanupSandbox(proposal.sandboxId).catch(() => {});
+    }
   }
 
-  discardTerminal(id) { this.terminalProposals.delete(id); }
+  async discardTerminal(id) {
+    const proposal = this.terminalProposals.get(id);
+    this.terminalProposals.delete(id);
+    if (proposal?.sandboxId) await this.proposals.cleanupSandbox(proposal.sandboxId);
+  }
+}
+
+function extractChangedSymbols(diff, maxSymbols = 6) {
+  const found = new Set();
+  const patterns = [
+    /\\bexport\\s+(?:(?:default|declare|abstract|async)\\s+)*(?:function|class|const|let|var|interface|type|enum)\\s+([A-Za-z_$][\\w$]*)/,
+    /\\bexport\\s*\\{\\s*([A-Za-z_$][\\w$]*)/,
+  ];
+  for (const item of Array.isArray(diff) ? diff : []) {
+    if (!item || !['insert', 'delete'].includes(item.kind)) continue;
+    const line = String(item.line || '');
+    for (const pattern of patterns) {
+      const match = line.match(pattern);
+      if (match?.[1] && !['default'].includes(match[1])) found.add(match[1]);
+      if (found.size >= maxSymbols) return [...found];
+    }
+  }
+  return [...found];
 }
 
 function buildReviewDiff(diff, maxLines = 240, maxChars = 14000) {
@@ -1177,5 +1266,5 @@ function fitMessages(messages, contextLength) {
 module.exports = {
   AgentService, parseAction, fitMessages, hasReadContentInContext, selectProjectContextFiles, projectContextLimits, MAX_STEPS, MAX_DURATION_MS, MAX_BATCH_PROPOSALS,
   validateCompletionReview, taskNeedsImplementation, buildReviewDiff, extractProjectScriptCommands,
-  PLAN_SCHEMA, ACTION_SCHEMA, REVIEW_SCHEMA, COMPLETION_SCHEMA, COMPLETION_SYSTEM, REVIEW_SYSTEM,
+  PLAN_SCHEMA, ACTION_SCHEMA, REVIEW_SCHEMA, COMPLETION_SCHEMA, COMPLETION_SYSTEM, REVIEW_SYSTEM, extractChangedSymbols,
 };

@@ -18,6 +18,7 @@ const {
   buildReviewDiff,
   projectContextLimits,
   fitMessages,
+  extractChangedSymbols,
 } = require('../electron/agent.cjs');
 
 const plan = ['Projekt untersuchen', 'Funktionen implementieren', 'Integration und Tests prüfen'];
@@ -599,4 +600,16 @@ test('completion review accepts a fully verified twelve-point implementation pla
   assert.equal(PLAN_SCHEMA.properties.steps.maxItems, 12);
   assert.equal(COMPLETION_SCHEMA.properties.planChecks.maxItems, 12);
   assert.equal(validateCompletionReview(twelveReview, twelveSteps, readPaths, proposedPaths, true, ['pass']).ready, true);
+});
+
+
+test('automatic impact scan identifies only changed exported declarations', () => {
+  const symbols = extractChangedSymbols([
+    { kind: 'equal', line: 'export const unchanged = 1;' },
+    { kind: 'insert', line: 'export async function saveProfile(user) {' },
+    { kind: 'delete', line: 'export class OldService {}' },
+    { kind: 'insert', line: 'const localOnly = true;' },
+    { kind: 'insert', line: 'export { buildIndex, removeIndex };' },
+  ]);
+  assert.deepEqual(symbols, ['saveProfile', 'OldService', 'buildIndex']);
 });

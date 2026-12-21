@@ -39,6 +39,43 @@ test('secret files and directories are never present in tree or read', async () 
   } finally { await fs.rm(f.base, {recursive:true,force:true}); }
 });
 
+test('sandbox applies proposed changes to an isolated copy and excludes secrets and dependencies', async () => {
+  const f = await fixture();
+  try {
+    await fs.mkdir(path.join(f.root, 'src'), { recursive: true });
+    await fs.mkdir(path.join(f.root, 'node_modules', 'pkg'), { recursive: true });
+    await fs.writeFile(path.join(f.root, 'src', 'index.js'), 'export const value = 1;\\n');
+    await fs.writeFile(path.join(f.root, '.env'), 'TOKEN=private');
+    await fs.writeFile(path.join(f.root, 'node_modules', 'pkg', 'index.js'), 'dependency');
+    const read = await f.workspaceService.read(f.workspace.id, 'src/index.js');
+    const proposal = await f.proposals.propose(f.workspace.id, 'src/index.js', 'export const value = 2;\\n', read.revision);
+
+    const sandbox = await f.proposals.createSandbox(f.workspace.id, [proposal.id]);
+    const sandboxDir = await f.proposals.resolveSandboxDirectory(sandbox.id, '.');
+    assert.equal(await fs.readFile(path.join(sandboxDir.absolutePath, 'src', 'index.js'), 'utf8'), 'export const value = 2;\\n');
+    assert.equal(await fs.readFile(path.join(f.root, 'src', 'index.js'), 'utf8'), 'export const value = 1;\\n');
+    await assert.rejects(fs.readFile(path.join(sandboxDir.absolutePath, '.env')));
+    await assert.rejects(fs.readFile(path.join(sandboxDir.absolutePath, 'node_modules', 'pkg', 'index.js')));
+    assert.equal(sandbox.dependenciesExcluded, true);
+
+    await f.proposals.cleanupSandbox(sandbox.id);
+    await assert.rejects(fs.stat(path.dirname(sandboxDir.absolutePath)));
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
+
+test('sandbox refuses stale proposals and does not modify the source project', async () => {
+  const f = await fixture();
+  try {
+    const file = path.join(f.root, 'app.js');
+    await fs.writeFile(file, 'export const x = 1;');
+    const read = await f.workspaceService.read(f.workspace.id, 'app.js');
+    const proposal = await f.proposals.propose(f.workspace.id, 'app.js', 'export const x = 2;', read.revision);
+    await fs.writeFile(file, 'export const x = 3;');
+    await assert.rejects(f.proposals.createSandbox(f.workspace.id, [proposal.id]), /seit dem Vorschlag geändert/);
+    assert.equal(await fs.readFile(file, 'utf8'), 'export const x = 3;');
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
+
 test('proposal does not change file until approved, and undo restores it', async () => {
   const f = await fixture();
   try {

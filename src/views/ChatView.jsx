@@ -707,7 +707,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       const result = await window.tasse.runTerminal(proposal.id);
       if (result?.cancelled) return;
       setCodingTerminalProposals(current => current.filter(item => item.id !== proposal.id));
-      setFileNotice('Befehl beendet: ' + proposal.command + ' · Exit-Code ' + (result?.exitCode ?? 'unbekannt'));
+      setFileNotice((result?.usesSandbox ? 'Prüfkopie getestet: ' : 'Befehl beendet: ') + proposal.command + ' · Exit-Code ' + (result?.exitCode ?? 'unbekannt') + (result?.usesSandbox ? ' · Originalprojekt unverändert' : ''));
     } catch (e) { setError(e.message || 'Der bestätigte Projektbefehl ist fehlgeschlagen.'); }
   };
   const generateImageFromChat = useCallback(async prompt => {
@@ -1425,7 +1425,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         <div className="chat-code-actions"><button type="button" onClick={() => discardChatProposal(proposal)}>Verwerfen</button><button type="button" className="approve-button" onClick={() => applyChatProposal(proposal)}>Änderung prüfen und übernehmen</button></div>
       </section>)}
       {m.role === 'assistant' && codingTerminalProposals.filter(proposal => proposal.chatMessageId === m.id).map(proposal => <section className="chat-code-proposal" key={proposal.id}>
-        <div><strong>Projektbefehl vorgeschlagen</strong><small>{proposal.cwdRelativePath}</small></div><code className="chat-terminal-command">{proposal.command}</code>
+        <div><strong>{proposal.usesSandbox ? 'Test in temporärer Prüfkopie' : 'Projektbefehl vorgeschlagen'}</strong><small>{proposal.usesSandbox ? 'Originalprojekt bleibt unverändert · ' + proposal.sandboxFileCount + ' Dateien kopiert' : proposal.cwdRelativePath}</small>{proposal.usesSandbox && proposal.sandboxDependenciesExcluded && <small>Abhängigkeiten / node_modules werden nicht mitkopiert.</small>}</div><code className="chat-terminal-command">{proposal.command}</code>
         <div className="chat-code-actions"><button type="button" onClick={() => void window.tasse.discardTerminal(proposal.id).then(() => setCodingTerminalProposals(current => current.filter(item => item.id !== proposal.id)))}>Verwerfen</button><button type="button" className="approve-button" onClick={() => runChatTerminalProposal(proposal)}>Befehl einzeln bestätigen</button></div>
       </section>)}
       {m.imageSrc && <figure className="chat-generated-image"><img src={m.imageSrc} alt={m.imagePrompt || 'Lokal erzeugtes Bild'}/><figcaption><a href={m.imageSrc} download="tasse-ai-bild.png">Bild speichern</a><span>Lokale Bildgenerierung · Bild nicht in der Cloud gespeichert</span></figcaption></figure>}
