@@ -519,14 +519,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       if (taskEpoch !== chatEpochRef.current) return;
       if (!toolStatus?.ready) throw new Error('FFmpeg, FFprobe, whisper-cli und ein GGML-Whisper-Modell müssen zuerst im Clip Studio eingerichtet sein.');
 
-      const taskId = options.taskId || crypto.randomUUID();
-      const originalTask = String(options.originalTask || prompt).slice(0, 20000);
-      const displayPrompt = String(options.displayPrompt || prompt).slice(0, 20000);
-      const user = {
-        id: crypto.randomUUID(), role: 'user', content: displayPrompt, createdAt: Date.now(),
-        codingTask: true, codingTaskId: taskId, codingTaskOriginalPrompt: originalTask,
-        codingWorkspaceId: workspace.id,
-      };
+      const user = { id: crypto.randomUUID(), role: 'user', content: prompt, createdAt: Date.now() };
       assistantId = crypto.randomUUID();
       const assistant = { id: assistantId, role: 'assistant', content: 'Video-Link erkannt. Tasse AI öffnet den passenden Download-Dienst und wartet auf die MP4-Datei …', createdAt: Date.now() };
       setMessages(old => [...old, user, assistant].slice(-100));
@@ -587,6 +580,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     setError('');
     setResearchStatus(createFreshProject ? 'Eigenen Projektordner vorbereiten …' : 'Projektordner wird geprüft …');
     let workspace = createFreshProject ? null : chatWorkspace;
+    if (continuation && options.workspaceId && workspace && workspace.id !== options.workspaceId) workspace = null;
     try {
       if (createFreshProject) {
         workspace = await window.tasse.createDefaultWorkspace(suggestProjectName(prompt));
@@ -595,6 +589,9 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         workspace = await window.tasse.pickWorkspace();
       }
       if (taskEpoch !== chatEpochRef.current) return;
+      if (continuation && options.workspaceId && workspace && workspace.id !== options.workspaceId) {
+        throw new Error('Bitte wähle den ursprünglichen Projektordner aus, damit der angefangene Auftrag im selben Projekt fortgesetzt wird.');
+      }
       if (!workspace) {
         setBusy(false);
         setResearchStatus('');
@@ -609,14 +606,23 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       }
       const existing = await window.tasse.listProposals(workspace.id).catch(() => []);
       if (createdWorkspace) setCodingProposals((existing || []).map(proposal => ({ ...proposal, chatMessageId: null })));
-      const user = { id: crypto.randomUUID(), role: 'user', content: prompt, createdAt: Date.now() };
+      const taskId = options.taskId || crypto.randomUUID();
+      const originalTask = String(options.originalTask || prompt).slice(0, 20000);
+      const displayPrompt = String(options.displayPrompt || prompt).slice(0, 20000);
+      const user = {
+        id: crypto.randomUUID(), role: 'user', content: displayPrompt, createdAt: Date.now(),
+        codingTask: true, codingTaskId: taskId, codingTaskOriginalPrompt: originalTask,
+        codingWorkspaceId: workspace.id,
+      };
       const assistantId = crypto.randomUUID();
       const assistant = {
         id: assistantId,
         role: 'assistant',
-        content: createdWorkspace
-          ? 'Ich erstelle dein neues Projekt „' + workspace.displayName + '“ und baue deine Anforderungen direkt darin. Du bekommst anschließend prüfbare Dateivorschläge …'
-          : 'Ich untersuche dein bestehendes Projekt „' + workspace.displayName + '“ und bereite geprüfte Änderungsvorschläge vor …',
+        content: continuation
+          ? 'Ich setze deinen ursprünglichen Auftrag im Projekt „' + workspace.displayName + '“ fort und prüfe zuerst den bisherigen Stand …'
+          : createdWorkspace
+            ? 'Ich erstelle dein neues Projekt „' + workspace.displayName + '“ und baue deine Anforderungen direkt darin. Du bekommst anschließend prüfbare Dateivorschläge …'
+            : 'Ich untersuche dein bestehendes Projekt „' + workspace.displayName + '“ und bereite geprüfte Änderungsvorschläge vor …',
         createdAt: Date.now(),
         codingTaskId: taskId,
         codingWorkspaceId: workspace.id,
@@ -630,8 +636,8 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       const contextLength = Number(localStorage.getItem('tasse.context') || 4096);
       const maximumTokens = Number(localStorage.getItem('tasse.maxTokens') || 8192);
       const tokenBudget = estimateAdaptiveTokenBudget({ prompt, mode: 'coding', maximum: maximumTokens, workflow: 'agent' });
-      const maxSteps = estimateAgentStepBudget(prompt);
-      const maxDurationMs = estimateAgentDurationMs(prompt);
+      const maxSteps = Math.max(estimateAgentStepBudget(prompt), continuation ? 24 : 0);
+      const maxDurationMs = Math.max(estimateAgentDurationMs(prompt), continuation ? 12 * 60 * 1000 : 0);
       const agentTokenPlan = {
         scope: 'agent-step',
         contextLength,

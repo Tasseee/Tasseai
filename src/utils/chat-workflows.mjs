@@ -62,9 +62,9 @@ export function findPendingCodingTask(messages = []) {
     const linked = taskId
       ? assistants.filter(message => message.codingTaskId === taskId)
       : assistants;
-    const states = linked.map(message => message.codingTaskState).filter(Boolean);
-    if (states.includes('complete') || states.includes('needs_approval') || states.includes('cancelled')) continue;
-    if (states.includes('needs_attention') || states.includes('error')) {
+    const latestState = [...linked].reverse().map(message => message.codingTaskState).find(Boolean) || '';
+    if (['complete', 'needs_approval', 'cancelled', 'running'].includes(latestState)) continue;
+    if (['needs_attention', 'error'].includes(latestState)) {
       return {
         task: String(item.codingTaskOriginalPrompt || item.content).slice(0, 20000),
         taskId,
@@ -95,15 +95,15 @@ export function getCodingTaskFollowUp(message, history = []) {
   const text = String(message || '').trim().toLocaleLowerCase('de').replace(/[.!?…]+$/g, '').trim();
   if (!text) return null;
 
-  if (/^(?:bist du|seid ihr)\\s+(?:schon\\s+)?fertig$/.test(text)
-    || /^(?:ist das|ist dein)\\s+(?:spiel|projekt|website|programm)\\s+(?:schon\\s+)?fertig$/.test(text)) {
+  if (/^(?:bist du|seid ihr)\s+(?:schon\s+)?fertig$/.test(text)
+    || /^(?:ist das|ist dein)\s+(?:spiel|projekt|website|programm)\s+(?:schon\s+)?fertig$/.test(text)) {
     return { type: 'status', ...pending };
   }
 
-  const explicitResume = /^(?:(?:ja|okay|ok|bitte)\\s+)?(?:erstelle|erstell|baue|bau|programmiere|programmiere|mach|mache|setz|setze|führe|fuehre|arbeite|mach\\s+weiter|setz\\s+fort|setze\\s+fort|fang\\s+an|leg\\s+los)\\b/.test(text)
-    || /^(?:ja\\s+)?(?:mach|mache)\\s+(?:es|das|bitte)\\s+(?:jetzt\\s+)?(?:fertig|weiter|komplett)$/.test(text)
-    || /^(?:warum|wieso|weshalb)\\b.*\\b(?:nicht\\s+fertig|nicht\\s+abgeschlossen|nicht\\s+zu\\s+ende|nicht\\s+fertiggestellt)\\b/.test(text)
-    || /^(?:du\\s+hast|du\\s+machst)\\b.*\\b(?:nicht\\s+fertig|nicht\\s+abgeschlossen)\\b/.test(text);
+  const explicitResume = /^(?:(?:ja|okay|ok|bitte)\s+)?(?:erstelle|erstell|baue|bau|programmiere|programmiere|mach|mache|setz|setze|führe|fuehre|arbeite|mach\s+weiter|setz\s+fort|setze\s+fort|fang\s+an|leg\s+los)\b/.test(text)
+    || /^(?:ja\s+)?(?:mach|mache)\s+(?:es|das|bitte)\s+(?:jetzt\s+)?(?:fertig|weiter|komplett)$/.test(text)
+    || /^(?:warum|wieso|weshalb)\b.*\b(?:nicht\s+fertig|nicht\s+abgeschlossen|nicht\s+zu\s+ende|nicht\s+fertiggestellt)\b/.test(text)
+    || /^(?:du\s+hast|du\s+machst)\b.*\b(?:nicht\s+fertig|nicht\s+abgeschlossen)\b/.test(text);
   return explicitResume ? { type: 'resume', ...pending } : null;
 }
 
