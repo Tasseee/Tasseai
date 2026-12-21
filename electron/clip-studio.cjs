@@ -1052,6 +1052,11 @@ function buildPacingFilterComplex(ranges) {
   filters.push(inputs + 'concat=n=' + list.length + ':v=1:a=1[vbase][abase]');
   return filters.join(';');
 }
+function buildPacingAudioNormalizeFilter(normalizeAudio, musicIncluded) {
+  return normalizeAudio && !musicIncluded
+    ? '[abase]loudnorm=I=-16:TP=-1.5:LRA=11[aout]'
+    : '';
+}
 function mapOriginalTimeToEditedTime(time, clipStart, ranges) {
   const value = Number(time), origin = Number(clipStart);
   if (!Number.isFinite(value) || !Number.isFinite(origin) || !Array.isArray(ranges)) return null;
@@ -2404,6 +2409,8 @@ class ClipStudioService {
         ? { ranges: [{ start: 0, end: item.end - item.start }], cutCount: 0, removedSeconds: 0 }
         : createPacingEditList(job.segments, item.start, item.end);
       const pacingFilter = pacing.cutCount ? buildPacingFilterComplex(pacing.ranges) : '';
+      const pacingAudioNormalizeFilter = pacingFilter
+        ? buildPacingAudioNormalizeFilter(normalizeAudio, Boolean(musicDownload)) : '';
       const subtitles = pacing.cutCount
         ? clipSrtWithCuts(job.segments, item.start, item.end, pacing.ranges)
         : clipSrt(job.segments, item.start, item.end);
@@ -2436,7 +2443,7 @@ class ClipStudioService {
       baseArgs.push('-t', expectedDuration.toFixed(3));
       const encoderArgs = ['-c:v', 'libx264', '-preset', quality.preset, '-crf', String(quality.crf), '-pix_fmt', 'yuv420p'];
       if (frameRate !== 'source') encoderArgs.push('-r', frameRate);
-      if (normalizeAudio && !musicDownload) encoderArgs.push('-af', 'loudnorm=I=-16:TP=-1.5:LRA=11');
+      if (normalizeAudio && !musicDownload && !pacingFilter) encoderArgs.push('-af', 'loudnorm=I=-16:TP=-1.5:LRA=11');
       encoderArgs.push('-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', videoPath);
       const smartCameraAvailable = format === 'vertical' && cameraInset
         ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, '')
@@ -2458,6 +2465,7 @@ class ClipStudioService {
         const sourceVideo = pacingFilter ? '[vbase]' : '[0:v]';
         const graphParts = [];
         if (pacingFilter) graphParts.push(pacingFilter);
+        if (pacingAudioNormalizeFilter) graphParts.push(pacingAudioNormalizeFilter);
         let finalVideoLabel = '[v]';
         const safeSubtitleFilter = brollDownload ? '' : subtitleFilter;
         let attemptCameraOverlayApplied = false;
@@ -2500,7 +2508,7 @@ class ClipStudioService {
         const renderArgs = [...baseArgs];
         if (graphParts.length) {
           renderArgs.push('-filter_complex', graphParts.join(';'), '-map', finalVideoLabel);
-          renderArgs.push('-map', musicDownload ? '[aout]' : pacingFilter ? '[abase]' : '0:a?');
+          renderArgs.push('-map', musicDownload ? '[aout]' : pacingFilter ? (normalizeAudio ? '[aout]' : '[abase]') : '0:a?');
         } else {
           renderArgs.push('-map', '0:v:0', '-map', '0:a?');
         }
@@ -2605,4 +2613,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, decodeVoiceAudioInput, normalizeVoiceTranscript, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, clipSrtWithCuts, buildKaraokeAss, buildKaraokeAssFromWords, createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, parseSceneChanges, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, normaliseSubjectObservation, aggregateSubjectCenter, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, analyseBeatGridFromWave, buildOpenverseMusicSearchUrl, normaliseOpenverseAudio, buildCommonsVideoSearchUrl, normaliseCommonsVideo, allowedCommonsLicense, buildWordTokenList, wordTokenMatchRatio, groupWordSegments, snapToBeatGrid, buildMusicMixFilter, buildBrollOverlayFilter, downloadApprovedMedia, subtitleCuesForRange, VIDEO_EXT };
+module.exports = { ClipStudioService, decodeVoiceAudioInput, normalizeVoiceTranscript, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, clipSrtWithCuts, buildKaraokeAss, buildKaraokeAssFromWords, createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, parseSceneChanges, cleanName, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, normaliseSubjectObservation, aggregateSubjectCenter, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, analyseBeatGridFromWave, buildOpenverseMusicSearchUrl, normaliseOpenverseAudio, buildCommonsVideoSearchUrl, normaliseCommonsVideo, allowedCommonsLicense, buildWordTokenList, wordTokenMatchRatio, groupWordSegments, snapToBeatGrid, buildMusicMixFilter, buildBrollOverlayFilter, buildPacingAudioNormalizeFilter, downloadApprovedMedia, subtitleCuesForRange, VIDEO_EXT };
