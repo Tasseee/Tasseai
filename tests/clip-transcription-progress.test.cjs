@@ -23,7 +23,7 @@ test('analysis uses the model stored on its job, and emits Whisper source positi
 
 
 test('analysis transcript segments remain in scope after temporary audio cleanup', () => {
-  const service = fs.readFileSync(require.resolve('../electron/clip-studio.cjs'), 'utf8');
+  const service = fs.readFileSync(require.resolve('../electron/clip-studio.cjs'), 'utf8').replace(/\r\n/g, '\n');
   const start = service.indexOf('  async analyse(job, input, tools, emit) {');
   const end = service.indexOf('  async refineCandidateRanking(', start);
   assert.ok(start >= 0 && end > start, 'analysis method should be present');
