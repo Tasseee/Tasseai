@@ -26,7 +26,8 @@ async function main() {
     assert.equal(result.runnable, true);
 
     const jarPath = path.join(projectRoot, 'dist', 'TasseAI.jar');
-    const output = execFileSync('java', ['-jar', jarPath], {
+    const javaExecutable = process.platform === 'win32' ? 'java.exe' : 'java';
+    const output = execFileSync(javaExecutable, ['-jar', jarPath], {
       cwd: projectRoot,
       encoding: 'utf8',
       timeout: 30000,

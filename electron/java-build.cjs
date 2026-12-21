@@ -121,7 +121,11 @@ function appendBounded(current, chunk) {
 function executeTool(command, args, cwd, timeoutMs = 360000) {
   return new Promise((resolve, reject) => {
     const windowsScript = process.platform === 'win32' && (command === 'mvn' || command === 'gradle');
-    const executable = windowsScript ? (process.env.ComSpec || 'cmd.exe') : command;
+    const executable = windowsScript
+      ? (process.env.ComSpec || 'cmd.exe')
+      : process.platform === 'win32' && ['javac', 'jar'].includes(command)
+        ? command + '.exe'
+        : command;
     const executableArgs = windowsScript ? ['/d', '/s', '/c', [command, ...args].join(' ')] : args;
     let child;
     let stdout = '';
