@@ -100,6 +100,22 @@ test('cleanName entfernt ungültige Dateinamenzeichen', () => {
 });
 
 
+test('Clip Studio uses the hardware profile and safely falls back when telemetry is unavailable', async () => {
+  const hardwareService = { inspect: async () => ({ recommendation: 'small' }) };
+  const studio = new ClipStudioService(path.join(os.tmpdir(), 'tasse-test-clip-studio'), {}, hardwareService);
+  assert.equal(await studio.getVisualFrameBudget(), 180);
+
+  const failingStudio = new ClipStudioService(
+    path.join(os.tmpdir(), 'tasse-test-clip-studio-fallback'),
+    {},
+    { inspect: async () => { throw new Error('telemetry unavailable'); } },
+  );
+  assert.equal(await failingStudio.getVisualFrameBudget(), 360);
+
+  const noTelemetryStudio = new ClipStudioService(path.join(os.tmpdir(), 'tasse-test-clip-studio-default'), {});
+  assert.equal(await noTelemetryStudio.getVisualFrameBudget(), 360);
+});
+
 test('visual frame budget scales with the detected hardware tier', () => {
   assert.equal(recommendVisualFrameBudget('small'), 180);
   assert.equal(recommendVisualFrameBudget('balanced'), 240);
