@@ -14,6 +14,13 @@ test('README matches the current chat modes and diagram capabilities', () => {
   assert.match(readme, /Streudiagramme/);
 });
 
+test('README describes adaptive agent reasoning and isolated planning specialists', () => {
+  assert.match(readme, /Adaptives Agent-Reasoning/);
+  assert.match(readme, /Architektur- und Test-Scouts/);
+  assert.match(readme, /getrennten Kontexten/);
+  assert.match(readme, /lokale Ollama-Modell/);
+});
+
 test('README describes the current local artefact and Office export workspace', () => {
   assert.match(readme, /Artefaktbereich speichert Chat-Antworten/);
   assert.match(readme, /DOCX-, PDF-, PPTX- und XLSX-Dateien werden lokal erzeugt/);
