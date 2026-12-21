@@ -20,7 +20,63 @@ $WhisperModelName = 'ggml-small.bin'
 $WhisperModelUrl = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-small.bin'
 $WhisperModelSha256 = '1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b'
 New-Item -ItemType Directory -Force -Path $Tools, $Downloads, $Models | Out-Null
-function Write-Step([string]$Message) { Write-Host ([Environment]::NewLine + '[ TASSE AI · CLIPS ] ' + $Message) -ForegroundColor Cyan }
+$script:ClipStep = 0
+function Write-Step([string]$Message) {
+  $script:ClipStep++
+  Write-Host ''
+  Write-Host ('  ┌─ CLIP TOOLS / {0:00} ───────────────────────────────────────────────────' -f $script:ClipStep) -ForegroundColor DarkCyan
+  Write-Host ('  │  ' + $Message) -ForegroundColor Cyan
+  Write-Host '  └───────────────────────────────────────────────────────────────────────' -ForegroundColor DarkCyan
+}
+function Invoke-ClipDownload([string]$Url, [string]$Destination, [string]$Label, [int]$TimeoutSec = 1800) {
+  $request = [System.Net.HttpWebRequest]::Create($Url)
+  $request.Method = 'GET'
+  $request.UserAgent = 'TasseAI-Setup'
+  $request.AllowAutoRedirect = $true
+  $request.Timeout = [int]([Math]::Min([int]::MaxValue, [long]$TimeoutSec * 1000))
+  $request.ReadWriteTimeout = 600000
+  $response = $null
+  $inputStream = $null
+  $outputStream = $null
+  $downloaded = 0L
+  $totalBytes = 0L
+  $lastPercent = -1
+  $timer = [System.Diagnostics.Stopwatch]::StartNew()
+  try {
+    $response = $request.GetResponse()
+    $totalBytes = [long]$response.ContentLength
+    $inputStream = $response.GetResponseStream()
+    $outputStream = [System.IO.File]::Open($Destination, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    $buffer = New-Object byte[] (1024 * 1024)
+    while (($read = $inputStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+      $outputStream.Write($buffer, 0, $read)
+      $downloaded += $read
+      if ($totalBytes -gt 0) {
+        $percent = [int][Math]::Min(100, [Math]::Floor(($downloaded / [double]$totalBytes) * 100))
+        if ($percent -ne $lastPercent) {
+          $rate = ($downloaded / 1MB) / [Math]::Max(0.1, $timer.Elapsed.TotalSeconds)
+          Write-Progress -Id 3 -Activity ('TASSE AI  /  ' + $Label) -Status ('{0}%  ·  {1:N0}/{2:N0} MB  ·  {3:N1} MB/s' -f $percent, ($downloaded / 1MB), ($totalBytes / 1MB), $rate) -PercentComplete $percent
+          $lastPercent = $percent
+        }
+      }
+    }
+    $outputStream.Flush()
+    if ($totalBytes -gt 0 -and $downloaded -ne $totalBytes) {
+      throw ('Download unvollständig: {0:N0} von {1:N0} Bytes empfangen.' -f $downloaded, $totalBytes)
+    }
+  } catch {
+    Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+    throw ('{0}: {1}' -f $Label, $_.Exception.Message)
+  } finally {
+    Write-Progress -Id 3 -Activity ('TASSE AI  /  ' + $Label) -Completed
+    $timer.Stop()
+    if ($outputStream) { $outputStream.Dispose() }
+    if ($inputStream) { $inputStream.Dispose() }
+    if ($response) { $response.Dispose() }
+  }
+  Write-Host ('     ✓ ' + $Label + ' empfangen: {0:N1} MB.' -f ($downloaded / 1MB)) -ForegroundColor Green
+}
+
 function Test-Hash([string]$Path, [string]$Expected) {
   if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
   try { return ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -eq $Expected.ToUpperInvariant()) } catch { return $false }
@@ -87,7 +143,7 @@ function Download-Checked([string]$Url, [string]$Destination, [string]$ExpectedS
   if (Test-Hash $Destination $ExpectedSha) { Write-Host ('  ' + $Label + ' ist bereits vollständig vorhanden.') -ForegroundColor Green; return }
   Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
   Write-Host ('  Lade ' + $Label + ' herunter …') -ForegroundColor Gray
-  Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing -TimeoutSec 1800 -Headers @{ 'User-Agent' = 'TasseAI-Setup' }
+  Invoke-ClipDownload -Url $Url -Destination $Destination -Label $Label -TimeoutSec 1800
   if (!(Test-Hash $Destination $ExpectedSha)) { Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue; throw ('SHA-256-Prüfung für ' + $Label + ' fehlgeschlagen. Datei wurde verworfen.') }
   Write-Host ('  ' + $Label + ' wurde geprüft.') -ForegroundColor Green
 }
@@ -111,7 +167,7 @@ if (!$FfmpegReady) {
   $zipUrl = Get-AssetUrl $release $FfmpegArchiveName
   $checksUrl = Get-AssetUrl $release 'checksums.sha256'
   $checksPath = Join-Path $Downloads 'ffmpeg-checksums.sha256'
-  Invoke-WebRequest -Uri $checksUrl -OutFile $checksPath -UseBasicParsing -TimeoutSec 120 -Headers @{ 'User-Agent' = 'TasseAI-Setup' }
+  Invoke-ClipDownload -Url $checksUrl -Destination $checksPath -Label 'FFmpeg SHA-256-Liste' -TimeoutSec 120
   $expected = Get-ExpectedChecksum $checksPath $FfmpegArchiveName
   $zipPath = Join-Path $Downloads $FfmpegArchiveName
   Download-Checked $zipUrl $zipPath $expected 'FFmpeg'
