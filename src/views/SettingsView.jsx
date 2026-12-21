@@ -400,7 +400,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               {benchmarkResult.model}: <strong>{benchmarkResult.outputTokensPerSecond.toLocaleString('de-DE')} Tokens/s</strong>
               {benchmarkResult.promptTokensPerSecond !== null && (' · Prompt: ' + benchmarkResult.promptTokensPerSecond.toLocaleString('de-DE') + ' Tokens/s')}
               {benchmarkResult.warmupLoadDurationMs !== null && (' · Modellstart: ' + (benchmarkResult.warmupLoadDurationMs / 1000).toLocaleString('de-DE') + ' s')}
-              . Gemessen bei 4K Kontext; echte Gespräche können je nach Länge und Aufgabe abweichen.
+              . Gemessen bei 2K Kontext; echte Gespräche können je nach Länge und Aufgabe abweichen.
             </p>
           )}
           <div className="hardware-recommendation-row">

@@ -47,7 +47,7 @@ test('balanced inference preserves the selected model and configured context', a
   assert.equal(result.contextLimited, false);
 });
 
-test('benchmark warms the model, uses fixed 4K context and calculates actual output tokens per second', async () => {
+test('benchmark warms the model, uses fixed 2K context and calculates actual output tokens per second', async () => {
   const ollama = new OllamaService();
   const requests = [];
   ollama.request = async (endpoint, body) => {
