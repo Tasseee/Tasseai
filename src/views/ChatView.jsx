@@ -83,6 +83,8 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
   const [chatAttachments, setChatAttachments] = useState([]);
   const [clipCount, setClipCount] = useState('5');
   const [model, setModel] = useState(localStorage.getItem('tasse.chatModel') || CHAT_MODEL);
+  const [hardwareProfile, setHardwareProfile] = useState(null);
+  const [hardwareProfileReady, setHardwareProfileReady] = useState(false);
   const [codingModelChoice, setCodingModelChoice] = useState(localStorage.getItem('tasse.codingModel') || 'auto');
   const [mode, setMode] = useState(localStorage.getItem('tasse.mode') || 'fast');
   const [history, setHistory] = useState([]);
@@ -130,7 +132,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
   const connected = health?.ok;
   const modelAvailable = Boolean(health?.models?.some(item => item.name === model));
   const installedModelNames = useMemo(() => (health?.models || []).map(item => item.name), [health]);
-  const resolvedCodingModel = chooseAgentModel(codingModelChoice, installedModelNames) || model;
+  const resolvedCodingModel = chooseAgentModel(codingModelChoice, installedModelNames, hardwareProfile) || model;
   const refreshImageStatus = useCallback(async () => {
     setImageChecking(true);
     try {
@@ -148,6 +150,20 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
   const refreshHistory = useCallback(async () => { try { setHistory(await window.tasse.listConversations()); } catch {} }, []);
   const refreshMemory = useCallback(async () => { try { setMemory(await window.tasse.listMemory('global')); } catch {} }, []);
   useEffect(() => { refreshHistory(); refreshMemory(); }, [refreshHistory, refreshMemory]);
+  useEffect(() => {
+    let active = true;
+    const getHardware = window.tasse?.hardware;
+    if (typeof getHardware !== 'function') {
+      setHardwareProfileReady(true);
+      return () => { active = false; };
+    }
+    Promise.resolve()
+      .then(() => getHardware())
+      .then(profile => { if (active && profile && typeof profile === 'object') setHardwareProfile(profile); })
+      .catch(() => {})
+      .finally(() => { if (active) setHardwareProfileReady(true); });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (typeof window.tasse?.imageStatus !== 'function') { setImageLocal(false); return undefined; }
     void refreshImageStatus();
@@ -174,20 +190,20 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     return () => clearTimeout(timer);
   }, [messages, conversationId, mode, refreshHistory]);
   useEffect(() => {
-    if (!health?.ok) return;
+    if (!health?.ok || !hardwareProfileReady) return;
     const installed = (health.models || []).map(item => item.name);
     if (!installed.length) return;
     const savedSelection = localStorage.getItem('tasse.chatModel') || '';
     const nextModel = savedSelection && installed.includes(savedSelection)
       ? savedSelection
-      : chooseChatModel(installed);
+      : chooseChatModel(installed, '', hardwareProfile);
     if (nextModel && nextModel !== model) {
       setModel(nextModel);
       localStorage.setItem('tasse.chatModel', nextModel);
     } else if (nextModel && !savedSelection) {
       localStorage.setItem('tasse.chatModel', nextModel);
     }
-  }, [health, model]);
+  }, [health, model, hardwareProfile, hardwareProfileReady]);
   useEffect(() => {
     const scroller = bottom.current?.parentElement;
     if (!scroller) return;
@@ -861,6 +877,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       hasImages: imageAttachments.length > 0,
       preferQuality: needsDeepReasoning,
       contextLength: Number(localStorage.getItem('tasse.context') || 8192),
+      hardware: hardwareProfile,
     });
     const requestModel = inferenceSettings.model;
     if (!connected || !installedModelNames.includes(requestModel)) {
@@ -995,7 +1012,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         utilizationPercent: tokenPlan.utilizationPercent,
         trimmed: tokenPlan.trimmed,
         droppedMessages: tokenPlan.droppedMessages,
-        reason: tokenPlan.reason + (compactRequest ? ' · kompakter Prompt, höchstens zwei vorherige Gesprächswechsel' : autoThinking ? ' · automatisch gründlicher Modus' : ''),
+        reason: tokenPlan.reason + (compactRequest ? ' · kompakter Prompt, höchstens zwei vorherige Gesprächswechsel' : autoThinking ? ' · automatisch gründlicher Modus' : '') + (inferenceSettings.modelReason ? ' · ' + inferenceSettings.modelReason : ''),
         estimated: true,
       };
       setMessages(old => old.map(message => message.id === assistant.id ? { ...message, tokenPlan: tokenPlanSummary } : message));
