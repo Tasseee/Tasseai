@@ -238,3 +238,13 @@ test('English how-to questions are not mistaken for simple explanations', async 
   assert.equal(inferChatIntent('How do I build a small website?'), 'how_to');
   assert.match(buildChatIntentGuidance('Build a small website'), /Erledige den Auftrag direkt/);
 });
+
+ 
+test('explicit how-do-I questions route to actionable explanations', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { inferChatIntent } = await import(moduleUrl);
+  assert.equal(inferChatIntent('How do I fix this code?'), 'how_to');
+  assert.equal(inferChatIntent('How can I set up Python?'), 'how_to');
+  assert.equal(inferChatIntent('Wie kann ich Git installieren?'), 'how_to');
+  assert.equal(inferChatIntent('How do computers work?'), 'explain');
+});
