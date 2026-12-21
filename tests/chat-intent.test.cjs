@@ -218,3 +218,14 @@ test('stable beginner FAQs are answered locally without an Ollama request', asyn
   assert.equal(getInstantChatReply('Was ist HTML und CSS?'), null, 'combined questions still go to the model');
   assert.equal(getInstantChatReply('Was ist die neueste HTML-Version?'), null, 'volatile facts are not answered from static templates');
 });
+
+ 
+test('English questions and creation requests keep their correct intent', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { inferChatIntent, shouldUseDeepThinking } = await import(moduleUrl);
+  assert.equal(inferChatIntent('What is an API?'), 'explain');
+  assert.equal(inferChatIntent('How does Git work?'), 'explain');
+  assert.equal(inferChatIntent('Build a small website'), 'how_to');
+  assert.equal(shouldUseDeepThinking('What does `Array.map()` do?'), true);
+  assert.equal(shouldUseDeepThinking('Why does this code return undefined?'), true);
+});
