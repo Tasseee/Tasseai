@@ -35,6 +35,22 @@ test('clip editor exposes timing, title, caption and hashtag changes to the expo
   assert.match(service, /applyCandidateEdit\(candidate, edits\[candidate\.id\]/);
 });
 
+test('coding studio scaffolds Minecraft Paper, Minecraft datapack and Fortnite UEFN projects', () => {
+  const view = read('src/views/CodingView.jsx');
+  assert.ok(view.includes("id: 'minecraft-paper'"));
+  assert.ok(view.includes("id: 'minecraft-datapack'"));
+  assert.ok(view.includes("id: 'fortnite-verse'"));
+  assert.ok(view.includes('io.papermc.paper:paper-api:26.3.build.+'));
+  assert.ok(view.includes('JavaLanguageVersion.of(25)'));
+  assert.ok(view.includes('src/main/resources/plugin.yml'));
+  assert.ok(view.includes('data/tasse/function/load.mcfunction'));
+  assert.ok(view.includes('"min_format": 121'));
+  assert.ok(view.includes('Verse/hello_island_device.verse'));
+  assert.ok(view.includes('class(creative_device)'));
+  assert.ok(view.includes('Build Verse Code'));
+  assert.ok(view.includes('kein vollständiges UEFN-Projekt'));
+});
+
 test('coding templates create reviewable proposals and skip existing project files', () => {
   const view = read('src/views/CodingView.jsx');
   assert.match(view, /const PROJECT_TEMPLATES = \[/);

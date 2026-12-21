@@ -3,7 +3,7 @@
 ## Aktueller Funktionsumfang 0.5.2
 
 - **Chat:** fünf Modi (Schnell, Nachdenken, Deep Research, Coding sowie Cyber & OPSEC), lokale Modellinferenz, automatische Webprüfung bei passenden Faktenfragen, lokaler Gesprächsverlauf und gespeichertes Gedächtnis.
-- **Code-Hilfe:** Projektdateibaum, semantische/lexikalische Suche, Monaco-Editor, Coding-Agent mit Plan, Diff-Vorschlägen, Self-Review, optionalen Tests/Builds und Undo. Änderungen bleiben bis zur Freigabe Vorschläge. Java-Projekte lassen sich zusätzlich als JAR bauen (direkt mit JDK oder über Maven/Gradle); der Build braucht eine Bestätigung.
+- **Code-Hilfe:** Projektdateibaum, semantische/lexikalische Suche, Monaco-Editor, Coding-Agent mit Plan, Diff-Vorschlägen, Self-Review, optionalen Tests/Builds und Undo. Änderungen bleiben bis zur Freigabe Vorschläge. Java-Projekte lassen sich zusätzlich als JAR bauen (direkt mit JDK oder über Maven/Gradle); der Build braucht eine Bestätigung. Game-Dev-Starter für Minecraft Paper-Plugins, Datapacks und Fortnite-UEFN-Verse sind enthalten.
 - **Adaptives Agent-Reasoning:** Tasse AI wählt je nach Aufgabenkomplexität unterschiedliche Tokenbudgets für Planung, Implementierung, Review und Abschlussprüfung. Der Coding-Agent arbeitet mit bis zu zwölf überprüfbaren Planpunkten, hält den Plan während der Tool-Schleife präsent und nutzt unabhängige Architektur-, Test- sowie bei interaktiven Projekten zusätzliche Interaktions-Scouts. Intensive und kritische Aufgaben erhalten eine zweite, separat kontextualisierte Integrationsprüfung.
 - **Bestätigtes Projektlernen:** Review-Erkenntnisse werden erst nach deinem Klick als Lernregel gespeichert. Sie bleiben auf das jeweilige Projekt beschränkt, können bearbeitet oder gelöscht werden und werden späteren Coding-Agent-Läufen als überprüfbare Hinweise beigefügt.
 - **Echte LSP-Anbindung:** Das Coding Studio kann installierte TypeScript-, Python-, Rust-, Go-, C/C++- und Lua-Language-Server über JSON-RPC/stdio verbinden. Monaco erhält Completion, Hover, Definitionen und Diagnosen. Der Serverstart braucht deine Freigabe; automatische Workspace-Edits werden abgelehnt. Die Language-Server werden nicht automatisch mit Tasse AI installiert.
@@ -328,6 +328,12 @@ Der Hauptbereich ist der Chat. Code-Hilfe und Clip Studio werden passend zum jew
 - Neue Dateien können im Explorer vorbereitet werden. Sie erscheinen erst als Änderungsvorschlag und werden wie andere Änderungen nur nach deiner Freigabe angelegt.
 - Im Monaco-Editor erstellt **Strg+S** einen prüfbaren Änderungsvorschlag. **Strg+Umschalt+F** fokussiert die projektweite Suche.
 
+### Game-Dev: Minecraft und Fortnite
+- **Minecraft Paper-Plugin:** Java-/Gradle-Projekt mit plugin.yml, Join-Begrüßung und /tasse-Beispielbefehl. Die Vorlage zielt auf Paper 26.3 und benötigt Java 25 sowie Gradle.
+- **Minecraft-Datapack:** Startprojekt mit pack.mcmeta und einer Load-Funktion für Minecraft Java 26.3. Für andere Versionen muss das Datenpaketformat angepasst werden.
+- **Fortnite UEFN / Verse:** Beispielgerät mit einer im Editor änderbaren Begrüßung. UEFN muss das eigentliche Inselprojekt und die Verse-Datei erstellen; Tasse AI bereitet den Code und die Anleitung vor.
+- Die Vorlagen erscheinen als Dateiänderungsvorschläge. Bestehende Dateien werden übersprungen; du prüfst und bestätigst jede Datei.
+
 ### Code-Hilfe
 - Statt sofort Dateibaum und Editor zu zeigen, fragt die einfache Ansicht zuerst: „Was soll Tasse AI für dich machen?“
 - Beispielaufgaben: Website erstellen, Fehler beheben, Spiel verbessern oder eine neue Funktion einbauen.
@@ -372,7 +378,7 @@ Der Hauptbereich ist der Chat. Code-Hilfe und Clip Studio werden passend zum jew
 - Im TikTok-Postpaket stehen zusätzlich das erkannte Videothema und Profil. TikTok wird weiterhin nicht automatisch veröffentlicht.
 
 ### Code-Hilfe: Vorlagen und Projekt-Verlauf
-- Neue Vorlagen: Website, Mini-Spiel, Portfolio und Dashboard.
+- Neue Vorlagen: Website, Mini-Spiel, Portfolio, Dashboard, Minecraft Paper-Plugin, Minecraft-Datapack und Fortnite-UEFN-/Verse-Gerät.
 - Vorlagen werden zuerst als Dateiänderungsvorschläge erstellt. Jede Datei muss einzeln geprüft und freigegeben werden; vorhandene Dateien werden übersprungen.
 - Jede Übernahme zeigt eine zusätzliche Bestätigung. Bestehende Dateien werden vor dem Schreiben außerhalb des Projekts gesichert und können mit Undo wiederhergestellt werden.
 - Der Projekt-Verlauf speichert lokal gestartete Aufgaben, übernommene Änderungen, Rücknahmen und Vorlagen. Frühere Aufgaben können wieder in das Eingabefeld übernommen werden.
