@@ -229,3 +229,12 @@ test('English questions and creation requests keep their correct intent', async 
   assert.equal(shouldUseDeepThinking('What does `Array.map()` do?'), true);
   assert.equal(shouldUseDeepThinking('Why does this code return undefined?'), true);
 });
+
+ 
+test('English how-to questions are not mistaken for simple explanations', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { inferChatIntent, buildChatIntentGuidance } = await import(moduleUrl);
+  assert.equal(inferChatIntent('How do computers work?'), 'explain');
+  assert.equal(inferChatIntent('How do I build a small website?'), 'how_to');
+  assert.match(buildChatIntentGuidance('Build a small website'), /Erledige den Auftrag direkt/);
+});
