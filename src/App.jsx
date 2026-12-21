@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { markFirstRunComplete, normalizeHealthSnapshot, readLastPage, shouldShowFirstRun } from './utils/app-state.mjs';
-import { Activity, Clapperboard, Code2, Coffee, Files, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
+import { Activity, Coffee, Files, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
 import ChatView from './views/ChatView.jsx';
 import CodingView from './views/CodingView.jsx';
 import ClipStudioView from './views/ClipStudioView.jsx';
@@ -11,29 +11,16 @@ import CommandPalette from './components/CommandPalette.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import IntroSplash from './components/IntroSplash.jsx';
 
-const NAV_GROUPS = [
-  {
-    label: 'ARBEITEN',
-    items: [
-      { id: 'chat', label: 'Chat', description: 'Fragen, Recherche und Dateien', icon: MessageSquare },
-      { id: 'coding', label: 'Coding Studio', description: 'Projekte bearbeiten und testen', icon: Code2 },
-      { id: 'clips', label: 'Clip Studio', description: 'Videos analysieren und schneiden', icon: Clapperboard },
-    ],
-  },
-  {
-    label: 'DATEIEN',
-    items: [
-      { id: 'artifacts', label: 'Artefakte', description: 'Entwürfe, Dokumente und Exporte', icon: Files },
-    ],
-  },
-  {
-    label: 'SYSTEM',
-    items: [
-      { id: 'settings', label: 'Einstellungen', description: 'Modelle, Leistung und Hardware', icon: Settings },
-    ],
-  },
+const NAV_ITEMS = [
+  { id: 'chat', label: 'Chat', description: 'Fragen, Recherche und Dateien', icon: MessageSquare },
+  { id: 'artifacts', label: 'Artefakte', description: 'Entwürfe, Dokumente und Exporte', icon: Files },
+  { id: 'settings', label: 'Einstellungen', description: 'Modelle, Leistung und Hardware', icon: Settings },
 ];
-const NAV_ITEMS = NAV_GROUPS.flatMap(group => group.items);
+const NAV_GROUPS = [
+  { label: 'ASSISTENT', items: [NAV_ITEMS[0]] },
+  { label: 'DATEIEN', items: [NAV_ITEMS[1]] },
+  { label: 'SYSTEM', items: [NAV_ITEMS[2]] },
+];
 
 function getBrowserStorage() {
   try { return window.localStorage; }
@@ -132,7 +119,7 @@ export default function App() {
           <span className="brand-sparkle"><Sparkles size={14}/></span>
         </div>
 
-        <div className="sidebar-nav-heading"><div className="sidebar-label">DEIN ARBEITSBEREICH</div><button className="command-trigger" type="button" onClick={() => setCommandOpen(true)} title="Schnellnavigation · Strg+Umschalt+P" aria-label="Schnellnavigation öffnen"><Search size={14}/></button></div>
+        <div className="sidebar-nav-heading"><div className="sidebar-label">MENÜ</div><button className="command-trigger" type="button" onClick={() => setCommandOpen(true)} title="Schnellnavigation · Strg+Umschalt+P" aria-label="Schnellnavigation öffnen"><Search size={14}/></button></div>
         <nav className="sidebar-navigation" aria-label="Hauptnavigation">
           {NAV_GROUPS.map(group => (
             <section className="nav-section" key={group.label} aria-label={group.label}>
