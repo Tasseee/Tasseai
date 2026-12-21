@@ -69,7 +69,7 @@ jobs:
       - name: Parse Windows PowerShell setup script
         shell: powershell
         run: |
-          $scripts = @('setup\\Setup-TasseAI.ps1', 'setup\\Ensure-ClipTools.ps1')
+          $scripts = @('setup\Setup-TasseAI.ps1', 'setup\Ensure-ClipTools.ps1')
           foreach ($setupScript in $scripts) {
             $tokens = $null
             $parseErrors = $null
