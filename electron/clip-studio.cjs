@@ -2460,6 +2460,7 @@ class ClipStudioService {
         if (pacingFilter) graphParts.push(pacingFilter);
         let finalVideoLabel = '[v]';
         const safeSubtitleFilter = brollDownload ? '' : subtitleFilter;
+        let attemptCameraOverlayApplied = false;
         if (outputProfile) {
           const smartCameraFilter = useCameraLayout
             ? buildStreamerLayoutFilter(job.video, cameraInset, effectFilter, safeSubtitleFilter, zoomPreset, effectiveFrameRate, sourceVideo)
@@ -2469,7 +2470,7 @@ class ClipStudioService {
             safeSubtitleFilter, zoomPreset, effectiveFrameRate, sourceVideo, subjectCenter
           );
           graphParts.push(smartCameraFilter || regularOutputFilter);
-          cameraOverlayApplied = Boolean(smartCameraFilter);
+          attemptCameraOverlayApplied = Boolean(smartCameraFilter);
           smartReframeApplied = Boolean(subjectCenter && !smartCameraFilter);
         } else {
           const filters = [
@@ -2508,7 +2509,7 @@ class ClipStudioService {
         try {
           await run(tools.tools.ffmpeg.path, renderArgs, { cwd: folder, timeout: 3600000 });
           rendered = true;
-          cameraOverlayApplied = Boolean(smartCameraFilter);
+          cameraOverlayApplied = attemptCameraOverlayApplied;
           burnedInSubtitles = useBurnedSubtitles;
         } catch (error) {
           if (useBurnedSubtitles && missingSubtitleFilter(error)) {
