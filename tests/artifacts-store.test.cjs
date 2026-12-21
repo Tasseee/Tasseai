@@ -37,3 +37,49 @@ test('Artefakte begrenzen die Größe und tolerieren beschädigte Speicherdaten'
   storage.setItem(ARTIFACTS_STORAGE_KEY, '{broken');
   assert.deepEqual(listArtifacts(storage), []);
 });
+
+
+test('the 60-item limit refuses a new artefact instead of silently evicting an older one', async () => {
+  const { createArtifact, listArtifacts } = await import('../src/utils/artifacts-store.mjs');
+  const storage = createStorage();
+  const created = [];
+  for (let index = 0; index < 60; index += 1) {
+    created.push(createArtifact('Entwurf ' + index, 'Entwurf ' + index, storage));
+  }
+  const before = listArtifacts(storage).map(item => item.id).sort();
+  assert.throws(() => createArtifact('Der nächste Entwurf', 'Entwurf 61', storage), /maximal 60 Artefakte/);
+  const after = listArtifacts(storage).map(item => item.id).sort();
+  assert.deepEqual(after, before);
+  assert.equal(after.includes(created[0].id), true);
+});
+
+test('storage quota errors do not silently delete older artefacts', async () => {
+  const { createArtifact, listArtifacts } = await import('../src/utils/artifacts-store.mjs');
+  const storage = createStorage();
+  let created = 0;
+  while (created < 60) {
+    try {
+      createArtifact('x'.repeat(100000), 'Großer Entwurf ' + created, storage);
+      created += 1;
+    } catch (error) {
+      assert.match(error.message, /Speicher ist voll/);
+      break;
+    }
+  }
+  const after = listArtifacts(storage);
+  assert.ok(after.length > 1);
+  assert.equal(after.length, created);
+  assert.ok(after.every(item => item.content.length === 100000));
+});
+
+test('artifact editor guards selection, creation, import and deletion when a draft is dirty', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'views', 'ArtifactsView.jsx'), 'utf8');
+  assert.match(source, /function confirmDiscardDraft\(action\)/);
+  assert.match(source, /function selectArtifact\(id\)/);
+  assert.match(source, /!confirmDiscardDraft\('einen neuen Entwurf erstellen'\)/);
+  assert.match(source, /!confirmDiscardDraft\('diesen Entwurf löschen'\)/);
+  assert.match(source, /!confirmDiscardDraft\('CSV-Dateien importieren'\)/);
+  assert.match(source, /onClick=\{\(\) => selectArtifact\(item\.id\)\}/);
+});

@@ -94,3 +94,15 @@ test('chat exposes Schnell, Nachdenken, Deep Research and Coding modes with expl
   assert.match(main, /mode === 'research'\s*\?/);
   assert.match(chatView, /tasse\.context/);
 });
+
+
+test('Electron navigation only permits the exact packaged file or configured local dev origin', () => {
+  const policy = fs.readFileSync(path.join(root, 'electron', 'navigation-policy.cjs'), 'utf8');
+  assert.match(main, /const \{ isAllowedAppNavigation \} = require\('\.\/navigation-policy\.cjs'\)/);
+  assert.match(main, /isAllowedAppNavigation\(url,/);
+  assert.match(main, /on\('will-redirect', guardAppNavigation\)/);
+  assert.doesNotMatch(main, /url\.startsWith\('file:\/\/'\)/);
+  assert.doesNotMatch(main, /url\.startsWith\('http:\/\/127\.0\.0\.1:5173'\)/);
+  assert.match(policy, /candidate\.origin === devServer\.origin/);
+  assert.match(policy, /fileURLToPath\(candidate\)/);
+});

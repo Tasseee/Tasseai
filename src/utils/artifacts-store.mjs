@@ -15,22 +15,22 @@ function readRaw(storage) {
     const value = JSON.parse(target.getItem(ARTIFACTS_STORAGE_KEY) || '[]');
     if (!Array.isArray(value)) return [];
     return value.filter(item => item && typeof item.id === 'string'
-      && typeof item.title === 'string' && typeof item.content === 'string').slice(0, MAX_ARTIFACTS);
+      && typeof item.title === 'string' && typeof item.content === 'string');
   } catch { return []; }
 }
 function writeRaw(items, storage) {
   const target = getStorage(storage);
   if (!target) throw new Error('Der lokale Artefaktspeicher ist nicht verfügbar.');
-  const limited = items.slice(0, MAX_ARTIFACTS);
-  let serialized = JSON.stringify(limited);
-  while (serialized.length > MAX_STORAGE_LENGTH && limited.length > 1) {
-    limited.pop();
-    serialized = JSON.stringify(limited);
+  if (items.length > MAX_ARTIFACTS) {
+    throw new Error(`Es können maximal ${MAX_ARTIFACTS} Artefakte gespeichert werden. Lösche einen Eintrag, bevor du einen neuen erstellst.`);
   }
-  if (serialized.length > MAX_STORAGE_LENGTH) throw new Error('Der Artefaktspeicher ist voll. Lösche ältere Einträge.');
+  const serialized = JSON.stringify(items);
+  if (serialized.length > MAX_STORAGE_LENGTH) {
+    throw new Error('Der lokale Artefaktspeicher ist voll. Lösche alte oder große Entwürfe, bevor du weiter speicherst.');
+  }
   try { target.setItem(ARTIFACTS_STORAGE_KEY, serialized); }
-  catch { throw new Error('Der Artefaktspeicher ist voll oder gesperrt. Lösche ältere Einträge und versuche es erneut.'); }
-  return limited;
+  catch { throw new Error('Der Artefaktspeicher ist voll oder gesperrt. Lösche alte oder große Entwürfe und versuche es erneut.'); }
+  return items;
 }
 function makeTitle(content) {
   const text = String(content || '');
@@ -50,6 +50,9 @@ export function createArtifact(content = '', title = '', storage) {
   const value = String(content);
   if (value.length > MAX_CONTENT_LENGTH) throw new Error('Das Artefakt ist zu groß für den lokalen Arbeitsbereich.');
   const existing = readRaw(storage);
+  if (existing.length >= MAX_ARTIFACTS) {
+    throw new Error(`Es können maximal ${MAX_ARTIFACTS} Artefakte gespeichert werden. Lösche einen Eintrag, bevor du einen neuen erstellst.`);
+  }
   const now = nextArtifactTimestamp(existing);
   const id = globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function'
     ? globalThis.crypto.randomUUID() : 'artifact-' + now + '-' + Math.floor(Math.random() * 1000000000);

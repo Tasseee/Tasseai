@@ -41,7 +41,17 @@ export default function ArtifactsView() {
     setError('');
   }, [selectedId]);
 
+  function confirmDiscardDraft(action) {
+    if (!dirty) return true;
+    return window.confirm(`Du hast ungespeicherte Änderungen. Möchtest du sie verwerfen und ${action}?`);
+  }
+  function selectArtifact(id) {
+    if (id === selectedId || !confirmDiscardDraft('einen anderen Entwurf öffnen')) return;
+    setSelectedId(id);
+  }
+
   function createNew() {
+    if (!confirmDiscardDraft('einen neuen Entwurf erstellen')) return;
     try {
       const item = createArtifact('# Neuer Entwurf\n\nBeginne hier mit deinem Inhalt.', 'Neuer Entwurf');
       refresh();
@@ -61,12 +71,13 @@ export default function ArtifactsView() {
     } catch (reason) { setError(reason.message || 'Änderungen konnten nicht gespeichert werden.'); }
   }
   function remove() {
-    if (!selected || !window.confirm('Dieses Artefakt wirklich löschen?')) return;
+    if (!selected || !confirmDiscardDraft('diesen Entwurf löschen') || !window.confirm('Dieses Artefakt wirklich löschen?')) return;
     deleteArtifact(selected.id);
     refresh();
     setNotice('Artefakt gelöscht.');
   }
   async function importCsv() {
+    if (!confirmDiscardDraft('CSV-Dateien importieren')) return;
     setImporting(true);
     setError('');
     setNotice('');
@@ -118,7 +129,7 @@ export default function ArtifactsView() {
     <div className="artifacts-workspace">
       <aside className="artifacts-library">
         <div className="artifacts-library-heading"><strong>Gespeicherte Artefakte</strong><span>{items.length}</span></div>
-        {items.length ? <div className="artifacts-list">{items.map(item => <button type="button" key={item.id} className={'artifact-list-item' + (item.id === selectedId ? ' active' : '')} onClick={() => setSelectedId(item.id)}>
+        {items.length ? <div className="artifacts-list">{items.map(item => <button type="button" key={item.id} className={'artifact-list-item' + (item.id === selectedId ? ' active' : '')} onClick={() => selectArtifact(item.id)}>
           <FileText size={15}/><span><strong>{item.title}</strong><small>{new Date(item.updatedAt).toLocaleDateString('de-DE')} · {item.content.length.toLocaleString('de-DE')} Zeichen</small></span>
         </button>)}</div> : <div className="artifacts-empty-library"><Files size={24}/><p>Noch keine Artefakte gespeichert.</p><small>Speichere eine Chat-Antwort über „In Artefakten speichern“.</small></div>}
       </aside>

@@ -12,6 +12,7 @@ const { YoutApiClient } = require('./yout-download.cjs');
 const { saveAssistantArtifact } = require('./artifacts.cjs');
 const { saveArtifactExport } = require('./document-export.cjs');
 const { readChatFile } = require('./file-import.cjs');
+const { isAllowedAppNavigation } = require('./navigation-policy.cjs');
 
 let mainWindow;
 let disposeIpc = () => {};
@@ -870,12 +871,15 @@ async function createWindow() {
     if (/^https:\/\//i.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    const allowed = process.env.TASSE_DEV_SERVER
-      ? url.startsWith('http://127.0.0.1:5173')
-      : url.startsWith('file://');
+  const guardAppNavigation = (event, url) => {
+    const allowed = isAllowedAppNavigation(url, {
+      devServerUrl: process.env.TASSE_DEV_SERVER || '',
+      appFilePath: path.join(__dirname, '..', 'dist', 'index.html'),
+    });
     if (!allowed) event.preventDefault();
-  });
+  };
+  mainWindow.webContents.on('will-navigate', guardAppNavigation);
+  mainWindow.webContents.on('will-redirect', guardAppNavigation);
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return;
     void showStartupError(
