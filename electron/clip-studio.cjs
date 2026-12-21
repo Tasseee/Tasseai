@@ -575,7 +575,7 @@ function buildCanvasFilter(width, height, framing = 'blur', effects = '', subtit
     return source + 'scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + w + ':' + h + ':(ow-iw)/2:(oh-ih)/2:color=black,setsar=1' + suffix;
   }
   return source + 'split=2[canvas_bg][canvas_fg];' +
-    '[canvas_bg]scale=' + w + ':' + h + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h + ',boxblur=luma_radius=22:luma_power=2:chroma_radius=22:chroma_power=2[bg];' +
+    '[canvas_bg]scale=' + w + ':' + h + ':force_original_aspect_ratio=increase:force_divisible_by=2,crop=' + w + ':' + h + ',boxblur=luma_radius=22:luma_power=12:chroma_radius=22:chroma_power=12[bg];' +
     '[canvas_fg]scale=' + w + ':' + h + ':force_original_aspect_ratio=decrease:force_divisible_by=2[fg];' +
     '[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1' + (finish ? ',' + finish : '') + '[v]';
 }
@@ -587,7 +587,7 @@ function buildStreamerLayoutFilter(video, inset, effects = '', subtitleFilter = 
   const motionFilter = buildMotionFilter(1080, 1920, motionPreset, frameRate);
   const filters = [
     source + 'split=3[clip_bg][clip_main][clip_cam]',
-    '[clip_bg]scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=luma_radius=20:luma_power=2:chroma_radius=20:chroma_power=2[bg]',
+    '[clip_bg]scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:1920,boxblur=luma_radius=20:luma_power=10:chroma_radius=20:chroma_power=10[bg]',
     '[clip_main]delogo=x=' + x + ':y=' + y + ':w=' + width + ':h=' + height + ':show=0,scale=1080:1200:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1200:(ow-iw)/2:(oh-ih)/2:color=black[main]',
     '[clip_cam]crop=w=' + width + ':h=' + height + ':x=' + x + ':y=' + y + ',scale=920:560:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=920:560:(ow-iw)/2:(oh-ih)/2:color=black[cam]',
     '[bg][main]overlay=0:100[base]',
