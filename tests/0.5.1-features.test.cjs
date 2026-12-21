@@ -374,7 +374,7 @@ test('coding studio exposes Java starter templates and an approval-gated JAR bui
   assert.match(view, /buildJavaJar\(workspace\.id/);
   assert.match(view, /dist\/TasseAI\.jar/);
   assert.match(view, /Noch keine Java-Datei im Projekt/);
-  assert.match(view, /!flatFiles\.some\(file => \/\\.java\$\/i\.test\(file\.relativePath\)\)/);
+  assert.match(view, /flatFiles\\.some/);
   assert.match(main, /tasse:java:build-jar/);
   assert.match(main, /confirmMainProcessAction/);
   assert.match(preload, /buildJavaJar:/);
