@@ -76,7 +76,7 @@ export function buildChatIntentGuidance(message, history = []) {
   return `\n\nAKTUELLE ANFRAGE – DIREKT BEARBEITEN:\n${shared}\nFolge der konkreten Formulierung und dem Gesprächskontext. Erfinde keine zusätzliche Aufgabe.`;
 }
 
-const WELLBEING_CHECK_IN = /^(?:(?:hi|hallo|hey|moin|servus|hello)[,!\s]+)?(?:wie geht(?:\s+es|['’]?s)?(?:\s+dir|\s+bei dir)?|wie läuft(?:\s+es|['’]?s)?(?:\s+bei dir)?|alles gut(?:\s+bei dir)?|was machst du(?:\s+gerade)?|bist du (?:da|online)|how are you(?: doing)?|are you there)[.!?…\s]*$/i;
+const WELLBEING_CHECK_IN = /^(?:(?:hi|hallo|hey|moin|servus|hello)[,!\s]+)?(?:wie geht(?:\s+es|['’]?s)?(?:\s+dir|\s+bei dir)?|wie läuft(?:\s+es|['’]?s)?(?:\s+bei dir)?|alles gut(?:\s+bei dir)?|was machst du(?:\s+gerade)?|how are you(?: doing)?)[.!?…\s]*$/i;
 const SMALL_TALK = /^(?:(?:hi|hallo|hey|moin|servus|hello)[,!\s]+)?(?:danke(?:\s+(?:dir|schön|schoen))?|vielen dank|thx|thanks|thank you|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|tschuess|ciao|bye|goodbye|wie geht(?:\s+es|['’]?s)?(?:\s+dir|\s+bei dir)?|wie läuft(?:\s+es|['’]?s)?(?:\s+bei dir)?|alles gut(?:\s+bei dir)?|was machst du(?:\s+gerade)?|bist du (?:da|online)|how are you(?: doing)?|are you there)[.!?\s…]*$/i;
 const INSTANT_GREETING = /^(?:hi|hallo|hey|moin|servus|hello|guten morgen|guten tag|guten abend|good morning|good afternoon|good evening)(?:\s+tasse(?:\s+ai)?)?[.!?…]*$/i;
 const INSTANT_THANKS = /^(?:danke(?:\s+(?:dir|schön|schoen))?|vielen dank|thx|thanks|thank you)[.!?…]*$/i;
