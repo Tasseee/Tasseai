@@ -1125,6 +1125,7 @@ class OllamaService {
     let toolCallCount = 0;
     let streamedCharacters = 0;
     const usageTotals = createOllamaUsage();
+    const deltaBatcher = createStreamDeltaBatcher(onDelta, { intervalMs: 32, maxChars: 384 });
     const actionResults = [];
     const rememberSource = source => {
       const url = typeof source.url === 'string' ? source.url : '';
@@ -1279,7 +1280,7 @@ class OllamaService {
               streamedCharacters += piece.length;
               roundContent += piece;
               if (streamedCharacters > 500000) throw new Error('Antwort überschreitet das Größenlimit.');
-              onDelta(piece);
+              deltaBatcher.push(piece);
             }
             collectCalls(message.tool_calls);
           }
@@ -1295,11 +1296,12 @@ class OllamaService {
             streamedCharacters += piece.length;
             roundContent += piece;
             if (streamedCharacters > 500000) throw new Error('Antwort überschreitet das Größenlimit.');
-            onDelta(piece);
+            deltaBatcher.push(piece);
           }
           collectCalls(message.tool_calls);
         }
       } finally {
+        deltaBatcher.flush();
         reader.releaseLock();
       }
 
