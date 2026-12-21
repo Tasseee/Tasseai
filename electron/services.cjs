@@ -3,6 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { createOllamaUsage, addOllamaRoundUsage, finalizeOllamaUsage } = require('./ollama-metrics.cjs');
+const { createStreamDeltaBatcher } = require('./stream-delta-batcher.cjs');
 
 const OLLAMA_BASE = 'http://127.0.0.1:11434';
 const MAX_FILE_BYTES = 512 * 1024;
@@ -898,6 +899,7 @@ class OllamaService {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     const usage = createOllamaUsage();
+    const deltaBatcher = createStreamDeltaBatcher(onDelta, { intervalMs: 32, maxChars: 384 });
     let buffer = '';
     let total = 0;
     const consumeLine = line => {
@@ -909,7 +911,7 @@ class OllamaService {
       if (piece) {
         total += piece.length;
         if (total > 500000) throw new Error('Antwort überschreitet das Größenlimit.');
-        onDelta(piece);
+        deltaBatcher.push(piece);
       }
     };
     try {
@@ -926,6 +928,7 @@ class OllamaService {
       buffer += decoder.decode();
       if (buffer.trim()) consumeLine(buffer.trim());
     } finally {
+      deltaBatcher.flush();
       reader.releaseLock();
     }
     return { usage: finalizeOllamaUsage(usage) };
