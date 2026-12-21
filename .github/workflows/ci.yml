@@ -22,10 +22,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Set up Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Install dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Run unit tests
         run: npm test
+      - name: Build and launch a real Java JAR
+        run: npm run test:java:smoke
       - name: Build renderer
         run: npm run build
       - name: Check Node syntax
@@ -44,8 +51,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Set up Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Install dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Build and launch a real Java JAR
+        run: npm run test:java:smoke
       - name: Install FFmpeg
         shell: pwsh
         run: |

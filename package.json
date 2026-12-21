@@ -15,7 +15,8 @@
     "package:win": "npm run build && electron-builder --win nsis",
     "prestart": "node scripts/ensure-electron.mjs",
     "ensure:electron": "node scripts/ensure-electron.mjs",
-    "test:clip:windows": "node scripts/windows-clip-smoke.cjs"
+    "test:clip:windows": "node scripts/windows-clip-smoke.cjs",
+    "test:java:smoke": "node scripts/java-build-smoke.cjs"
   },
   "dependencies": {
     "@monaco-editor/react": "4.7.0",
