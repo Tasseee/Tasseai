@@ -22,7 +22,7 @@ export function isExploratoryInterest(message, history = []) {
   return UNCERTAIN_FOLLOW_UP.test(text) || /^[\p{L}\p{N}][\p{L}\p{N}\s'’-]{0,79}$/u.test(text);
 }
 
-const EXPLICIT_HOW_TO = /^(?:how\\s+(?:do|can|should)\\s+i\\b|how\\s+to\\b|wie\\s+(?:kann|soll|muss)\\s+ich\\b)/i;
+const EXPLICIT_HOW_TO = /^(?:how\s+(?:do|can|should)\s+i\b|how\s+to\b|wie\s+(?:kann|soll|muss)\s+ich\b)/i;
 
 const CREATION_ACTION = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|start\w*|setz\w*\s+(?:auf|ein)|mach\w*|programmier\w*|entwickl\w*|schreib\w*|generier\w*|deploy\w*|create|build|implement|develop|generate|write)\b/i;
 
