@@ -78,3 +78,17 @@ test('completeJson reports exact Ollama usage for non-streaming agent calls', as
   assert.equal(reported.outputTokensPerSecond, 30);
   assert.equal(reported.rounds, 1);
 });
+
+
+test('completeJson defaults to the larger chat context and output allowance', async () => {
+  const { OllamaService } = require('../electron/services.cjs');
+  const service = Object.create(OllamaService.prototype);
+  let requestBody = null;
+  service.request = async (_url, body) => {
+    requestBody = body;
+    return { json: async () => ({ done: true, message: { content: '{"ok":true}' } }) };
+  };
+  await service.completeJson('qwen3:4b', [{ role: 'user', content: 'Test' }], undefined, undefined, { type: 'object' }, {});
+  assert.equal(requestBody.options.num_ctx, 8192);
+  assert.equal(requestBody.options.num_predict, 8192);
+});

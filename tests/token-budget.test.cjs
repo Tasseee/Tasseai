@@ -21,10 +21,9 @@ test('komplexe Coding-Aufträge bekommen mehr Tokens und Schritte als kurze Frag
 });
 test('das eingestellte Maximum wird niemals überschritten', () => {
   assert.equal(estimateAdaptiveTokenBudget({ prompt: 'Erstelle ein komplexes Spiel mit vielen Funktionen', mode: 'coding', workflow: 'agent', maximum: 2048 }), 2048);
-  assert.equal(normalizeTokenCeiling(999999), 32768);
+  assert.equal(normalizeTokenCeiling(999999), 65536);
   assert.equal(normalizeTokenCeiling(100), 256);
   assert.equal(normalizeTokenCeiling('kaputt'), 16384);
-  assert.equal(normalizeTokenCeiling(999999), 65536);
 });
 test('kurz-Anweisung reduziert auch bei komplexem Thema das Budget', () => {
   assert.ok(estimateAdaptiveTokenBudget({ prompt: 'Erkläre kurz und knapp, wie ein komplexer Game-Loop funktioniert.', mode: 'think', maximum: 8192 }) <= 768);

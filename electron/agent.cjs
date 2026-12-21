@@ -248,7 +248,7 @@ class AgentService {
     this.terminalProposals = new Map();
   }
 
-  start({ workspaceId, task, model = 'qwen3:4b', contextLength = 4096, maxTokens = 8192, maxSteps = MAX_STEPS, maxDurationMs = MAX_DURATION_MS, autoRunChecks = false, projectMemory = [], enableSubagents = true }, emit) {
+  start({ workspaceId, task, model = 'qwen3:4b', contextLength = 8192, maxTokens = 8192, maxSteps = MAX_STEPS, maxDurationMs = MAX_DURATION_MS, autoRunChecks = false, projectMemory = [], enableSubagents = true }, emit) {
     if (typeof task !== 'string' || !task.trim() || task.length > 20000) throw new Error('Bitte gib eine Aufgabe mit maximal 20.000 Zeichen ein.');
     if (typeof emit !== 'function') throw new Error('Agent-Ereignisziel ist ungültig.');
     this.workspaces.get(workspaceId);
