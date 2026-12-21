@@ -2,7 +2,7 @@ const { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, sh
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
-const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS, validatePcCommand, requiresExplicitPcCommandApproval, validateDesktopAutomationRequest, requiresExplicitDesktopApproval, selectPcActionHandler, executeDesktopAutomation, executePcCommand } = require('./services.cjs');
+const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS, validatePcCommand, requiresExplicitPcCommandApproval, validateDesktopAutomationRequest, requiresExplicitDesktopApproval, selectPcActionHandler, executeDesktopAutomation, executePcCommand, modelSupportsThinking } = require('./services.cjs');
 const { AgentService } = require('./agent.cjs');
 const { LspService } = require('./lsp.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
@@ -410,7 +410,19 @@ function registerIpc() {
     const id = cryptoId(); const controller = new AbortController(); activeChats.set(id, controller);
     const opts = { model, mode, contextLength: Number(input.contextLength) || 4096, thinking: mode !== 'fast' || input.thinking === true, maxTokens: Math.max(256, Math.min(32768, Number(input.maxTokens) || (mode === 'research' || mode === 'security' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 8192 : 1536))), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
     const onDelta = delta => send('tasse:chat:event', { type: 'delta', id, delta });
-    if (mode === 'think') send('tasse:chat:event', { type: 'progress', id, progress: { stage: 'thinking', message: 'Tasse AI denkt über die Frage nach …' } });
+    const usesNativeThinking = opts.thinking && modelSupportsThinking(model);
+    if (mode !== 'research' && !autoResearch) {
+      send('tasse:chat:event', {
+        type: 'progress',
+        id,
+        progress: {
+          stage: usesNativeThinking ? 'thinking' : 'preparing',
+          message: usesNativeThinking
+            ? 'Tasse AI denkt die Antwort im Hintergrund durch …'
+            : 'Tasse AI bereitet die Antwort vor …',
+        },
+      });
+    }
     const onProgress = progress => send('tasse:chat:event', { type: 'progress', id, progress });
     const desktopActionHandler = selectPcActionHandler(pcActionsRequested, executeDesktopTool);
     const operation = pcActionsRequested
