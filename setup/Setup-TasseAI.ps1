@@ -1,4 +1,4 @@
-﻿# Tasse AI – One-click Windows setup / repair
+# Tasse AI – One-click Windows setup / repair
 # Runs in the current user's account. No permanent administrator rights required.
 # Ollama installer is downloaded from official Ollama/GitHub release sources and
 # Authenticode-verified before execution.
@@ -32,11 +32,101 @@ New-Item -ItemType Directory -Force -Path $ToolsRoot, $DownloadsRoot, $LogsRoot 
 $LogFile = Join-Path $LogsRoot ("setup-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 try { Start-Transcript -Path $LogFile -Append | Out-Null } catch { }
 
-function Write-Step([string]$Message) {
-  Write-Host "`n[ TASSE AI ] $Message" -ForegroundColor Cyan
+$script:SetupPhase = 0
+
+function Write-TasseHeader {
+  Clear-Host
+  Write-Host ''
+  Write-Host '  ╔══════════════════════════════════════════════════════════════════════╗' -ForegroundColor DarkCyan
+  Write-Host '  ║                                                                      ║' -ForegroundColor DarkCyan
+  Write-Host '  ║   T A S S E   A I                                      BOOT SEQUENCE ║' -ForegroundColor Magenta
+  Write-Host '  ║   LOCAL AI WORKSTATION  /  WINDOWS 11                               ║' -ForegroundColor White
+  Write-Host '  ║                                                                      ║' -ForegroundColor DarkCyan
+  Write-Host '  ╚══════════════════════════════════════════════════════════════════════╝' -ForegroundColor DarkCyan
+  Write-Host ''
+  Write-Host '   CHECK  →  DOWNLOAD  →  VERIFY  →  INSTALL  →  LAUNCH' -ForegroundColor Cyan
+  Write-Host '   Nur fehlende Komponenten werden geladen. Vorhandene Installationen bleiben erhalten.' -ForegroundColor Gray
+  Write-Host '   Modell und ausführbare Downloads werden vor der Verwendung geprüft.' -ForegroundColor Gray
+  Write-Host ''
 }
-function Write-Info([string]$Message) { Write-Host "  $Message" -ForegroundColor Gray }
-function Write-Warn([string]$Message) { Write-Host "  WARNUNG: $Message" -ForegroundColor Yellow }
+
+function Write-Step([string]$Message) {
+  $script:SetupPhase++
+  Write-Host ''
+  Write-Host ('  ┌─ PHASE {0:00} ─────────────────────────────────────────────────────────' -f $script:SetupPhase) -ForegroundColor DarkCyan
+  Write-Host ('  │  ' + $Message) -ForegroundColor Cyan
+  Write-Host '  └───────────────────────────────────────────────────────────────────────' -ForegroundColor DarkCyan
+}
+function Write-Info([string]$Message) { Write-Host ('     › ' + $Message) -ForegroundColor Gray }
+function Write-Warn([string]$Message) { Write-Host ('     ! ' + $Message) -ForegroundColor Yellow }
+
+function Invoke-TasseDownload {
+  param(
+    [Parameter(Mandatory=$true)][string]$Uri,
+    [Parameter(Mandatory=$true)][string]$Destination,
+    [Parameter(Mandatory=$true)][string]$Label,
+    [int]$TimeoutSec = 900
+  )
+
+  $request = [System.Net.HttpWebRequest]::Create($Uri)
+  $request.Method = 'GET'
+  $request.UserAgent = ('TasseAI-Setup/{0}' -f $SetupVersion)
+  $request.AllowAutoRedirect = $true
+  $request.Timeout = [int]([Math]::Min([int]::MaxValue, [long]$TimeoutSec * 1000))
+  $request.ReadWriteTimeout = 600000
+  $response = $null
+  $inputStream = $null
+  $outputStream = $null
+  $downloaded = 0L
+  $totalBytes = 0L
+  $lastPercent = -1
+  $lastUpdate = [DateTime]::UtcNow
+  $timer = [System.Diagnostics.Stopwatch]::StartNew()
+
+  try {
+    $response = $request.GetResponse()
+    $totalBytes = [long]$response.ContentLength
+    $inputStream = $response.GetResponseStream()
+    $outputStream = [System.IO.File]::Open($Destination, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    $buffer = New-Object byte[] (1024 * 1024)
+
+    while (($read = $inputStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+      $outputStream.Write($buffer, 0, $read)
+      $downloaded += $read
+
+      if ($totalBytes -gt 0) {
+        $percent = [int][Math]::Min(100, [Math]::Floor(($downloaded / [double]$totalBytes) * 100))
+        if ($percent -ne $lastPercent) {
+          $rate = ($downloaded / 1MB) / [Math]::Max(0.1, $timer.Elapsed.TotalSeconds)
+          $status = ('{0}%  ·  {1:N0}/{2:N0} MB  ·  {3:N1} MB/s' -f $percent, ($downloaded / 1MB), ($totalBytes / 1MB), $rate)
+          Write-Progress -Id 2 -Activity ('TASSE AI  /  ' + $Label) -Status $status -PercentComplete $percent
+          $lastPercent = $percent
+        }
+      } elseif (([DateTime]::UtcNow - $lastUpdate).TotalSeconds -ge 2) {
+        $rate = ($downloaded / 1MB) / [Math]::Max(0.1, $timer.Elapsed.TotalSeconds)
+        Write-Progress -Id 2 -Activity ('TASSE AI  /  ' + $Label) -Status ('{0:N0} MB empfangen  ·  {1:N1} MB/s' -f ($downloaded / 1MB), $rate) -PercentComplete 0
+        $lastUpdate = [DateTime]::UtcNow
+      }
+    }
+
+    $outputStream.Flush()
+    if ($totalBytes -gt 0 -and $downloaded -ne $totalBytes) {
+      throw ('Download unvollständig: {0:N0} von {1:N0} Bytes empfangen.' -f $downloaded, $totalBytes)
+    }
+  } catch {
+    Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+    throw ('{0}: {1}' -f $Label, $_.Exception.Message)
+  } finally {
+    Write-Progress -Id 2 -Activity ('TASSE AI  /  ' + $Label) -Completed
+    $timer.Stop()
+    if ($outputStream) { $outputStream.Dispose() }
+    if ($inputStream) { $inputStream.Dispose() }
+    if ($response) { $response.Dispose() }
+  }
+
+  Write-Info ('{0} empfangen: {1:N1} MB.' -f $Label, ($downloaded / 1MB))
+}
+
 function Fail([string]$Message) { throw $Message }
 
 function Get-OllamaVersion([string]$Exe) {
@@ -231,7 +321,7 @@ function Install-OrUpdateOllama {
   Write-Step 'Installiere bzw. aktualisiere Ollama auf die aktuelle stabile Windows-Version …'
   $installer = Join-Path $DownloadsRoot 'OllamaSetup.exe'
   $downloadUrl = if ($latest -and $latest.Url) { $latest.Url } else { $OllamaOfficialDownload }
-  Invoke-WebRequest -Uri $downloadUrl -OutFile $installer -UseBasicParsing -TimeoutSec 900
+  Invoke-TasseDownload -Uri $downloadUrl -Destination $installer -Label 'Ollama-Installer' -TimeoutSec 900
   if (!(Test-Path -LiteralPath $installer) -or (Get-Item -LiteralPath $installer).Length -lt 10MB) {
     Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
     Fail 'Der Ollama-Installer wurde unvollständig heruntergeladen.'
@@ -341,7 +431,7 @@ function Download-QwenGGUF {
       if ($totalBytes -gt 0) {
         $percent = [int][Math]::Min(100, [Math]::Floor(($downloaded / [double]$totalBytes) * 100))
         if ($percent -ne $lastPercent -and ($percent -ge $lastPercent + 1)) {
-          Write-Progress -Activity 'Lade Qwen3 4B' -Status ("{0}% · {1:N0} / {2:N0} MB" -f $percent, ($downloaded / 1MB), ($totalBytes / 1MB)) -PercentComplete $percent
+          Write-Progress -Id 2 -Activity 'TASSE AI  /  Qwen3 Local Model' -Status ("{0}% · {1:N0} / {2:N0} MB" -f $percent, ($downloaded / 1MB), ($totalBytes / 1MB)) -PercentComplete $percent
           $lastPercent = $percent
         }
       } elseif (([DateTime]::UtcNow - $lastUpdate).TotalSeconds -ge 5) {
@@ -363,7 +453,7 @@ function Download-QwenGGUF {
     }
     Fail ("Der GGUF-Download ist fehlgeschlagen: {0}. Ein begonnener Download bleibt für den nächsten Start erhalten." -f $detail)
   } finally {
-    Write-Progress -Activity 'Lade Qwen3 4B' -Completed
+    Write-Progress -Id 2 -Activity 'TASSE AI  /  Qwen3 Local Model' -Completed
     if ($outputStream) { $outputStream.Dispose() }
     if ($inputStream) { $inputStream.Dispose() }
     if ($response) { $response.Dispose() }
@@ -429,12 +519,9 @@ PARAMETER num_predict 4096
 }
 
 try {
-  Write-Host ''
-  Write-Host '  T A S S E   A I' -ForegroundColor Magenta
-  Write-Host '  Ein-Klick-Einrichtung und Start für Windows 11' -ForegroundColor White
-  Write-Host '  Lokales Qwen-GGUF-Modell – keine Ollama-Registry – keine Cloud-KI-APIs' -ForegroundColor Gray
-  Write-Host '  Electron wird vor dem Fensterstart geprüft; Windows-Software-Rendering verhindert schwarze Fenster.' -ForegroundColor Gray
-  Write-Host ("  Logdatei: {0}" -f $LogFile) -ForegroundColor DarkGray
+  Write-TasseHeader
+  Write-Info ("Setup-Protokoll: {0}" -f $LogFile)
+  Write-Info 'Sicherheit: offizielle Quellen, Signatur-/SHA-256-Prüfungen und lokale Modellablage.'
 
   if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { Fail 'Dieses Setup ist nur für Windows vorgesehen.' }
   if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { Fail 'Dieses Paket erwartet Windows x64. Die erkannte Architektur ist nicht AMD64.' }
@@ -458,8 +545,8 @@ try {
     Write-Step "Lade offizielles Node.js $NodeVersion (LTS) …"
     $zipPath = Join-Path $DownloadsRoot $NodeZipName
     $checksPath = Join-Path $DownloadsRoot 'SHASUMS256.txt'
-    Invoke-WebRequest -Uri $NodeZipUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 900
-    Invoke-WebRequest -Uri $NodeChecksumsUrl -OutFile $checksPath -UseBasicParsing -TimeoutSec 120
+    Invoke-TasseDownload -Uri $NodeZipUrl -Destination $zipPath -Label 'Node.js Runtime' -TimeoutSec 900
+    Invoke-TasseDownload -Uri $NodeChecksumsUrl -Destination $checksPath -Label 'Node.js SHA-256-Liste' -TimeoutSec 120
     $matchLine = Get-Content -LiteralPath $checksPath | Where-Object { $_ -match "\s+$([regex]::Escape($NodeZipName))$" } | Select-Object -First 1
     if (!$matchLine) { Fail 'Node.js-Prüfsumme wurde nicht gefunden. Download wurde nicht installiert.' }
     $expectedHash = (($matchLine -split '\s+')[0]).ToLowerInvariant()
@@ -569,9 +656,11 @@ try {
 }
 catch {
   Write-Host ''
-  Write-Host 'EINRICHTUNG NICHT ABGESCHLOSSEN' -ForegroundColor Red
-  Write-Host $_.Exception.Message -ForegroundColor Yellow
-  Write-Host ("Logdatei: {0}" -f $LogFile) -ForegroundColor Gray
+  Write-Host '  ╔══════════════════════════════════════════════════════════════════════╗' -ForegroundColor Red
+  Write-Host '  ║  SETUP NICHT ABGESCHLOSSEN                                           ║' -ForegroundColor Red
+  Write-Host '  ╚══════════════════════════════════════════════════════════════════════╝' -ForegroundColor Red
+  Write-Host ('     ' + $_.Exception.Message) -ForegroundColor Yellow
+  Write-Host ("     Logdatei: {0}" -f $LogFile) -ForegroundColor Gray
   try { Stop-Transcript | Out-Null } catch { }
   try { Add-Content -LiteralPath $LogFile -Value ("`nFATAL: " + $_.Exception.ToString()) -Encoding UTF8 } catch { }
   exit 1
