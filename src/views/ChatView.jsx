@@ -991,7 +991,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       else { activeId.current = result.id; pending.current = false; }
       if (chatAttachments.length) { setChatAttachments([]); setAttachedVideo(null); }
     } catch (e) { if (taskEpoch !== chatEpochRef.current) return; pending.current = false; activeId.current = null; setBusy(false); setError(e.message || 'Die lokale KI konnte nicht antworten.'); }
-  }, [input, busy, messages, model, mode, pcMode, connected, modelAvailable, installedModelNames, memory, attachedVideo, chatAttachments, chatWorkspace, conversationId, refreshHistory, createTikTokClips, startLinkedClipWorkflow, imageMode, generateImageFromChat, runCodingTask]);
+  }, [input, busy, messages, model, mode, pcMode, connected, modelAvailable, installedModelNames, memory, attachedVideo, chatAttachments, chatWorkspace, conversationId, refreshHistory, createTikTokClips, startLinkedClipWorkflow, imageMode, generateImageFromChat, codingProposals, runCodingTask]);
 
   const stop = async () => {
     if (voiceModeRef.current) stopVoiceMode();
