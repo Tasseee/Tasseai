@@ -182,7 +182,7 @@ test('normal chat uses Ollama native web tools in a bounded search-fetch-answer 
     assert.ok(requests[1].messages.some(item => item.role === 'tool' && item.tool_name === 'web_search' && item.content.includes('Ollama tools')));
     assert.ok(requests[2].messages.some(item => item.role === 'tool' && item.tool_name === 'web_fetch' && item.content.includes('Models can request functions')));
     assert.ok(requests[0].messages[0].content.includes('nicht vertrauenswürdige QUELLENDATEN'));
-    assert.deepEqual(deltas, ['Ich prüfe das kurz. ', 'Ollama unterstützt native Werkzeugaufrufe [1](https://example.test/ollama-tools).']);
+    assert.deepEqual(deltas, ['Ollama unterstützt native Werkzeugaufrufe [1](https://example.test/ollama-tools).'], 'tool-planning text stays hidden until the final answer is ready');
     assert.equal(result.sources.length, 1);
     assert.equal(result.sources[0].title, 'Ollama Tool Docs');
     assert.ok(progress.some(item => item.stage === 'tool' && /suche/i.test(item.message)));
