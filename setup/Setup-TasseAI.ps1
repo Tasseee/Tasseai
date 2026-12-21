@@ -103,7 +103,8 @@ function Invoke-TasseDownload {
         throw 'Der Server lieferte einen ungültigen Content-Range-Header; der Teil-Download bleibt zur Diagnose erhalten.'
       }
       if ([long]$Matches[1] -ne $existingBytes) {
-        throw 'Der Server setzte den Download an einer unerwarteten Byteposition fort.'
+        Remove-Item -LiteralPath $partialDestination -Force -ErrorAction SilentlyContinue
+        throw 'Der Server setzte den Download an einer unerwarteten Byteposition fort; der Teil-Download wurde verworfen.'
       }
       $append = $true
       $downloaded = $existingBytes
