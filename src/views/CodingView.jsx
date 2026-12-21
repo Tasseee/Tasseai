@@ -26,6 +26,63 @@ function languageFor(file) {
 function flatten(nodes) {
   return nodes.flatMap(node => node.kind === 'directory' ? flatten(node.children || []) : [node]);
 }
+
+function starterContentForPath(relativePath) {
+  const name = String(relativePath || '').split(/[\\/]/).pop() || 'Main';
+  const base = name.replace(/\.[^.]+$/, '');
+  const safeClass = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(base) ? base : 'Main';
+  const extension = name.split('.').pop()?.toLowerCase();
+  if (extension === 'java') return [
+    'public class ' + safeClass + ' {',
+    '  public static void main(String[] args) {',
+    '    System.out.println("Hallo aus Tasse AI!");',
+    '  }',
+    '}',
+  ].join('\n');
+  if (extension === 'py') return [
+    'def main():',
+    '    print("Hallo aus Tasse AI!")',
+    '',
+    '',
+    'if __name__ == "__main__":',
+    '    main()',
+  ].join('\n');
+  if (['js', 'mjs', 'cjs', 'jsx'].includes(extension)) return [
+    "function main() {",
+    "  console.log('Hallo aus Tasse AI!');",
+    '}',
+    '',
+    'main();',
+  ].join('\n');
+  if (['ts', 'tsx'].includes(extension)) return [
+    'export function main(): void {',
+    "  console.log('Hallo aus Tasse AI!');",
+    '}',
+  ].join('\n');
+  if (['html', 'htm'].includes(extension)) return [
+    '<!doctype html>',
+    '<html lang="de">',
+    '<head>',
+    '  <meta charset="utf-8">',
+    '  <meta name="viewport" content="width=device-width, initial-scale=1">',
+    '  <title>Meine Seite</title>',
+    '</head>',
+    '<body>',
+    '  <main><h1>Hallo aus Tasse AI!</h1></main>',
+    '</body>',
+    '</html>',
+  ].join('\n');
+  if (extension === 'css') return [
+    ':root {',
+    '  font-family: system-ui, sans-serif;',
+    '}',
+    '',
+    '/* Eigene Styles hier ergänzen. */',
+  ].join('\n');
+  if (extension === 'json') return '{\n  \n}\n';
+  if (extension === 'md' || extension === 'mdx') return '# Neues Dokument\n\nSchreibe deine Notizen hier.\n';
+  return '';
+}
 const BEGINNER_TASKS = [
   { title: 'Eine Website erstellen', prompt: 'Erstelle in meinem Projekt eine moderne, schöne und für Handys passende Website. Erkläre mir danach einfach, welche Dateien neu sind und wie ich die Website öffne.' },
   { title: 'Einen Fehler beheben', prompt: 'Untersuche mein Projekt nach dem Fehler, finde die Ursache und schlage eine sichere Korrektur vor. Erkläre mir den Fehler in einfachen Worten.' },
@@ -176,6 +233,16 @@ export default function CodingView({ health }) {
   const [preview, setPreview] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
   const [treeQuery, setTreeQuery] = useState('');
+  const [projectSearchQuery, setProjectSearchQuery] = useState('');
+  const [projectSearchResults, setProjectSearchResults] = useState(null);
+  const [projectSearchBusy, setProjectSearchBusy] = useState(false);
+  const [newFileOpen, setNewFileOpen] = useState(false);
+  const [newFilePath, setNewFilePath] = useState('');
+  const [newFileContent, setNewFileContent] = useState('');
+  const [pendingReveal, setPendingReveal] = useState(null);
+  const projectSearchInputRef = useRef(null);
+  const fileFilterInputRef = useRef(null);
+  const saveDraftRef = useRef(null);
   const [agentModel, setAgentModel] = useState(localStorage.getItem('tasse.codingModel') || 'auto');
   const [showAgentDetails, setShowAgentDetails] = useState(true);
   const [multiAgentMode, setMultiAgentMode] = useState(false);
@@ -316,6 +383,13 @@ export default function CodingView({ health }) {
   const handleEditorMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+      if (saveDraftRef.current) void saveDraftRef.current();
+    });
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, () => {
+      setSimpleMode(false);
+      requestAnimationFrame(() => projectSearchInputRef.current?.focus());
+    });
   }, []);
 
   const stopLanguageServer = useCallback(async () => {
@@ -379,16 +453,31 @@ export default function CodingView({ health }) {
     if (bridge) void bridge.stop();
   }, [workspace?.id]);
 
-  const openFile = useCallback(async (relativePath) => {
+  const openFile = useCallback(async (relativePath, lineNumber = null) => {
     if (!workspace) return;
     if (dirty && !window.confirm('Ungespeicherte Änderungen verwerfen?')) return;
     setBusy(true); setError('');
     try {
       const file = await window.tasse.readFile(workspace.id, relativePath);
       setSelected(file); setValue(file.content);
+      setPendingReveal(Number.isInteger(lineNumber) && lineNumber > 0
+        ? { relativePath: file.relativePath, lineNumber }
+        : null);
     } catch (e) { setError(e.message || 'Datei konnte nicht gelesen werden.'); }
     finally { setBusy(false); }
   }, [dirty, workspace]);
+
+  useEffect(() => {
+    if (!pendingReveal || selected?.relativePath !== pendingReveal.relativePath || !editorRef.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (!editorRef.current) return;
+      editorRef.current.revealLineInCenter(pendingReveal.lineNumber);
+      editorRef.current.setPosition({ lineNumber: pendingReveal.lineNumber, column: 1 });
+      editorRef.current.focus();
+      setPendingReveal(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pendingReveal, selected?.relativePath]);
 
   const saveDraft = useCallback(async () => {
     if (!workspace || !selected || !dirty) return;
@@ -400,6 +489,52 @@ export default function CodingView({ health }) {
     } catch (e) { setError(e.message || 'Vorschlag konnte nicht erstellt werden.'); }
     finally { setBusy(false); }
   }, [dirty, selected, value, workspace]);
+
+  useEffect(() => {
+    saveDraftRef.current = saveDraft;
+  }, [saveDraft]);
+
+  const runProjectSearch = useCallback(async () => {
+    if (!workspace || projectSearchBusy || !projectSearchQuery.trim()) return;
+    setProjectSearchBusy(true);
+    setError('');
+    try {
+      const result = await window.tasse.searchWorkspace(workspace.id, projectSearchQuery.trim(), { maxResults: 10 });
+      setProjectSearchResults(result);
+      const modeLabel = result.method === 'hybrid-semantic' ? 'KI-Suche' : 'Textsuche';
+      setNotice(modeLabel + ': ' + result.matches.length + ' passende Stellen in ' + result.scannedFiles + ' geprüften Dateien gefunden.');
+    } catch (error) {
+      setError(error.message || 'Projektweite Suche fehlgeschlagen.');
+    } finally {
+      setProjectSearchBusy(false);
+    }
+  }, [projectSearchBusy, projectSearchQuery, workspace]);
+
+  const createNewFileProposal = useCallback(async () => {
+    const relativePath = newFilePath.trim().replace(/\\/g, '/');
+    if (!workspace || busy || !relativePath) return;
+    const normalized = relativePath.toLocaleLowerCase();
+    if (flatFiles.some(file => file.relativePath.toLocaleLowerCase() === normalized)
+      || proposals.some(item => item.relativePath.toLocaleLowerCase() === normalized)) {
+      setError('Diese Datei existiert bereits oder hat schon einen Änderungsvorschlag.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const proposal = await window.tasse.createProposal(workspace.id, relativePath, newFileContent, null);
+      setProposals(current => [proposal, ...current.filter(item => item.id !== proposal.id)]);
+      setNewFileOpen(false);
+      setNewFilePath('');
+      setNewFileContent('');
+      recordProjectActivity({ type: 'Neue Datei vorbereitet', detail: proposal.relativePath });
+      setNotice('Dateivorschlag für ' + proposal.relativePath + ' erstellt. Die Datei wird erst nach deiner Freigabe angelegt.');
+    } catch (error) {
+      setError(error.message || 'Neue Datei konnte nicht vorbereitet werden.');
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, flatFiles, newFileContent, newFilePath, proposals, recordProjectActivity, workspace]);
 
   const apply = useCallback(async (proposal) => {
     if (dirty && selected?.relativePath === proposal.relativePath) {
@@ -413,7 +548,7 @@ export default function CodingView({ health }) {
       setUndo(current => [result, ...current.filter(item => item.undoId !== result.undoId)]);
       setProposals(current => current.filter(item => item.id !== proposal.id));
       await refresh(workspace.id);
-      if (selected?.relativePath === proposal.relativePath) {
+      if (proposal.isNewFile || selected?.relativePath === proposal.relativePath) {
         const file = await window.tasse.readFile(workspace.id, proposal.relativePath);
         setSelected(file); setValue(file.content);
       }
@@ -847,7 +982,42 @@ export default function CodingView({ health }) {
           <div className="panel-heading"><span>EXPLORER <b>{flatFiles.length}</b></span>{workspace && <button className="mini-icon" onClick={() => refresh(workspace.id)} title="Aktualisieren"><RefreshCw size={14}/></button>}</div>
           {workspace ? <>
             <div className="workspace-name"><FolderOpen size={14}/><span>{workspace.displayName}</span></div>
-            <label className="tree-search"><Search size={14}/><input value={treeQuery} onChange={event => setTreeQuery(event.target.value)} placeholder="Dateien suchen…"/></label>
+            <div className="explorer-actions">
+              <button className="tool-button" onClick={() => setNewFileOpen(open => !open)}><FilePlus2 size={13}/>{newFileOpen ? 'Schließen' : 'Neue Datei'}</button>
+              <button className="tool-button" onClick={() => { setProjectSearchResults(null); projectSearchInputRef.current?.focus(); }}><Search size={13}/>Projekt suchen</button>
+            </div>
+            {newFileOpen && <div className="new-file-panel">
+              <label htmlFor="new-project-file-path">Dateipfad im Projekt</label>
+              <input id="new-project-file-path" value={newFilePath} onChange={event => setNewFilePath(event.target.value)} placeholder="src/MeineFunktion.js" maxLength={1024}/>
+              <div className="new-file-panel-actions">
+                <button className="quiet-button" onClick={() => setNewFileContent(starterContentForPath(newFilePath))} disabled={!newFilePath.trim()}>Beispielcode einsetzen</button>
+              </div>
+              <textarea value={newFileContent} onChange={event => setNewFileContent(event.target.value)} rows={5} placeholder="Inhalt der neuen Datei …"/>
+              <button className="approve-button" onClick={createNewFileProposal} disabled={!newFilePath.trim() || busy}><FilePlus2 size={13}/>Dateivorschlag erstellen</button>
+              <small>Wird zuerst als Vorschlag angelegt. Erst nach deiner Freigabe wird die Datei geschrieben.</small>
+            </div>}
+            <label className="tree-search"><Search size={14}/><input ref={fileFilterInputRef} value={treeQuery} onChange={event => setTreeQuery(event.target.value)} placeholder="Dateiname filtern…"/></label>
+            <div className="project-search-box">
+              <div className="project-search-row">
+                <input ref={projectSearchInputRef} value={projectSearchQuery} onChange={event => setProjectSearchQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void runProjectSearch(); } }} placeholder="Code im ganzen Projekt suchen…" maxLength={240}/>
+                <button className="tool-button" onClick={runProjectSearch} disabled={projectSearchBusy || !projectSearchQuery.trim()} title="Projektweit suchen">{projectSearchBusy ? '…' : <Search size={13}/>}</button>
+              </div>
+              {projectSearchResults && <div className="project-search-results">
+                <div className="project-search-summary">
+                  <strong>{projectSearchResults.matches.length} Treffer</strong>
+                  <small>{projectSearchResults.method === 'hybrid-semantic' ? 'Semantische KI-Suche' : 'Textsuche'} · {projectSearchResults.scannedFiles} Dateien</small>
+                  <button className="mini-icon" onClick={() => setProjectSearchResults(null)} aria-label="Suchergebnisse schließen"><X size={12}/></button>
+                </div>
+                {projectSearchResults.matches.map((match, index) => <button className="project-search-result" key={match.relativePath + ':' + match.lineStart + ':' + index} onClick={() => openFile(match.relativePath, match.lineStart)}>
+                  <strong>{match.relativePath}</strong>
+                  <small>Zeilen {match.lineStart}–{match.lineEnd}</small>
+                  <code>{match.text}</code>
+                </button>)}
+                {projectSearchResults.truncated && <small className="project-search-truncated">Weitere Treffer sind vorhanden; die Anzeige wurde begrenzt.</small>}
+                {!projectSearchResults.matches.length && <small className="project-search-truncated">Keine passenden Stellen gefunden.</small>}
+              </div>}
+              <small className="project-search-hint">Strg+Umschalt+F öffnet diese Suche direkt im Editor.</small>
+            </div>
             <div className="file-tree">{visibleTree.map(node => <TreeItem key={node.relativePath} node={node} selected={selected?.relativePath} onOpen={openFile}/>)}</div>
           </> : <div className="empty-sidebar"><Folder size={28}/><p>Öffne einen Projektordner, um Dateien zu durchsuchen und mit Tasse AI daran zu arbeiten.</p><button className="secondary-button" onClick={openFolder}>Ordner auswählen</button></div>}
         </aside>
@@ -862,7 +1032,8 @@ export default function CodingView({ health }) {
                 </button>}
                 {selected && lspLanguageForPath(selected.relativePath) !== 'plaintext' && <span className="editor-language" title="Language-Server-Status">{lspStatus}</span>}
                 {selected && /\.html?$/i.test(selected.relativePath) && <button className="tool-button" onClick={togglePreview}>{preview ? 'Editor' : 'Live-Vorschau'}</button>}
-                <button className="tool-button primary-small" disabled={!dirty || busy} onClick={saveDraft}><Save size={13}/> Vorschlag speichern</button>
+                <button className="tool-button" onClick={() => projectSearchInputRef.current?.focus()} title="Projektweite Suche · Strg+Umschalt+F"><Search size={12}/> Projekt-Suche</button>
+                <button className="tool-button primary-small" disabled={!dirty || busy} onClick={saveDraft}><Save size={13}/> Vorschlag speichern · Strg+S</button>
               </div>
             </div>
             {selected ? <div className="monaco-wrap"><Editor height="100%" language={languageFor(selected)} value={value} onChange={next => {

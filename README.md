@@ -323,6 +323,11 @@ Der Hauptbereich ist der Chat. Code-Hilfe und Clip Studio werden passend zum jew
 - Nach dem Finden der Highlights sind die Vorschläge bereits ausgewählt. Du kannst auswählen/abwählen und die Clips speichern.
 - „Mehr Einstellungen“ öffnet Profil, Clipanzahl, Länge, Bildanalyse und weitere Details.
 
+### Code-Hilfe: schneller arbeiten
+- Die Expertenansicht bietet jetzt eine projektweite semantische Suche mit Textsuche als Rückfall. Treffer zeigen Dateipfad und Zeilenbereich; beim Öffnen springt der Editor direkt zur Fundstelle.
+- Neue Dateien können im Explorer vorbereitet werden. Sie erscheinen erst als Änderungsvorschlag und werden wie andere Änderungen nur nach deiner Freigabe angelegt.
+- Im Monaco-Editor erstellt **Strg+S** einen prüfbaren Änderungsvorschlag. **Strg+Umschalt+F** fokussiert die projektweite Suche.
+
 ### Code-Hilfe
 - Statt sofort Dateibaum und Editor zu zeigen, fragt die einfache Ansicht zuerst: „Was soll Tasse AI für dich machen?“
 - Beispielaufgaben: Website erstellen, Fehler beheben, Spiel verbessern oder eine neue Funktion einbauen.

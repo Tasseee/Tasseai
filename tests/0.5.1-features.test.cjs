@@ -383,3 +383,24 @@ test('coding studio exposes Java starter templates and an approval-gated JAR bui
   assert.match(builder, /mvn/);
   assert.match(builder, /gradle/);
 });
+
+
+test('coding studio supports semantic project search, line navigation and safe new-file proposals', () => {
+  const view = read('src/views/CodingView.jsx');
+  const services = read('electron/services.cjs');
+  const main = read('electron/main.cjs');
+  const preload = read('electron/preload.cjs');
+  assert.match(view, /searchWorkspace\\(workspace\\.id, projectSearchQuery\\.trim\\(\\)/);
+  assert.match(view, /openFile\\(match\\.relativePath, match\\.lineStart\\)/);
+  assert.match(view, /revealLineInCenter/);
+  assert.match(view, /createProposal\\(workspace\\.id, relativePath, newFileContent, null\\)/);
+  assert.match(view, /Neue Datei/);
+  assert.match(view, /Strg\\+Umschalt\\+F/);
+  assert.match(view, /KeyCode\\.KeyS/);
+  assert.match(view, /KeyMod\\.Shift \\| monaco\\.KeyCode\\.KeyF/);
+  assert.match(services, /async searchWorkspace\\(workspaces, id, query, options = \\{\\}\\)/);
+  assert.match(main, /tasse:workspace:search/);
+  assert.match(preload, /searchWorkspace:/);
+  assert.match(main, /tasse:proposal:create/);
+  assert.match(preload, /createProposal:/);
+});
