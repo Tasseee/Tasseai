@@ -281,6 +281,7 @@ function registerIpc() {
       notepad: 'Editor',
       calculator: 'Rechner',
       explorer: 'Datei-Explorer',
+      firefox: 'Firefox',
       norisk: 'NoRisk Client',
     };
     if (!Object.hasOwn(labels, appId)) throw new Error('Diese Anwendung ist nicht freigegeben.');
@@ -625,7 +626,7 @@ function registerIpc() {
   });
   handle('tasse:pc:launch-app', async rawAppId => {
     const appId = requireText(rawAppId, 'Programmkennung', 40);
-    const labels = { notepad: 'Editor', calculator: 'Rechner', explorer: 'Explorer', norisk: 'NoRisk Client' };
+    const labels = { notepad: 'Editor', calculator: 'Rechner', explorer: 'Explorer', firefox: 'Firefox', norisk: 'NoRisk Client' };
     const approved = await confirmMainProcessAction({
       title: 'Windows-Anwendung starten?',
       message: `${labels[appId] || appId} starten?`,
