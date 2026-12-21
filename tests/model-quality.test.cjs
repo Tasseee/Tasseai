@@ -106,6 +106,8 @@ test('manual benchmark uses a smaller context and releases the model after measu
   const fs = require('node:fs');
   const path = require('node:path');
   const services = fs.readFileSync(path.join(__dirname, '..', 'electron', 'services.cjs'), 'utf8');
-  assert.match(services, /keep_alive: '30s'[\\s\\S]*num_ctx: 2048, num_predict: 8/);
-  assert.match(services, /keep_alive: '0'[\\s\\S]*num_ctx: 2048, num_predict: 96/);
+  assert.ok(services.includes("keep_alive: '30s'"));
+  assert.ok(services.includes("options: { num_ctx: 2048, num_predict: 8, temperature: 0 }"));
+  assert.ok(services.includes("keep_alive: '0'"));
+  assert.ok(services.includes("options: { num_ctx: 2048, num_predict: 96, temperature: 0.1, top_p: 0.9 }"));
 });

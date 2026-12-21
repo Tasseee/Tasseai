@@ -197,9 +197,10 @@ test('Qwen3.8 upgrade checks local metadata without loading the large model or d
   assert.ok(service.includes('responseTestPerformed: false'));
   assert.ok(service.includes('previousModelDeleted: false'));
   const start = service.indexOf('async upgradeDefaultModel()');
-  const end = service.indexOf('\\n  }\\n}', start);
+  const end = service.indexOf('function buildChatOptions', start);
   assert.ok(start >= 0 && end > start);
-  assert.ok(!service.slice(start, end).includes('this.deleteModel'));
+  const upgradeMethod = service.slice(start, end);
+  assert.ok(!upgradeMethod.includes('this.deleteModel'));
   assert.ok(main.includes('nicht für einen Antwort- oder Geschwindigkeitstest in RAM/VRAM geladen'));
   assert.ok(settings.includes("setPerformanceProfileValue('speed')"));
   assert.ok(settings.includes("setContextValue('8192')"));
