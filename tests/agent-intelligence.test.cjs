@@ -154,6 +154,8 @@ test('debugging, security and performance tasks receive focused quality checks',
   assert.ok(debugging.level === 'deep' || debugging.level === 'critical');
   assert.ok(security.focusAreas.some(item => item.startsWith('SICHERHEIT:')));
   assert.equal(security.security, true);
+  assert.equal(security.level, 'deep');
+  assert.equal(security.useSpecialists, true);
   assert.ok(performance.focusAreas.some(item => item.startsWith('PERFORMANCE:')));
   assert.equal(performance.performance, true);
 });
