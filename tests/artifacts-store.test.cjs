@@ -62,7 +62,7 @@ test('storage quota errors do not silently delete older artefacts', async () => 
       createArtifact('x'.repeat(100000), 'Großer Entwurf ' + created, storage);
       created += 1;
     } catch (error) {
-      assert.match(error.message, /Speicher ist voll/);
+      assert.match(error.message, /Artefaktspeicher ist voll/);
       break;
     }
   }
@@ -110,6 +110,6 @@ test('multi-file imports are atomic when the browser storage quota would be exce
   assert.throws(() => createArtifacts([
     { title: 'Import A.csv', content: largeContent },
     { title: 'Import B.csv', content: largeContent },
-  ], storage), /Speicher ist voll/);
+  ], storage), /Artefaktspeicher ist voll/);
   assert.deepEqual(listArtifacts(storage).map(item => item.id).sort(), before);
 });
