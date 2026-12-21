@@ -87,3 +87,23 @@ test('PowerShell setup scripts use UTF-8 BOM for Windows PowerShell 5.1', () => 
     );
   }
 });
+
+
+test('runtime downloads resume partial files with HTTP Range and keep their SHA-256 verification', () => {
+  assert.match(setup, /\$partialDestination = \$Destination \+ '\.partial'/);
+  assert.match(setup, /\$request\.AddRange\(\$existingBytes\)/);
+  assert.match(setup, /Content-Range/);
+  assert.match(setup, /\[System\.IO\.FileMode\]::Append/);
+  assert.match(setup, /Move-Item -LiteralPath \$partialDestination -Destination \$Destination -Force/);
+  assert.match(setup, /Get-FileHash -LiteralPath \$partialPath -Algorithm SHA256/);
+});
+
+test('clip-tool downloads also resume partial files without bypassing integrity checks', () => {
+  const clips = fs.readFileSync(path.join(__dirname, '..', 'setup', 'Ensure-ClipTools.ps1'), 'utf8').replace(/^\uFEFF/, '');
+  assert.match(clips, /\$partialDestination = \$Destination \+ '\.partial'/);
+  assert.match(clips, /\$request\.AddRange\(\$existingBytes\)/);
+  assert.match(clips, /Content-Range/);
+  assert.match(clips, /\[System\.IO\.FileMode\]::Append/);
+  assert.match(clips, /Move-Item -LiteralPath \$partialDestination -Destination \$Destination -Force/);
+  assert.match(clips, /Test-Hash \$Destination \$ExpectedSha/);
+});
