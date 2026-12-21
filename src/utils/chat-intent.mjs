@@ -83,10 +83,32 @@ const INSTANT_THANKS = /^(?:danke(?:\s+(?:dir|schön|schoen))?|vielen dank|thx|t
 const INSTANT_GOODBYE = /^(?:tschüss|tschuess|ciao|bis später|bis spaeter|bis dann|bye|goodbye|see you|good night|gute nacht)[.!?…]*$/i;
 const INSTANT_PRESENCE = /^(?:bist du (?:da|online)|are you there)[.!?…]*$/i;
 const INSTANT_CAPABILITIES = /^(?:was kannst du(?: alles)?|was kannst du machen|what can you do)[?!.…]*$/i;
+const LOCAL_FAQ = new Map([
+  ['was ist html', 'HTML ist die Auszeichnungssprache, mit der die Struktur einer Webseite beschrieben wird – zum Beispiel Überschriften, Absätze, Links und Bilder.'],
+  ['was ist css', 'CSS bestimmt das Aussehen einer Webseite: Farben, Abstände, Schriftarten und das Layout.'],
+  ['was ist javascript', 'JavaScript ist eine Programmiersprache, mit der Webseiten interaktiv werden. Sie kann auch auf Servern und in Desktop-Apps laufen.'],
+  ['was ist python', 'Python ist eine vielseitige Programmiersprache, die oft für Automatisierung, Datenanalyse, Webentwicklung und KI genutzt wird.'],
+  ['was ist eine api', 'Eine API ist eine klar definierte Schnittstelle, über die Programme miteinander kommunizieren und Funktionen oder Daten austauschen.'],
+  ['was ist ein api', 'Eine API ist eine klar definierte Schnittstelle, über die Programme miteinander kommunizieren und Funktionen oder Daten austauschen.'],
+  ['was ist ram', 'RAM ist der schnelle Arbeitsspeicher eines Computers. Er hält Daten bereit, die gerade laufende Programme benötigen; beim Ausschalten wird sein Inhalt normalerweise gelöscht.'],
+  ['was ist cpu', 'Die CPU ist der Hauptprozessor eines Computers. Sie führt Programm-Anweisungen aus und koordiniert viele Rechenaufgaben.'],
+  ['was ist gpu', 'Eine GPU ist ein Grafikprozessor. Sie berechnet Grafik und eignet sich besonders für viele parallele Rechenoperationen.'],
+  ['was ist ein browser', 'Ein Browser ist ein Programm, mit dem du Webseiten und Web-Apps aufrufst und anzeigst, zum Beispiel Firefox.'],
+  ['was ist ein server', 'Ein Server ist ein Computer oder Programm, das anderen Geräten oder Programmen Dienste, Daten oder Funktionen bereitstellt.'],
+  ['was ist git', 'Git ist ein Versionsverwaltungssystem. Es speichert Änderungen an Dateien, sodass du Entwicklungen vergleichen und frühere Stände wiederherstellen kannst.'],
+  ['was ist github', 'GitHub ist eine Plattform, auf der Git-Repositories gehostet und gemeinsam bearbeitet werden können.'],
+  ['was ist json', 'JSON ist ein einfaches Textformat, mit dem strukturierte Daten zwischen Programmen gespeichert und ausgetauscht werden.'],
+  ['was ist sql', 'SQL ist eine Sprache, mit der Daten in relationalen Datenbanken abgefragt und verändert werden.'],
+]);
+function getLocalFaqReply(text) {
+  const key = String(text || '').normalize('NFKC').toLocaleLowerCase('de')
+    .replace(/[?!.,;:]+$/g, '').replace(/\s+/g, ' ').trim();
+  return LOCAL_FAQ.get(key) || null;
+}
 
 /**
- * Returns a tiny local reply for a standalone greeting. No model, prompt,
- * project search or history retrieval is needed for these messages.
+ * Returns a tiny local reply for a standalone greeting or common stable FAQ.
+ * No model, prompt, project search or history retrieval is needed.
  */
 export function getInstantChatReply(message) {
   const text = String(message ?? '').trim().normalize('NFKC').replace(/\s+/g, ' ');
@@ -99,6 +121,8 @@ export function getInstantChatReply(message) {
   if (INSTANT_GOODBYE.test(text)) return /\b(?:bye|goodbye|see you|good night)\b/i.test(text) ? 'See you later!' : 'Bis später!';
   if (INSTANT_PRESENCE.test(text)) return /\bthere\b/i.test(text) ? 'Yes, I am here. What can I help with?' : 'Ja, ich bin da. Was brauchst du?';
   if (INSTANT_CAPABILITIES.test(text)) return 'Ich kann Fragen erklären, Texte schreiben, beim Programmieren helfen und – mit deiner Freigabe – lokale Projekte und PC-Aktionen unterstützen.';
+  const faqReply = getLocalFaqReply(text);
+  if (faqReply) return faqReply;
   if (!INSTANT_GREETING.test(text)) return null;
   if (/^guten morgen/i.test(text)) return 'Guten Morgen! Was möchtest du machen?';
   if (/^guten tag/i.test(text)) return 'Guten Tag! Was möchtest du machen?';
