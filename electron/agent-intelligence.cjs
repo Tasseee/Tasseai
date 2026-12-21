@@ -1,10 +1,10 @@
 'use strict';
 
 const EFFORT_BUDGETS = Object.freeze({
-  light: Object.freeze({ plan: 1600, action: 3072, review: 2200, completion: 1800, specialist: 0 }),
-  balanced: Object.freeze({ plan: 2560, action: 4608, review: 3200, completion: 2560, specialist: 0 }),
-  deep: Object.freeze({ plan: 3584, action: 6656, review: 4608, completion: 4096, specialist: 1200 }),
-  critical: Object.freeze({ plan: 4096, action: 8192, review: 6144, completion: 5120, specialist: 1600 }),
+  light: Object.freeze({ plan: 1600, action: 4096, review: 2560, completion: 2048, specialist: 0 }),
+  balanced: Object.freeze({ plan: 2560, action: 5632, review: 3584, completion: 3072, specialist: 0 }),
+  deep: Object.freeze({ plan: 3584, action: 7680, review: 5120, completion: 4096, specialist: 1200 }),
+  critical: Object.freeze({ plan: 4096, action: 9216, review: 7168, completion: 5632, specialist: 1600 }),
 });
 
 const SPECIALIST_SCHEMA = {
@@ -63,9 +63,9 @@ function assessAgentTask(task, fileCount = 0) {
   const hasBuildIntent = /\b(erstelle|erstellen|baue|bauen|programmiere|implementiere|entwickle|mache|mach|create|build|develop)\b/.test(normalized);
   const featureSignals = [
     /\b(mehrere|multiple|komplett|vollständig|produktionsreif|from scratch|von grund auf)\b/,
-    /\b(architektur|refactor|migration|umbau|integration|backend|frontend|api|datenbank)\b/,
-    /\b(auth|anmeldung|berechtigung|zahlung|payment|sicherheit|security|verschlüsselung)\b/,
-    /\b(tests?|build|debug|fehlerbehandlung|performance|skalierbar|barrierefrei)\b/,
+    /\b(architektur|refactor|migration|umbau|integration|backend|frontend|api|datenbank|modul|schnittstelle|dependency|abhängigkeit|service)\b/,
+    /\b(auth|anmeldung|login|registrierung|berechtigung|rollen|rechte|zahlung|payment|sicherheit|security|verschlüsselung)\b/,
+    /\b(tests?|build|debug|bugfix|fehlersuche|fehlerbehebung|race condition|performance|optimierung|skalierbar|barrierefrei|regression|ci\/cd)\b/,
     /\b(ui|oberfläche|dashboard|workflow|system|editor|mehrere dateien)\b/,
     /\b(game|spiel|angeln|fischen|fisch(?:e|arten)?|fishing|minigame|minispiel)\b/,
     /\b(animation(?:en)?|effekt(?:e)?|sounds?|musik|inventar|level|steuerung|kollision|physik|speichern)\b/,
