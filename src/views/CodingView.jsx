@@ -54,9 +54,7 @@ const PROJECT_TEMPLATES = [
     { path: 'dashboard.js', content: ["let done = 2;", "const output = document.querySelector('#done');", "const progress = document.querySelector('#progress');", "document.querySelector('#complete')?.addEventListener('click', () => { done = Math.min(4, done + 1); output.textContent = String(done); progress.textContent = Math.round(done / 4 * 100) + '%'; });"].join('\n') },
   ] },
   { id: 'java', title: 'Java-App (JAR)', description: 'Eine kleine Desktop-App, die du als JAR bauen kannst.', files: [
-    { path: 'src/main/java/de/tasseai/Main.java', content: [
-      'package de.tasseai;',
-      '',
+    { path: 'Main.java', content: [
       'import javax.swing.*;',
       'import java.awt.*;',
       '',

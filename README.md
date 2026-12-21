@@ -163,7 +163,7 @@ Das Setup installiert `qwen3:4b` als kleines Startmodell aus einer geprüften GG
 ## Java-Projekte als JAR exportieren
 
 1. Öffne in **Code-Hilfe** den Java-Projektordner oder starte mit der Vorlage **Java-App (JAR)**.
-2. Installiere ein JDK, das **javac** und **jar** bereitstellt. Bei Maven-Projekten muss zusätzlich **mvn**, bei Gradle-Projekten **gradle** verfügbar sein.
+2. Installiere ein JDK 17 oder neuer, das **javac** und **jar** bereitstellt. Bei Maven-Projekten muss zusätzlich **mvn**, bei Gradle-Projekten **gradle** verfügbar sein.
 3. Trage bei Bedarf die vollständige Hauptklasse ein (zum Beispiel **de.tasseai.Main**). Wenn genau eine passende main-Methode gefunden wird, erkennt Tasse AI sie automatisch.
 4. Klicke auf **JAR erstellen** und bestätige den nativen Sicherheitsdialog. Bei Maven und Gradle werden die Projekt-Build-Skripte mit den normalen Rechten deines Benutzerkontos ausgeführt; führe nur Builds aus Projekten aus, denen du vertraust.
 5. Das Ergebnis wird im Projekt unter **dist/TasseAI.jar** gespeichert. Startbare JARs kannst du mit **java -jar dist/TasseAI.jar** starten.

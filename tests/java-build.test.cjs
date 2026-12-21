@@ -105,9 +105,40 @@ test('dist symlinks are rejected rather than writing outside the workspace', asy
     await fs.rm(root, { recursive: true, force: true });
     await fs.rm(outside, { recursive: true, force: true });
   });
-  await fs.symlink(outside, path.join(root, 'dist'), 'dir');
+  try {
+    await fs.symlink(outside, path.join(root, 'dist'), 'dir');
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) {
+      t.skip('Das Betriebssystem erlaubt in dieser CI-Umgebung keine Symlinks.');
+      return;
+    }
+    throw error;
+  }
   await assert.rejects(
     buildJavaJar({ projectRoot: root, runTool: async () => ({ exitCode: 0 }) }),
     /Symlink wird aus Sicherheitsgründen nicht verwendet/,
   );
+});
+
+
+test('Gradle project is detected and its build task is selected', async t => {
+  const root = await createProject();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(path.join(root, 'build.gradle'), 'plugins { id "java" }', 'utf8');
+  const fake = fakeToolRunner();
+  fake.runTool = async (command, args, cwd) => {
+    fake.calls.push({ command, args, cwd });
+    if (command === 'gradle') {
+      const libs = path.join(cwd, 'build', 'libs');
+      await fs.mkdir(libs, { recursive: true });
+      await fs.writeFile(path.join(libs, 'demo.jar'), Buffer.from([0x50, 0x4b, 0x03, 0x04]), 'binary');
+    }
+    return { exitCode: 0, stdout: 'ok', stderr: '' };
+  };
+  const result = await buildJavaJar({ projectRoot: root, runTool: fake.runTool });
+  assert.equal(result.buildTool, 'gradle');
+  assert.equal(fake.calls[0].command, 'gradle');
+  assert.deepEqual(fake.calls[0].args, ['--no-daemon', 'clean', 'build']);
+  assert.ok(fake.calls.some(call => call.command === 'jar' && call.args.includes('--main-class')));
+  await fs.access(path.join(root, 'dist', 'TasseAI.jar'));
 });

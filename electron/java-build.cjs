@@ -150,7 +150,7 @@ function executeTool(command, args, cwd, timeoutMs = 360000) {
     });
     timer = setTimeout(() => {
       try { child.kill(); } catch {}
-      finish(new Error(command + ' wurde nach ' + Math.round(timeoutMs / 1000) + ' Sekunden abgebrochen.\\n' + stderr.slice(-8000) + '\\n' + stdout.slice(-8000)));
+      finish(new Error(command + ' wurde nach ' + Math.round(timeoutMs / 1000) + ' Sekunden abgebrochen.\n' + stderr.slice(-8000) + '\n' + stdout.slice(-8000)));
     }, timeoutMs);
     child.once('close', (exitCode, signal) => {
       finish(null, { exitCode, signal, stdout, stderr });
@@ -161,8 +161,8 @@ function executeTool(command, args, cwd, timeoutMs = 360000) {
 async function runChecked(runTool, command, args, cwd) {
   const result = await runTool(command, args, cwd);
   if (!result || result.exitCode !== 0) {
-    const output = [result?.stderr, result?.stdout].filter(Boolean).join('\\n').slice(-12000);
-    throw new Error(command + ' wurde mit Exit-Code ' + (result?.exitCode ?? 'unbekannt') + ' beendet.' + (output ? '\\n' + output : ''));
+    const output = [result?.stderr, result?.stdout].filter(Boolean).join('\n').slice(-12000);
+    throw new Error(command + ' wurde mit Exit-Code ' + (result?.exitCode ?? 'unbekannt') + ' beendet.' + (output ? '\n' + output : ''));
   }
   return result;
 }
@@ -261,13 +261,13 @@ async function buildJavaJar(options = {}) {
   try {
     if (inspection.buildTool === 'maven') {
       const result = await runChecked(runTool, 'mvn', ['-B', 'clean', 'package'], projectRoot);
-      buildOutput = [result.stdout, result.stderr].filter(Boolean).join('\\n').slice(-12000);
+      buildOutput = [result.stdout, result.stderr].filter(Boolean).join('\n').slice(-12000);
       const generatedJar = await findBuiltJar(path.join(projectRoot, 'target'));
       if (!generatedJar) throw new Error('Maven war erfolgreich, hat aber keine JAR-Datei in target/ erstellt.');
       await fs.copyFile(generatedJar, stagedJar);
     } else if (inspection.buildTool === 'gradle') {
       const result = await runChecked(runTool, 'gradle', ['--no-daemon', 'clean', 'build'], projectRoot);
-      buildOutput = [result.stdout, result.stderr].filter(Boolean).join('\\n').slice(-12000);
+      buildOutput = [result.stdout, result.stderr].filter(Boolean).join('\n').slice(-12000);
       const generatedJar = await findBuiltJar(path.join(projectRoot, 'build', 'libs'));
       if (!generatedJar) throw new Error('Gradle war erfolgreich, hat aber keine JAR-Datei in build/libs/ erstellt.');
       await fs.copyFile(generatedJar, stagedJar);
@@ -282,12 +282,12 @@ async function buildJavaJar(options = {}) {
       if (libraries.length) args.push('-classpath', libraries.join(path.delimiter));
       args.push(...files.map(file => file.absolutePath));
       const compile = await runChecked(runTool, 'javac', args, projectRoot);
-      buildOutput = [compile.stdout, compile.stderr].filter(Boolean).join('\\n').slice(-12000);
+      buildOutput = [compile.stdout, compile.stderr].filter(Boolean).join('\n').slice(-12000);
       const jarArgs = ['--create', '--file', stagedJar];
       if (effectiveMainClass) jarArgs.push('--main-class', effectiveMainClass);
       jarArgs.push('-C', classesDirectory, '.');
       const packaged = await runChecked(runTool, 'jar', jarArgs, projectRoot);
-      buildOutput = [buildOutput, packaged.stdout, packaged.stderr].filter(Boolean).join('\\n').slice(-12000);
+      buildOutput = [buildOutput, packaged.stdout, packaged.stderr].filter(Boolean).join('\n').slice(-12000);
     }
 
     if (inspection.buildTool !== 'javac' && effectiveMainClass) {
