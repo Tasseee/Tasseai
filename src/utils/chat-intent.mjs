@@ -77,7 +77,7 @@ export function buildChatIntentGuidance(message, history = []) {
 }
 
 const WELLBEING_CHECK_IN = /^(?:wie geht(?:\s+es|['’]?s)?\s+dir|alles gut bei dir|wie läuft(?: es)? bei dir|was machst du(?: gerade)?)[.!?…]*$/i;
-const SMALL_TALK = /^(?:hi|hallo|hey|moin|servus|danke|vielen dank|thx|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|ciao)[.!?\s]*$/i;
+const SMALL_TALK = /^(?:hi|hallo|hey|moin|servus|danke|vielen dank|thx|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|ciao|wie geht(?:\s+es|['’]?s)?\s+dir|alles gut bei dir|wie läuft(?: es)? bei dir|was machst du(?: gerade)?)[.!?\s…]*$/i;
 const INSTANT_GREETING = /^(?:hi|hallo|hey|moin|servus|guten morgen|guten tag|guten abend)(?:\s+tasse(?:\s+ai)?)?[.!?…]*$/i;
 
 /**
