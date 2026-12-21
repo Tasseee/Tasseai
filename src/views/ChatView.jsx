@@ -8,7 +8,7 @@ import {
 import Markdown from '../components/Markdown.jsx';
 import { createAssistantFilePayload, createCodeFilePayload } from '../utils/artifact-content.mjs';
 import { ARTIFACTS_CHANGED_EVENT, createArtifact } from '../utils/artifacts-store.mjs';
-import { buildChatIntentGuidance, getInstantChatReply, shouldAutoResearch, shouldPreferPcTools, shouldUseDeepThinking } from '../utils/chat-intent.mjs';
+import { buildChatIntentGuidance, buildCompactChatSystemPrompt, getInstantChatReply, isCompactChatRequest, shouldAutoResearch, shouldPreferPcTools, shouldUseDeepThinking } from '../utils/chat-intent.mjs';
 import { selectContextWindow } from '../utils/context-window.mjs';
 import { resolveChatInference } from '../utils/inference-performance.mjs';
 import { extractSupportedClipLink, shouldStartClipWorkflow } from '../utils/video-link.mjs';
@@ -871,6 +871,15 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     const pcActionsRequested = pcMode || shouldPreferPcTools(prompt);
     const autoResearch = mode !== 'research' && shouldAutoResearch(prompt, messages) && !pcActionsRequested;
     const autoThinking = thinkingSupported && needsDeepReasoning;
+    const compactRequest = isCompactChatRequest(prompt, {
+      mode,
+      hasAttachments: chatAttachments.length > 0,
+      hasWorkspace: Boolean(chatWorkspace?.id),
+      hasImages: imageAttachments.length > 0,
+      pcActionsRequested,
+      autoResearch: mode === 'research' || autoResearch,
+      deepThinking: autoThinking,
+    });
     const reasoningMode = autoThinking ? 'think' : mode;
     const reasoningStatus = autoResearch
       ? 'Ich prüfe deine Frage im Internet …'
@@ -888,8 +897,10 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     const next = [...messages, user, assistant].slice(-100); setMessages(next);
     try {
       const contextLength = inferenceSettings.contextLength;
-      const savedMemoryPromise = window.tasse.listMemory('global').catch(() => memory);
-      let savedMemory = memory;
+      const savedMemoryPromise = compactRequest
+        ? Promise.resolve([])
+        : window.tasse.listMemory('global').catch(() => memory);
+      let savedMemory = compactRequest ? [] : memory;
       let savedProjectMemory = [];
       let projectMatches = [];
       if (chatWorkspace?.id) {
@@ -903,13 +914,13 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         savedMemory = Array.isArray(globalNotes) ? globalNotes : memory;
         savedProjectMemory = Array.isArray(projectNotes) ? projectNotes : [];
         projectMatches = Array.isArray(retrieval?.matches) ? retrieval.matches : [];
-      } else {
+      } else if (!compactRequest) {
         const globalNotes = await savedMemoryPromise;
         savedMemory = Array.isArray(globalNotes) ? globalNotes : memory;
       }
       if (taskEpoch !== chatEpochRef.current) return;
       setResearchStatus(reasoningStatus);
-      const memoryLines = [
+      const memoryLines = compactRequest ? [] : [
         ...savedMemory.map(item => 'Global: ' + String(item.text || '').slice(0, 1500)),
         ...savedProjectMemory.map(item => 'Projekt ' + chatWorkspace.displayName + ': ' + String(item.text || '').slice(0, 1500)),
       ];
@@ -925,7 +936,8 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
             'DATEI ' + match.relativePath + ', Zeilen ' + match.lineStart + '-' + match.lineEnd + ':\\n' + match.text
           ).join('\\n\\n').slice(0, 12000),
       } : null;
-      const selectedContext = selectContext([...messages, user], contextLength);
+      const selectedFullContext = selectContext([...messages, user], contextLength);
+      const selectedContext = compactRequest ? selectedFullContext.slice(-5) : selectedFullContext;
       const lastMessageIndex = selectedContext.length - 1;
       const readableAttachments = chatAttachments.filter(item => item.kind === 'text' && typeof item.content === 'string');
       const attachmentNotes = chatAttachments.filter(item => item.kind !== 'text')
@@ -947,7 +959,9 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       const reasoningGuidance = autoThinking
         ? '\n\nAUTOMATISCHER GRÜNDLICHER MODUS: Die Anfrage enthält mehrere Abhängigkeiten oder verlangt Analyse. Prüfe Annahmen, mögliche Gegenbeispiele und die Vollständigkeit sorgfältig. Gib nur eine knappe nachvollziehbare Begründung und das Ergebnis aus, keine internen Gedankenschritte.'
         : '';
-      const baseSystemPrompt = systemPrompt(mode, buildChatIntentGuidance(prompt, messages) + reasoningGuidance);
+      const baseSystemPrompt = compactRequest
+        ? buildCompactChatSystemPrompt(prompt)
+        : systemPrompt(mode, buildChatIntentGuidance(prompt, messages) + reasoningGuidance);
       const requestMessages = [
         {
           role: 'system',
@@ -981,7 +995,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         utilizationPercent: tokenPlan.utilizationPercent,
         trimmed: tokenPlan.trimmed,
         droppedMessages: tokenPlan.droppedMessages,
-        reason: tokenPlan.reason + (autoThinking ? ' · automatisch gründlicher Modus' : ''),
+        reason: tokenPlan.reason + (compactRequest ? ' · kompakter Prompt, höchstens zwei vorherige Gesprächswechsel' : autoThinking ? ' · automatisch gründlicher Modus' : ''),
         estimated: true,
       };
       setMessages(old => old.map(message => message.id === assistant.id ? { ...message, tokenPlan: tokenPlanSummary } : message));

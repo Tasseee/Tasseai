@@ -148,3 +148,30 @@ test('tentative programming interests stay conversational and do not start codin
   assert.equal(inferChatIntent('Was ist Programmieren?'), 'explain');
   assert.equal(shouldStartCodingTask('Programmiere mir ein kleines Spiel', 'fast'), true);
 });
+
+
+test('wellbeing check-in messages are answered locally without invoking Ollama', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { getInstantChatReply, shouldAutoResearch } = await import(moduleUrl);
+  const answer = 'Ich habe keine Gefühle, aber ich bin startklar und helfe dir gern. Was liegt an?';
+  for (const prompt of ['Wie geht es dir?', "Wie geht's dir?", 'Alles gut bei dir?', 'Was machst du gerade?']) {
+    assert.equal(getInstantChatReply(prompt), answer, prompt);
+    assert.equal(shouldAutoResearch(prompt), false, prompt);
+  }
+  const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
+  assert.match(chat, /const instantReply = getInstantChatReply\(prompt\)/);
+  assert.match(chat, /if \(instantReply && !imageMode[\s\S]*?return;/);
+});
+
+test('simple fast chat uses compact instructions and avoids optional context retrieval', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { isCompactChatRequest, buildCompactChatSystemPrompt } = await import(moduleUrl);
+  assert.equal(isCompactChatRequest('Was hältst du davon?'), true);
+  assert.ok(buildCompactChatSystemPrompt('Was hältst du davon?').length < 500);
+  assert.equal(isCompactChatRequest('Erstelle mir ein HTML-Spiel.'), false);
+  assert.equal(isCompactChatRequest('Wie funktioniert RAM?', { autoResearch: true }), false);
+  assert.equal(isCompactChatRequest('Wie geht es dir?', { mode: 'think' }), false);
+  assert.equal(isCompactChatRequest('Was hältst du davon?', { hasWorkspace: true }), false);
+  assert.equal(isCompactChatRequest('Was hältst du davon?', { hasAttachments: true }), false);
+  assert.equal(isCompactChatRequest('Was hältst du davon?', { pcActionsRequested: true }), false);
+});

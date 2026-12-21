@@ -71,7 +71,7 @@ export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximu
     && !multiFeature
     && !asksForVisual
     && !asksForSteps;
-  if (simpleFastRequest) estimate = Math.min(estimate, 768);
+  if (simpleFastRequest) estimate = Math.min(estimate, 256);
 
   estimate = Math.ceil(estimate / 256) * 256;
   return Math.max(TOKEN_CEILING_MIN, Math.min(ceiling, estimate));

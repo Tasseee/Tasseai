@@ -76,8 +76,9 @@ export function buildChatIntentGuidance(message, history = []) {
   return `\n\nAKTUELLE ANFRAGE – DIREKT BEARBEITEN:\n${shared}\nFolge der konkreten Formulierung und dem Gesprächskontext. Erfinde keine zusätzliche Aufgabe.`;
 }
 
-const SMALL_TALK = /^(?:hi|hallo|hey|moin|servus|danke|vielen dank|thx|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|ciao)[.!?\s]*$/i;
-const INSTANT_GREETING = /^(?:hi|hallo|hey|moin|servus|guten morgen|guten tag|guten abend)(?:\s+tasse(?:\s+ai)?)?[.!?…]*$/i;
+const WELLBEING_CHECK_IN = /^(?:wie geht(?:\\s+es|['’]?s)?\\s+dir|alles gut bei dir|wie läuft(?: es)? bei dir|was machst du(?: gerade)?)[.!?…]*$/i;
+const SMALL_TALK = /^(?:hi|hallo|hey|moin|servus|danke|vielen dank|thx|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|ciao)[.!?\\s]*$/i;
+const INSTANT_GREETING = /^(?:hi|hallo|hey|moin|servus|guten morgen|guten tag|guten abend)(?:\\s+tasse(?:\\s+ai)?)?[.!?…]*$/i;
 
 /**
  * Returns a tiny local reply for a standalone greeting. No model, prompt,
@@ -85,12 +86,51 @@ const INSTANT_GREETING = /^(?:hi|hallo|hey|moin|servus|guten morgen|guten tag|gu
  */
 export function getInstantChatReply(message) {
   const text = String(message ?? '').trim().normalize('NFKC').replace(/\s+/g, ' ');
-  if (!text || !INSTANT_GREETING.test(text)) return null;
+  if (!text) return null;
+  if (WELLBEING_CHECK_IN.test(text)) return 'Ich habe keine Gefühle, aber ich bin startklar und helfe dir gern. Was liegt an?';
+  if (!INSTANT_GREETING.test(text)) return null;
   if (/^guten morgen/i.test(text)) return 'Guten Morgen! Was möchtest du machen?';
   if (/^guten tag/i.test(text)) return 'Guten Tag! Was möchtest du machen?';
   if (/^guten abend/i.test(text)) return 'Guten Abend! Was möchtest du machen?';
   if (/^servus/i.test(text)) return 'Servus! Was möchtest du machen?';
   return 'Hey! Was möchtest du machen?';
+}
+
+/**
+ * Short, low-risk fast-mode turns can use a tiny system prompt and only the
+ * last two conversational turns. Tasks needing tools, project context,
+ * research, attachments or deeper reasoning always keep the full prompt.
+ */
+export function isCompactChatRequest(message, {
+  mode = 'fast',
+  hasAttachments = false,
+  hasWorkspace = false,
+  hasImages = false,
+  pcActionsRequested = false,
+  autoResearch = false,
+  deepThinking = false,
+} = {}) {
+  const text = String(message ?? '').trim();
+  if (mode !== 'fast' || !text || text.length > 180
+    || text.split(/\\s+/).filter(Boolean).length > 24
+    || hasAttachments || hasWorkspace || hasImages
+    || pcActionsRequested || autoResearch || deepThinking) return false;
+  if (/\\b(?:code|coding|programmier|entwickl|implementier|debugg|reparier|erstelle|erstell|baue|bauen|mach(?:e)? mir|schreib|generier|installier|einricht|konfigurier|suche|recherchier|aktuell|neueste|heute|gestern|morgen|preis|quelle|quellen|vergleich|vergleiche|analysier|ausführlich|detailliert|schritt für schritt|anleitung|datei|projekt|website|webseite|spiel|game|html|app|api|server)\\b/i.test(text)) return false;
+  if ((text.match(/\\?/g) || []).length > 1 || /[\\n\\r]/.test(text)) return false;
+  return true;
+}
+
+/** Compact instructions for an ordinary one-line exchange; no coding or tool rules. */
+export function buildCompactChatSystemPrompt(message) {
+  const intent = inferChatIntent(message);
+  const intentRule = intent === 'explain'
+    ? 'Erkläre einen genannten Begriff oder beantworte eine Wissensfrage direkt; keine ungefragte Anleitung.'
+    : intent === 'how_to'
+      ? 'Beantworte nur die ausdrücklich gewünschte kleine Handlung oder Frage.'
+      : 'Reagiere natürlich auf die konkrete Nachricht und den nahen Gesprächskontext.';
+  return 'Du bist Tasse AI, ein freundlicher lokaler KI-Assistent. Antworte in der Sprache des Nutzers, kurz und natürlich (meist 1–3 Sätze). '
+    + intentRule
+    + ' Erfinde keine Fakten. Wenn du etwas nicht weißt, sag es offen. Stelle höchstens eine kurze Rückfrage, falls sie wirklich nötig ist.';
 }
 
 const DEEP_REASONING_CUES = [

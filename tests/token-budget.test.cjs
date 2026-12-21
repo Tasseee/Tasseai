@@ -101,3 +101,15 @@ test('larger default context gives chat requests a larger output allowance', () 
   const oldPlan = planChatTokenBudget({ prompt: 'Erkläre ausführlich ein Thema.', mode: 'think', contextLength: 4096, messages });
   assert.ok(defaultPlan.candidateOutputTokens > oldPlan.candidateOutputTokens);
 });
+
+
+test('einfache Fast-Mode-Nachrichten erhalten nur ein kleines Antwortlimit', () => {
+  assert.equal(estimateAdaptiveTokenBudget({ prompt: 'Wie geht es dir?', mode: 'fast', maximum: 16384 }), 256);
+  assert.equal(estimateAdaptiveTokenBudget({ prompt: 'Was hältst du davon?', mode: 'fast', maximum: 16384 }), 256);
+  assert.ok(estimateAdaptiveTokenBudget({
+    prompt: 'Erstelle ein komplettes HTML-Spiel mit mehreren Leveln und Animationen.',
+    mode: 'coding',
+    workflow: 'agent',
+    maximum: 16384,
+  }) > 256);
+});
