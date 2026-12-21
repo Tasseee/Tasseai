@@ -94,7 +94,7 @@ function assessAgentTask(task, fileCount = 0) {
   score += Math.min(4, featureSignals);
   if (hasBuildIntent) score += 1;
   if (codeMaintenance && (featureSignals >= 2 || fileCount >= 5)) score += 2;
-  if (debugging && (fileCount >= 10 || /stack trace|traceback|exception|mehrere fehler|mehrere module/i.test(normalized))) score += 2;
+  if (debugging && (fileCount >= 10 || /stack trace|stacktrace|traceback|exception|mehrere fehler|mehrere module/i.test(normalized))) score += 3;
   if (refactoring && fileCount >= 10) score += 1;
   if (interactiveBuild) score += 2;
   if (fileCount >= 30) score += 1;
