@@ -132,3 +132,14 @@ test('interactive project planning adds a separate user-experience scout', async
   assert.equal(calls.length, 3);
   assert.deepEqual(results.map(item => item.role).sort(), ['architecture', 'experience', 'verification']);
 });
+
+
+test('coding tasks with authentication, modules and regression tests receive deep effort', () => {
+  const task = 'Behebe den Login-Bug, refaktoriere das API-Modul, prüfe Datenbank-Schnittstellen und ergänze Regressionstests.';
+  const assessment = assessAgentTask(task, 24);
+  assert.ok(['deep', 'critical'].includes(assessment.level));
+  assert.equal(assessment.useSpecialists, true);
+  assert.ok(assessment.budgets.action >= 7680);
+  assert.ok(assessment.budgets.review >= 5120);
+  assert.ok(assessment.budgets.completion >= 4096);
+});
