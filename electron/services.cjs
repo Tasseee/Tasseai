@@ -451,6 +451,7 @@ class ProposalService {
   discard(id) { this.proposals.delete(id); }
 
   async createSandbox(workspaceId, proposalIds = []) {
+    await this.cleanupExpiredSandboxes();
     if (!Array.isArray(proposalIds) || proposalIds.length > 50
       || proposalIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 100)
       || new Set(proposalIds).size !== proposalIds.length) {
@@ -578,6 +579,29 @@ class ProposalService {
       await fs.rm(sandboxDirectory, { recursive: true, force: true }).catch(() => {});
       throw error;
     }
+  }
+
+  async cleanupExpiredSandboxes(now = Date.now()) {
+    await fs.mkdir(this.sandboxRoot, { recursive: true });
+    const rootStat = await fs.lstat(this.sandboxRoot);
+    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+      throw new Error('Der temporäre Prüfkopie-Ordner ist kein sicherer normaler Ordner.');
+    }
+    const root = await fs.realpath(this.sandboxRoot);
+    let removed = 0;
+    for (const entry of await fs.readdir(root, { withFileTypes: true })) {
+      if (!/^[a-f0-9-]{36}$/i.test(entry.name)) continue;
+      const candidate = path.join(root, entry.name);
+      const stat = await fs.lstat(candidate).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+      if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) continue;
+      const canonical = await fs.realpath(candidate);
+      if (!isInside(root, canonical) || canonical === root) continue;
+      if (Number(now) - stat.mtimeMs <= SANDBOX_TTL_MS) continue;
+      await fs.rm(canonical, { recursive: true, force: true });
+      this.sandboxes.delete(entry.name);
+      removed += 1;
+    }
+    return { removed };
   }
 
   async resolveSandboxDirectory(sandboxId, userPath = '.') {

@@ -63,6 +63,30 @@ test('sandbox applies proposed changes to an isolated copy and excludes secrets 
   } finally { await fs.rm(f.base, { recursive: true, force: true }); }
 });
 
+test('expired orphaned sandbox directories are cleaned without touching fresh or unrelated folders', async () => {
+  const f = await fixture();
+  try {
+    const sandboxRoot = f.proposals.sandboxRoot;
+    const staleId = '12345678-1234-4234-9234-123456789abc';
+    const freshId = '22345678-1234-4234-9234-123456789abc';
+    const unrelatedId = 'keep-this-folder';
+    const stalePath = path.join(sandboxRoot, staleId);
+    const freshPath = path.join(sandboxRoot, freshId);
+    const unrelatedPath = path.join(sandboxRoot, unrelatedId);
+    await fs.mkdir(path.join(stalePath, 'project'), { recursive: true });
+    await fs.mkdir(path.join(freshPath, 'project'), { recursive: true });
+    await fs.mkdir(unrelatedPath, { recursive: true });
+    const old = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    await fs.utimes(stalePath, old, old);
+
+    const result = await f.proposals.cleanupExpiredSandboxes();
+    assert.equal(result.removed, 1);
+    await assert.rejects(fs.stat(stalePath));
+    await fs.stat(freshPath);
+    await fs.stat(unrelatedPath);
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
+
 test('sandbox refuses stale proposals and does not modify the source project', async () => {
   const f = await fixture();
   try {
