@@ -59,12 +59,16 @@ test('old-context summary keeps the latest decisions instead of only the oldest 
   const { selectContextWindow } = await import('../src/utils/context-window.mjs');
   const messages = [
     { role: 'user', content: 'Ursprüngliches Ziel: Baue ein Dashboard mit Benutzerkonten.' },
-    ...Array.from({ length: 24 }, (_, index) => ({
+    ...Array.from({ length: 12 }, (_, index) => ({
       role: index % 2 ? 'assistant' : 'user',
       content: 'Früherer Abschnitt ' + index + '. ' + 'Hintergrunddetails und alte Diskussion. '.repeat(24),
     })),
     { role: 'user', content: 'Zuletzt vereinbart: Die bestehende REST-API muss kompatibel bleiben.' },
     { role: 'assistant', content: 'Wir behalten die vorhandenen Endpunkte und ergänzen nur optionale Felder.' },
+    ...Array.from({ length: 16 }, (_, index) => ({
+      role: index % 2 ? 'assistant' : 'user',
+      content: 'Späterer Gesprächsschritt ' + index + '. ' + 'Aktueller Umsetzungsstand und technische Entscheidungen. '.repeat(28),
+    })),
     { role: 'user', content: 'Prüfe jetzt die Tests.' },
   ];
   const selected = selectContextWindow(messages, 4096);

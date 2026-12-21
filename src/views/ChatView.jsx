@@ -803,7 +803,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     const taskEpoch = chatEpochRef.current;
     const pcActionsRequested = pcMode || shouldPreferPcTools(prompt);
     const autoResearch = mode !== 'research' && shouldAutoResearch(prompt) && !pcActionsRequested;
-    const autoThinking = shouldUseDeepThinking(prompt, mode);
+    const autoThinking = thinkingSupported && shouldUseDeepThinking(prompt, mode);
     const reasoningMode = autoThinking ? 'think' : mode;
     const reasoningStatus = autoResearch
       ? 'Ich prüfe deine Frage im Internet …'
