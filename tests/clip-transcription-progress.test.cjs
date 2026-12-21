@@ -29,8 +29,8 @@ test('analysis transcript segments remain in scope after temporary audio cleanup
   assert.ok(start >= 0 && end > start, 'analysis method should be present');
   const body = service.slice(start, end);
   const declaration = body.indexOf('    let segments = [];');
-  const audioTry = body.indexOf("    try {\\n      await run(tools.tools.ffmpeg.path");
-  const audioCleanup = body.indexOf("    } finally {\\n      await fs.rm(audio", audioTry);
+  const audioTry = body.indexOf("    try {\n      await run(tools.tools.ffmpeg.path");
+  const audioCleanup = body.indexOf("    } finally {\n      await fs.rm(audio", audioTry);
   const postCleanupUse = body.indexOf('    if (!segments.length) throw', audioCleanup);
   assert.ok(declaration >= 0 && declaration < audioTry,
     'segments must be declared outside the audio try block');
