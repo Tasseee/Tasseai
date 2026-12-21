@@ -175,3 +175,28 @@ test('simple fast chat uses compact instructions and avoids optional context ret
   assert.equal(isCompactChatRequest('Was hältst du davon?', { hasAttachments: true }), false);
   assert.equal(isCompactChatRequest('Was hältst du davon?', { pcActionsRequested: true }), false);
 });
+
+
+test('quick replies cover common short small-talk turns without model generation', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { getInstantChatReply } = await import(moduleUrl);
+  assert.match(getInstantChatReply("Wie geht's?"), /keine Gefühle/);
+  assert.match(getInstantChatReply("Hallo, wie geht's?"), /keine Gefühle/);
+  assert.equal(getInstantChatReply('Danke dir!'), 'Gern geschehen!');
+  assert.equal(getInstantChatReply('Bist du da?'), 'Ja, ich bin da. Was brauchst du?');
+  assert.equal(getInstantChatReply('Was kannst du?'), 'Ich kann Fragen erklären, Texte schreiben, beim Programmieren helfen und – mit deiner Freigabe – lokale Projekte und PC-Aktionen unterstützen.');
+  assert.equal(getInstantChatReply('Thanks!'), "You're welcome!");
+  assert.equal(getInstantChatReply('Hi, kannst du Firefox öffnen?'), null);
+});
+
+test('stable definitions remain local and compact; current facts and explicit research still use lookup', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { shouldAutoResearch, isCompactChatRequest } = await import(moduleUrl);
+  for (const prompt of ['Was ist HTML?', 'Was ist eine API?', 'Wie funktioniert RAM?', 'JavaScript Grundlagen']) {
+    assert.equal(shouldAutoResearch(prompt), false, prompt);
+    assert.equal(isCompactChatRequest(prompt), true, prompt);
+  }
+  assert.equal(shouldAutoResearch('Finde aktuelle Infos zu Node.js 22'), true);
+  assert.equal(shouldAutoResearch('Recherchiere die neuesten Ollama-Versionen mit Quellen'), true);
+  assert.equal(shouldAutoResearch('Wie installiere ich Python?'), true);
+});
