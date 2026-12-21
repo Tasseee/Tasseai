@@ -52,36 +52,3 @@ test('hardware telemetry uses real OS RAM counters and returns bounded percentag
     if (gpu.gpuUtilizationPercent !== null) assert.ok(gpu.gpuUtilizationPercent >= 0 && gpu.gpuUtilizationPercent <= 100);
   }
 });
-
-test('project memory stores explicitly approved review learnings with provenance and deduplicates them', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tasse-memory-learning-'));
-  try {
-    const store = new MemoryStore(root);
-    const scope = '12345678-1234-1234-1234-123456789abc';
-    const text = 'Bei Änderungen an src/auth.ts: Abbruchsignale bis zum Backend weiterreichen.';
-    const saved = await store.add(scope, text, { kind: 'learning', source: 'review', file: 'src/auth.ts' });
-    const repeated = await store.add(scope, text, { kind: 'learning', source: 'review', file: 'src/auth.ts' });
-    assert.equal(saved.id, repeated.id);
-    assert.equal(saved.kind, 'learning');
-    assert.equal(saved.source, 'review');
-    assert.equal(saved.file, 'src/auth.ts');
-    assert.equal((await store.list(scope)).length, 1);
-  } finally {
-    await fs.rm(root, { recursive: true, force: true });
-  }
-});
-
-test('project learning rejects unsafe paths and remains scoped to the active project', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tasse-memory-learning-scope-'));
-  try {
-    const store = new MemoryStore(root);
-    const firstScope = '12345678-1234-1234-1234-123456789abc';
-    const otherScope = 'abcdefab-cdef-abcd-efab-cdefabcdefab';
-    const saved = await store.add(firstScope, 'Use strict null checks.', { kind: 'learning', source: 'review', file: '../outside' });
-    assert.equal(saved.file, undefined);
-    assert.equal((await store.list(otherScope)).length, 0);
-    assert.equal((await store.list(firstScope))[0].kind, 'learning');
-  } finally {
-    await fs.rm(root, { recursive: true, force: true });
-  }
-});
