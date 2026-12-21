@@ -61,6 +61,7 @@ const ACTION_SCHEMA = {
   oneOf: [
     { type: 'object', properties: { tool: { const: 'finish' }, summary: { type: 'string', maxLength: 2500 } }, required: ['tool', 'summary'], additionalProperties: false },
     { type: 'object', properties: { tool: { const: 'search_files' }, query: { type: 'string', minLength: 1, maxLength: 240 } }, required: ['tool', 'query'], additionalProperties: false },
+    { type: 'object', properties: { tool: { const: 'search_symbols' }, symbol: { type: 'string', minLength: 1, maxLength: 120 } }, required: ['tool', 'symbol'], additionalProperties: false },
     { type: 'object', properties: { tool: { const: 'read_file' }, path: { type: 'string', maxLength: 1024 }, startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 } }, required: ['tool', 'path'], additionalProperties: false },
     { type: 'object', properties: { tool: { const: 'propose_write' }, path: { type: 'string', maxLength: 1024 }, content: { type: 'string' } }, required: ['tool', 'path', 'content'], additionalProperties: false },
     { type: 'object', properties: { tool: { const: 'propose_patch' }, path: { type: 'string', maxLength: 1024 }, edits: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', properties: { find: { type: 'string', minLength: 1, maxLength: 12000 }, replace: { type: 'string', maxLength: 20000 } }, required: ['find', 'replace'], additionalProperties: false } } }, required: ['tool', 'path', 'edits'], additionalProperties: false },
@@ -170,6 +171,7 @@ Antworte bei jedem Schritt ausschließlich mit genau einem JSON-Objekt, ohne Mar
 Die erste Antwort muss sein: {"kind":"plan","steps":["..."]}
 Danach sind ausschließlich diese Tool-Objekte zulässig:
 {"tool":"search_files","query":"exakter Suchtext"}
+{"tool":"search_symbols","symbol":"refreshSessionToken"}
 {"tool":"read_file","path":"relativer/pfad"}
 {"tool":"read_file","path":"relativer/pfad","startLine":1,"endLine":120}
 {"tool":"propose_write","path":"relativer/pfad","content":"vollständiger neuer Dateiinhalt"}
@@ -179,6 +181,7 @@ Danach sind ausschließlich diese Tool-Objekte zulässig:
 
 REGELN ZU TOOLS
 - search_files sucht case-insensitiv in sicheren Textdateien und liefert Zeilennummern. Nutze es, um Verwendungen zu finden.
+- search_symbols sucht in unterstützten Quellsprachen nach einer Symboldefinition und passenden Verwendungsstellen. Die Suche ist heuristisch, kein AST-/LSP-Nachweis; lies Trefferdateien vor Änderungen selbst.
 - read_file ohne Zeilenangabe lädt eine kleine Datei vollständig. Bei großen Dateien erhältst du einen Ausschnitt und die Gesamtzeilenzahl. Lies weitere Bereiche gezielt mit startLine/endLine.
 - propose_write ersetzt eine vollständig gelesene bestehende Datei oder erstellt eine neue Datei.
 - propose_patch ersetzt nur eindeutige, exakt passende Originaltextstellen in einer bestehenden Datei. Verwende kurze, eindeutige Anker mit ausreichend Kontext. Keine unscharfen oder geratenen Anker.
@@ -595,6 +598,20 @@ class AgentService {
             : '(Keine Treffer gefunden.)';
           messages.push({ role: 'user', content: `TOOL-ERGEBNIS search_files für ${JSON.stringify(action.query)} (in ${result.scannedFiles}/${result.totalFiles} Dateien durchsucht${result.truncated ? ', Ergebnis begrenzt' : ''}):\n${resultText}` });
           emit({ type: 'search', runId, query: action.query, matches: result.matches.length, scannedFiles: result.scannedFiles });
+          continue;
+        }
+
+        if (action.tool === 'search_symbols') {
+          emit({ type: 'step', runId, label: 'Suche Definitionen und Verwendungen von ' + action.symbol, status: 'started' });
+          const result = await this.workspaces.searchSymbols(req.workspaceId, action.symbol, { maxResults: 40, maxFiles: 900 });
+          const resultText = result.matches.length
+            ? result.matches.map(match => '[' + match.kind + '] ' + match.relativePath + ':' + match.line + ': ' + match.text).join('\n')
+            : '(Keine Definition oder Verwendung gefunden.)';
+          messages.push({ role: 'user', content: 'TOOL-ERGEBNIS search_symbols für ' + JSON.stringify(action.symbol)
+            + ' (heuristische Suche in ' + result.scannedFiles + '/' + result.totalFiles + ' Quellcodedateien):\n'
+            + resultText + '\nDefinitionen: ' + result.definitionCount + '; Verwendungen: ' + result.referenceCount
+            + '. Treffer sind Hinweise, keine vollständigen Sprachserver-Diagnosen.' });
+          emit({ type: 'search', runId, query: 'symbol:' + action.symbol, matches: result.matches.length, scannedFiles: result.scannedFiles });
           continue;
         }
 
@@ -1015,6 +1032,11 @@ function parseAction(raw) {
     exactKeys(value, ['tool', 'query']);
     if (typeof value.query !== 'string' || !value.query.trim() || value.query.length > 240) throw invalidAction();
     return { tool: 'search_files', query: value.query };
+  }
+  if (value.tool === 'search_symbols') {
+    exactKeys(value, ['tool', 'symbol']);
+    if (typeof value.symbol !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,119}$/.test(value.symbol.trim())) throw invalidAction();
+    return { tool: 'search_symbols', symbol: value.symbol.trim() };
   }
   if (value.tool === 'read_file') {
     const allowed = ['tool', 'path', 'startLine', 'endLine'];

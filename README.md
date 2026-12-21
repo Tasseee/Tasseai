@@ -5,6 +5,7 @@
 - **Chat:** fünf Modi (Schnell, Nachdenken, Deep Research, Coding sowie Cyber & OPSEC), lokale Modellinferenz, automatische Webprüfung bei passenden Faktenfragen, lokaler Gesprächsverlauf und gespeichertes Gedächtnis.
 - **Code-Hilfe:** Projektdateibaum, semantische/lexikalische Suche, Monaco-Editor, Coding-Agent mit Plan, Diff-Vorschlägen, Self-Review, optionalen Tests/Builds und Undo. Änderungen bleiben bis zur Freigabe Vorschläge.
 - **Adaptives Agent-Reasoning:** Tasse AI wählt je nach Aufgabenkomplexität unterschiedliche Tokenbudgets für Planung, Implementierung, Review und Abschlussprüfung.
+- **Code-Navigation:** Der Coding-Agent kann Symboldefinitionen und Verwendungsstellen in unterstützten Quellsprachen finden. Die Treffer sind heuristische Navigationshinweise und ersetzen keinen vollwertigen Sprachserver.
 - Bei umfangreichen Aufgaben können Architektur- und Test-Scouts parallel mit getrennten Kontexten recherchieren. Ihre Dateihinweise werden gegen den tatsächlichen Workspace geprüft; der Hauptagent muss die empfohlenen Quellen selbst lesen. Beide Scouts verwenden das ausgewählte lokale Ollama-Modell.
 - **Clip Studio:** lokaler Videoimport, Transkript- und optionale Bildstichprobenanalyse, Highlight-Auswahl, Videovorschau mit IN-/OUT-Schnittpunkten, Untertitel-/Coverkontrolle und FFmpeg-Export. Es gibt keine automatische Veröffentlichung.
 - **Artefakte:** lokale Entwürfe und Chat-Antworten, Markdown-Bearbeitung/-Vorschau, CSV-/TSV-Import und DOCX/PDF/PPTX/XLSX-Export.
