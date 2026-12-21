@@ -76,27 +76,44 @@ export function buildChatIntentGuidance(message, history = []) {
   return `\n\nAKTUELLE ANFRAGE – DIREKT BEARBEITEN:\n${shared}\nFolge der konkreten Formulierung und dem Gesprächskontext. Erfinde keine zusätzliche Aufgabe.`;
 }
 
-const WELLBEING_CHECK_IN = /^(?:wie geht(?:\s+es|['’]?s)?\s+dir|alles gut bei dir|wie läuft(?: es)? bei dir|was machst du(?: gerade)?)[.!?…]*$/i;
-const SMALL_TALK = /^(?:hi|hallo|hey|moin|servus|danke|vielen dank|thx|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|ciao|wie geht(?:\s+es|['’]?s)?\s+dir|alles gut bei dir|wie läuft(?: es)? bei dir|was machst du(?: gerade)?)[.!?\s…]*$/i;
-const INSTANT_GREETING = /^(?:hi|hallo|hey|moin|servus|guten morgen|guten tag|guten abend)(?:\s+tasse(?:\s+ai)?)?[.!?…]*$/i;
+const WELLBEING_CHECK_IN = /^(?:(?:hi|hallo|hey|moin|servus|hello)[,!\s]+)?(?:wie geht(?:\s+es|['’]?s)?(?:\s+dir|\s+bei dir)?|wie läuft(?:\s+es|['’]?s)?(?:\s+bei dir)?|alles gut(?:\s+bei dir)?|was machst du(?:\s+gerade)?|bist du (?:da|online)|how are you(?: doing)?|are you there)[.!?…\s]*$/i;
+const SMALL_TALK = /^(?:(?:hi|hallo|hey|moin|servus|hello)[,!\s]+)?(?:danke(?:\s+(?:dir|schön|schoen))?|vielen dank|thx|thanks|thank you|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|tschuess|ciao|bye|goodbye|wie geht(?:\s+es|['’]?s)?(?:\s+dir|\s+bei dir)?|wie läuft(?:\s+es|['’]?s)?(?:\s+bei dir)?|alles gut(?:\s+bei dir)?|was machst du(?:\s+gerade)?|bist du (?:da|online)|how are you(?: doing)?|are you there)[.!?\s…]*$/i;
+const INSTANT_GREETING = /^(?:hi|hallo|hey|moin|servus|hello|guten morgen|guten tag|guten abend|good morning|good afternoon|good evening)(?:\s+tasse(?:\s+ai)?)?[.!?…]*$/i;
+const INSTANT_THANKS = /^(?:danke(?:\s+(?:dir|schön|schoen))?|vielen dank|thx|thanks|thank you)[.!?…]*$/i;
+const INSTANT_GOODBYE = /^(?:tschüss|tschuess|ciao|bis später|bis spaeter|bis dann|bye|goodbye|see you|good night|gute nacht)[.!?…]*$/i;
+const INSTANT_PRESENCE = /^(?:bist du (?:da|online)|are you there)[.!?…]*$/i;
+const INSTANT_CAPABILITIES = /^(?:was kannst du(?: alles)?|was kannst du machen|what can you do)[?!.…]*$/i;
 
 /**
+ * Returns a tiny local reply/**
  * Returns a tiny local reply for a standalone greeting. No model, prompt,
  * project search or history retrieval is needed for these messages.
  */
 export function getInstantChatReply(message) {
   const text = String(message ?? '').trim().normalize('NFKC').replace(/\s+/g, ' ');
   if (!text) return null;
-  if (WELLBEING_CHECK_IN.test(text)) return 'Ich habe keine Gefühle, aber ich bin startklar und helfe dir gern. Was liegt an?';
+  if (WELLBEING_CHECK_IN.test(text)) {
+    if (/\b(?:how are you|are you there)\b/i.test(text)) return 'I do not have feelings, but I am ready to help. What would you like to do?';
+    return 'Ich habe keine Gefühle, aber ich bin startklar und helfe dir gern. Was liegt an?';
+  }
+  if (INSTANT_THANKS.test(text)) return /\b(?:thanks|thank you|thx)\b/i.test(text) ? "You're welcome!" : 'Gern geschehen!';
+  if (INSTANT_GOODBYE.test(text)) return /\b(?:bye|goodbye|see you|good night)\b/i.test(text) ? 'See you later!' : 'Bis später!';
+  if (INSTANT_PRESENCE.test(text)) return /\bthere\b/i.test(text) ? 'Yes, I am here. What can I help with?' : 'Ja, ich bin da. Was brauchst du?';
+  if (INSTANT_CAPABILITIES.test(text)) return 'Ich kann Fragen erklären, Texte schreiben, beim Programmieren helfen und – mit deiner Freigabe – lokale Projekte und PC-Aktionen unterstützen.';
   if (!INSTANT_GREETING.test(text)) return null;
   if (/^guten morgen/i.test(text)) return 'Guten Morgen! Was möchtest du machen?';
   if (/^guten tag/i.test(text)) return 'Guten Tag! Was möchtest du machen?';
   if (/^guten abend/i.test(text)) return 'Guten Abend! Was möchtest du machen?';
+  if (/^good morning/i.test(text)) return 'Good morning! What would you like to do?';
+  if (/^good afternoon/i.test(text)) return 'Good afternoon! What would you like to do?';
+  if (/^good evening/i.test(text)) return 'Good evening! What would you like to do?';
   if (/^servus/i.test(text)) return 'Servus! Was möchtest du machen?';
+  if (/^hello/i.test(text)) return 'Hello! What would you like to do?';
   return 'Hey! Was möchtest du machen?';
 }
 
 /**
+ * Short, low-risk fast-mode turns/**
  * Short, low-risk fast-mode turns can use a tiny system prompt and only the
  * last two conversational turns. Tasks needing tools, project context,
  * research, attachments or deeper reasoning always keep the full prompt.
@@ -115,10 +132,12 @@ export function isCompactChatRequest(message, {
     || text.split(/\s+/).filter(Boolean).length > 24
     || hasAttachments || hasWorkspace || hasImages
     || pcActionsRequested || autoResearch || deepThinking) return false;
-  if (/\b(?:code|coding|programmier|entwickl|implementier|debugg|reparier|erstelle|erstell|baue|bauen|mach(?:e)? mir|schreib|generier|installier|einricht|konfigurier|suche|recherchier|aktuell|neueste|heute|gestern|morgen|preis|quelle|quellen|vergleich|vergleiche|analysier|ausführlich|detailliert|schritt für schritt|anleitung|datei|projekt|website|webseite|spiel|game|html|app|api|server)\b/i.test(text)) return false;
+  // Topic words alone (HTML, API, website, server) do not make a request a coding task.
+  if (/\b(?:code|coding|programmier|entwickl|implementier|debugg|reparier|erstelle|erstell|baue|bauen|mach(?:e)? mir|schreib|generier|installier|einricht|konfigurier|suche|recherchier|aktuell|neueste|heute|gestern|morgen|preis|quelle|quellen|vergleich|vergleiche|analysier|ausführlich|detailliert|schritt für schritt|anleitung|datei|projekt)\b/i.test(text)) return false;
   if ((text.match(/\?/g) || []).length > 1 || /[\n\r]/.test(text)) return false;
   return true;
 }
+
 /** Compact instructions for an ordinary one-line exchange; no coding or tool rules. */
 export function buildCompactChatSystemPrompt(message) {
   const intent = inferChatIntent(message);
@@ -155,10 +174,12 @@ export function shouldUseDeepThinking(message, mode = 'fast') {
   return signals > 0 || hasCodeOrTrace || hasMultipleQuestions;
 }
 const CREATIVE_TASK = /^(?:schreib|schreibe|verfass|verfasse|übersetz|uebersetz|formuliere|dichte|erfinde|generier|generiere|erstelle|baue|mach|mache|programmier\w*|entwickl\w*|zeichne|gestalte)\b/i;
-const FACTUAL_LOOKUP = /\b(?:aktuell|neueste|neuesten|heute|gestern|morgen|preis|preise|kosten|version|veröffentlicht|release|update|nachrichten|news|ereignis|ereignisse|wer ist|was ist|was sind|was bedeutet|was heißt|was heisst|wie funktioniert|wie läuft|wie laeuft|wo finde|wann kommt|wann erscheint|warum|weshalb|wieso|quelle|quellen|definition|bedeutung|erkläre|erklaere|erklär|erklaer|beschreibe)\b/i;
+const LIVE_FACTUAL_LOOKUP = /\b(?:aktuell\w*|neueste\w*|heute|gestern|morgen|preis\w*|kosten|version(?:snummer)?|veröffentlicht|release|update|nachrichten|news|ereignis\w*|quelle\w*|quellen|beleg\w*|latest|current|today|yesterday|tomorrow|price|pricing|released|release notes|changelog|breaking news)\b/i;
+const EXPLICIT_RESEARCH = /\b(?:recherchier\w*|recherche|such\w*.{0,50}\b(?:online|im internet|quellen|quelle)|find\w*.{0,50}\b(?:quellen|belege)|mit quellen|with sources|look up|search online)\b/i;
 const HOW_TO_LOOKUP = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|deploy\w*|start\w*)\b/i;
 
 /**
+ * Automatic lookups are deliberately limited/**
  * Automatic lookups are deliberately limited to factual questions and short
  * topic fragments. Greetings and creative production requests stay offline.
  */
@@ -166,15 +187,13 @@ export function shouldAutoResearch(message, history = []) {
   const text = String(message ?? '').trim();
   if (!text || text.length < 2 || SMALL_TALK.test(text) || isExploratoryInterest(text, history)) return false;
   const creativeRequest = CREATIVE_TASK.test(text) || CREATIVE_TASK.test(text.replace(/^bitte\s+/i, ''));
-  if (creativeRequest && !FACTUAL_LOOKUP.test(text)) return false;
-  if (FACTUAL_LOOKUP.test(text) || EXPLANATION_START.test(text) || HOW_TO_LOOKUP.test(text)) return true;
-
-  const words = text.split(/\s+/).filter(Boolean);
-  if (words.length <= 7 && text.length <= 100 && !NON_TOPIC_START.test(text)) return true;
-  return /\?/.test(text) && /\b(?:was|wer|wie|wo|wann|warum|wieso|weshalb|welche[rns]?|welcher|welches)\b/i.test(text);
+  if (creativeRequest && !LIVE_FACTUAL_LOOKUP.test(text) && !EXPLICIT_RESEARCH.test(text)) return false;
+  // Stable definitions and everyday explanations stay local. Online lookup is
+  // reserved for current/volatile facts, explicit source requests and setup steps.
+  return LIVE_FACTUAL_LOOKUP.test(text) || EXPLICIT_RESEARCH.test(text) || HOW_TO_LOOKUP.test(text);
 }
 
-const LOCAL_PC_ACTION = /(?<![\p{L}\p{N}_])(?:öffne|oeffne|öffnen|oeffnen|open|starte|starten|installiere|installieren|führe|fuehre|ausführen|ausfuehren|launch|run|execute|deinstalliere|deinstallieren|schließe|schliesse|schließen|schliessen|klicke|klicken|anklicken|tippe|tippen|eingeben|bediene|bedienen|ausfüllen|ausfuellen|click|type|interact|offene?\s+fenster|fenster\s+(?:anzeigen|untersuchen))(?![\p{L}\p{N}_])/iu;
+const LOCAL_PC_ACTION =const LOCAL_PC_ACTION = /(?<![\p{L}\p{N}_])(?:öffne|oeffne|öffnen|oeffnen|open|starte|starten|installiere|installieren|führe|fuehre|ausführen|ausfuehren|launch|run|execute|deinstalliere|deinstallieren|schließe|schliesse|schließen|schliessen|klicke|klicken|anklicken|tippe|tippen|eingeben|bediene|bedienen|ausfüllen|ausfuellen|click|type|interact|offene?\s+fenster|fenster\s+(?:anzeigen|untersuchen))(?![\p{L}\p{N}_])/iu;
 const PC_HOW_TO_QUESTION = /^(?:wie\s+(?:kann|soll|muss)\s+ich|wie\s+(?:starte|oeffne|öffne|installiere|klicke|tippe|bediene)\s+ich|how\s+(?:do|can|should)\s+i|was\s+ist|what\s+is|warum|wieso|weshalb)\b/i;
 
 /** Route explicit computer actions to the local PC tool loop instead of web-only research. */
