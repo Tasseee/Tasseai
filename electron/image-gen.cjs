@@ -1,5 +1,9 @@
 'use strict';
 
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+
 const LOCAL = 'http://127.0.0.1:7860';
 const MAX_PROMPT = 2000;
 const MAX_IMAGE_BYTES = 18 * 1024 * 1024;
@@ -27,7 +31,10 @@ function validateImageRequest(raw) {
     width,
     height,
     steps: clampInteger(raw.steps, 1, 60, 25),
+    steps: clampInteger(raw.steps, 1, 60, 25),
     seed: clampInteger(raw.seed, -1, 2147483647, -1),
+    cfgScale: clampInteger(raw.cfgScale, 1, 20, 7),
+    negativePrompt: typeof raw.negativePrompt === 'string' ? raw.negativePrompt.trim().slice(0, 1000) : '',
   };
 }
 
@@ -67,7 +74,10 @@ class ImageGenService {
     this.fetchImpl = options.fetchImpl || globalThis.fetch;
     this.localBase = options.localBase || LOCAL;
     this.localCandidates = [...new Set(options.localCandidates || [this.localBase, 'http://127.0.0.1:7861', 'http://127.0.0.1:7862'])];
-    this.timeoutMs = clampInteger(options.timeoutMs, 1000, 180000, 180000);
+    this.timeoutMs = clampInteger(options.timeoutMs, 1000, 600000, 300000);
+    this.outputDirectory = typeof options.outputDirectory === 'string' && options.outputDirectory
+      ? path.resolve(options.outputDirectory)
+      : null;
     this.active = null;
   }
 
@@ -152,6 +162,8 @@ class ImageGenService {
         height: request.height,
         steps: request.steps,
         seed: request.seed,
+        cfg_scale: request.cfgScale,
+        negative_prompt: request.negativePrompt,
         batch_size: 1,
       }),
     });
@@ -178,6 +190,37 @@ class ImageGenService {
       throw new Error('Das erzeugte Bild überschreitet das Größenlimit.');
     }
     return 'data:image/png;base64,' + bytes.toString('base64');
+  }
+
+  async saveGeneratedImage(raw) {
+    if (!this.outputDirectory) throw new Error('Der lokale Bildordner ist nicht konfiguriert.');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Bildspeicher-Anfrage ist ungültig.');
+    const dataUrl = raw.imageData;
+    if (typeof dataUrl !== 'string' || dataUrl.length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 64
+      || !dataUrl.startsWith('data:image/png;base64,')) {
+      throw new Error('Es wurde kein gültiges PNG-Bild übergeben.');
+    }
+    const encoded = dataUrl.slice('data:image/png;base64,'.length);
+    if (!encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Die Bilddaten sind ungültig.');
+    const bytes = Buffer.from(encoded, 'base64');
+    if (!bytes.length || bytes.length > MAX_IMAGE_BYTES
+      || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+      throw new Error('Die Bilddaten sind kein gültiges PNG oder überschreiten das Größenlimit.');
+    }
+
+    const prompt = typeof raw.prompt === 'string' ? raw.prompt.trim().slice(0, MAX_PROMPT) : '';
+    const slug = prompt.toLocaleLowerCase('de')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 44) || 'tasse-ai-bild';
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const filename = stamp + '-' + slug + '-' + randomUUID().slice(0, 8) + '.png';
+    await fs.mkdir(this.outputDirectory, { recursive: true });
+    const outputPath = path.join(this.outputDirectory, filename);
+    await fs.writeFile(outputPath, bytes, { flag: 'wx' });
+    return { saved: true, fileName: filename, path: outputPath, bytes: bytes.length };
   }
 
   async cancel() {
