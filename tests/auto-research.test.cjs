@@ -371,7 +371,7 @@ test('ordinary chat uses direct streaming; research and explicit PC actions keep
 });
 
 test('global memory and project retrieval start together so the model can receive its prompt sooner', () => {
-  const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
+  const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(chat.includes("const savedMemoryPromise = window.tasse.listMemory('global')"));
   assert.ok(chat.includes('Promise.all([\n          savedMemoryPromise,'));
   assert.ok(chat.includes('window.tasse.searchWorkspace(chatWorkspace.id'));
