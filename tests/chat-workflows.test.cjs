@@ -107,9 +107,7 @@ test('neue Coding-Aufträge werden mit Projekt- und Fortsetzungsmetadaten gespei
 });
 
 
-test('bug fixes and code improvements are routed to the existing coding workspace', async () => {
-  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-workflows.mjs')).href;
-  const { shouldStartCodingTask, shouldAutoCreateWorkspace } = await import(moduleUrl);
+test('bug fixes and code improvements are routed to the existing coding workspace', () => {
   assert.equal(shouldStartCodingTask('Behebe den Fehler in meinem Code.', 'fast'), true);
   assert.equal(shouldStartCodingTask('Verbessere den Code in meinem Projekt.', 'fast'), true);
   assert.equal(shouldAutoCreateWorkspace('Behebe den Fehler in meinem Code.'), false);
