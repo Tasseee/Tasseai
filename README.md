@@ -20,6 +20,7 @@
 - Die irreführende Anzeige „~0 Antwort bisher“ vor dem ersten Text wurde korrigiert.
 - Normale Chatantworten werden intern vollständig gesammelt und erst nach Abschluss als ein fertiger Antwortblock angezeigt. Dadurch gibt es kein sichtbares Wort-für-Wort-Tröpfeln; die tatsächliche Modellgeschwindigkeit (Tokens/s) wird dadurch nicht erhöht und hängt weiter von Modell, Kontext und GPU-/CPU-Auslastung ab. Recherche-/Werkzeug-Zwischenschritte bleiben verborgen, bis die endgültige Antwort bereit ist.
 - Die automatische Chat-/Coding-Modellwahl berücksichtigt jetzt konservative RAM-/VRAM-Schätzungen. Das Schnellprofil kann bei zu großen ausgewählten Modellen auf eine kleinere installierte Variante ausweichen und reduziert den Kontext anhand der Hardware-Empfehlung. Es lädt keine Modelle ungefragt herunter; manuell gewählte Modelle bleiben im ausgewogenen Profil erhalten. Die Speicherwerte sind Näherungen und keine Messung des tatsächlichen Modellverbrauchs.
+- Die visuelle Clip-Analyse passt die Zahl der Bildstichproben an das erkannte Hardwareprofil an (180 bis 720 Frames). Dadurch erhalten schwächere Systeme weniger Vision-Aufrufe; stärkere Systeme können mehr Bildmaterial für die Highlight-Suche auswerten.
 
 Tasse AI ist eine Windows-Desktop-Anwendung auf Basis von **Node.js, Electron, React und Vite**. Chat, Coding-Agent und Multi-Agent verwenden lokale Modelle über Ollama unter `http://127.0.0.1:11434`. Es sind keine OpenAI-, ChatGPT-, DeepSeek- oder sonstigen Cloud-LLM-API-Schlüssel erforderlich.
 
@@ -202,7 +203,7 @@ Der Renderer enthält Monaco und kann deshalb ein großes Bundle melden. Ein erf
 
 **Noch auf dem tatsächlichen Ziel-PC zu prüfen:** Modellgeschwindigkeit und VRAM-Auslastung der installierten Hardware, Mikrofon-/Lautsprecherintegration, die Qualität der konkreten Videos und die Bedienbarkeit der Windows-Oberfläche unter der vorhandenen Desktopumgebung.
 
-Clip Studio analysiert Transkriptabschnitte und – falls ein lokales Vision-Modell aktiviert ist – bis zu 180 ausgewählte Videobilder. Es ist keine lückenlose Frame-by-frame-Erkennung; kurze Ereignisse zwischen Stichproben können übersehen werden. Die Streamer-Kamera-Erkennung ist ebenfalls stichprobenbasiert. Untertitel können als SRT exportiert und bei passendem FFmpeg-Build in die MP4 eingebrannt werden. TikTok wird nicht automatisch veröffentlicht; der Upload bleibt manuell.
+Clip Studio analysiert Transkriptabschnitte und – falls ein lokales Vision-Modell aktiviert ist – je nach Hardwareprofil 180 bis 720 ausgewählte Videobilder. Es ist keine lückenlose Frame-by-frame-Erkennung; kurze Ereignisse zwischen Stichproben können übersehen werden. Die Streamer-Kamera-Erkennung ist ebenfalls stichprobenbasiert. Untertitel können als SRT exportiert und bei passendem FFmpeg-Build in die MP4 eingebrannt werden. TikTok wird nicht automatisch veröffentlicht; der Upload bleibt manuell.
 
 ## Offizielle Modell-/Runtime-Quellen
 
@@ -221,10 +222,10 @@ Clip Studio erkennt redaktionell interessante Stellen in langen Videos und berei
 1. FFprobe liest Videolänge und Streams.
 2. FFmpeg extrahiert Mono-Audio mit 16 kHz.
 3. whisper.cpp erstellt ein Transkript mit Zeitstempeln.
-4. Ein lokales Vision-Modell (`qwen2.5vl:3b`, optional) wertet bis zu 180 ausgewählte Videobilder in Zeitstempelgruppen aus. Zusätzlich bewertet ein lokales Ollama-Textmodell Transkriptabschnitte anhand eines Profils: Universal, Gaming/Minecraft, Podcast/Stream, Reaction oder Tutorial/Wissen.
+4. Ein lokales Vision-Modell (`qwen2.5vl:3b`, optional) wertet je nach Hardwareprofil 180 bis 720 ausgewählte Videobilder in Zeitstempelgruppen aus. Zusätzlich bewertet ein lokales Ollama-Textmodell Transkriptabschnitte anhand eines Profils: Universal, Gaming/Minecraft, Podcast/Stream, Reaction oder Tutorial/Wissen.
 5. Visuelle und transkriptbasierte Kandidaten werden zusammengeführt und stark überlappende Vorschläge entfernt. FFmpeg rendert die ausgewählten Clips. Untertitel werden als SRT gespeichert und können zusätzlich direkt in die MP4 eingebrannt werden. Der Export enthält außerdem Cover-Bilder, Beschreibung/Hashtags und eine Exportübersicht.
 
-Der Highlight-Score ist eine redaktionelle Einschätzung, keine Vorhersage von Aufrufen oder Viralität. Die visuelle Analyse arbeitet mit ausgewählten Einzelbildern (Standardabstand 5 Sekunden, maximal 180 Bilder pro Video). Sie erkennt erkennbare Bildinhalte und sichtbare Zustandsänderungen, analysiert aber keine lückenlose Bewegung. Sehr kurze Minecraft-Aktionen zwischen zwei Stichproben können übersehen werden; Kamera-/Gesichtserkennung oder kontinuierliches Action-Tracking sind nicht enthalten. Das 9:16-Layout nutzt einen weichgezeichneten Hintergrund und setzt das vollständige Ausgangsbild davor, damit beim Gameplay nicht einfach große Teile des Bildes abgeschnitten werden.
+Der Highlight-Score ist eine redaktionelle Einschätzung, keine Vorhersage von Aufrufen oder Viralität. Die visuelle Analyse arbeitet mit ausgewählten Einzelbildern (Standardabstand 5 Sekunden, hardwareabhängig 180 bis 720 Bilder pro Video). Sie erkennt erkennbare Bildinhalte und sichtbare Zustandsänderungen, analysiert aber keine lückenlose Bewegung. Sehr kurze Minecraft-Aktionen zwischen zwei Stichproben können übersehen werden; Kamera-/Gesichtserkennung oder kontinuierliches Action-Tracking sind nicht enthalten. Das 9:16-Layout nutzt einen weichgezeichneten Hintergrund und setzt das vollständige Ausgangsbild davor, damit beim Gameplay nicht einfach große Teile des Bildes abgeschnitten werden.
 
 ### Clip-Werkzeuge und lokale Verarbeitung (historischer manueller Weg 0.4.0)
 
@@ -292,7 +293,7 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 
 ### Grenzen und Voraussetzungen
 - FFmpeg, FFprobe, whisper.cpp und das mehrsprachige GGML-Whisper-Modell werden beim Start über `Start-TasseAI.cmd` automatisch geprüft und bei Bedarf aus offiziellen Quellen heruntergeladen. Die Downloads werden per SHA-256-Prüfsummen geprüft; gültige Installationen werden bei späteren Starts wiederverwendet.
-- Visuelle Analyse ist eine zeitlich begrenzte Bildstichprobe (höchstens 180 Bilder), keine lückenlose Echtzeit- oder Frame-by-frame-Erkennung.
+- Visuelle Analyse ist eine zeitlich begrenzte Bildstichprobe (hardwareabhängig bis zu 720 Bilder (auf kleinen Systemen 180)), keine lückenlose Echtzeit- oder Frame-by-frame-Erkennung.
 - Ohne `qwen2.5vl:3b` läuft die Chat-Videoanalyse nur über Transkript/Zeitstempel.
 - Automatisierte Tests prüfen Logik und UI-Build; echter Windows-11-Start, echte Videoverarbeitung und GPU-Auslastung müssen auf dem Ziel-PC geprüft werden.
 
@@ -345,7 +346,7 @@ Der Hauptbereich ist der Chat. Code-Hilfe und Clip Studio werden passend zum jew
 
 ### Video-Inhalt, Streamer-Kamera und Effekte
 - Tasse AI erstellt aus zeitlich verteilten Transkriptstellen eine kurze Inhalts-Zusammenfassung und ordnet das Video grob als Gaming, Podcast/Stream, Reaction, Tutorial, Vlog oder allgemein ein.
-- Wenn die lokale Bildanalyse aktiviert ist und ein lokales Vision-Modell installiert ist, werden zusätzlich bis zu 180 Bildstichproben geprüft. Die Analyse sucht dabei auch nach einer separaten Streamer-Webcam/Facecam-Kachel.
+- Wenn die lokale Bildanalyse aktiviert ist und ein lokales Vision-Modell installiert ist, werden zusätzlich je nach Hardwareprofil 180 bis 720 Bildstichproben geprüft. Die Analyse sucht dabei auch nach einer separaten Streamer-Webcam/Facecam-Kachel.
 - Eine Kamera-Position wird nur übernommen, wenn ähnliche Bildbereiche in mehreren Stichproben mit ausreichender Sicherheit erkannt wurden. Im 9:16-Export wird dieser Bereich als größeres Kamerafeld unten platziert; der ursprüngliche Bereich wird mit FFmpeg-Delogo geglättet.
 - Erkennt Tasse AI keine Kamera sicher, bleibt das normale Hochformat-Layout erhalten. Unterstützt die installierte FFmpeg-Version das Delogo-Layout nicht, fällt der Export automatisch auf das normale Hochformat zurück.
 - Die automatische Effektwahl passt Kontrast, Farbsättigung, Schärfe und bei manchen Profilen eine dezente Vignette an das erkannte Videothema an. In den erweiterten Einstellungen kann das Profil geändert oder der Farbfilter ausgeschaltet werden.
