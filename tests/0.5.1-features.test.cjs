@@ -189,16 +189,22 @@ test('Qwen3.8 Q8 becomes the preferred model and is routed for image input', () 
   assert.ok(preload.includes('upgradeDefaultModel'));
 });
 
-test('legacy 4B model is removed only after the new model passes a live Ollama response check', () => {
+test('Qwen3.8 upgrade checks local metadata without loading the large model or deleting the fallback', () => {
   const service = read('electron/services.cjs');
   const main = read('electron/main.cjs');
-  assert.ok(service.includes('async upgradeDefaultModel()'));
-  assert.ok(service.includes('await response.json()'));
-  assert.ok(service.includes("if (!answer || probe?.error)"));
-  assert.ok(service.includes('await this.deleteModel(legacy)'));
-  assert.ok(service.indexOf('if (!answer || probe?.error)') < service.indexOf('await this.deleteModel(legacy)'));
-  assert.ok(main.includes('Andere installierte Modelle und deine Projektdateien bleiben unverändert'));
-  assert.ok(service.includes('num_ctx: clamp(opts.contextLength, 4096, 262144, 8192)'));
+  const settings = read('src/views/SettingsView.jsx');
+  assert.ok(service.includes("this.request('/api/show'"));
+  assert.ok(service.includes('responseTestPerformed: false'));
+  assert.ok(service.includes('previousModelDeleted: false'));
+  const start = service.indexOf('async upgradeDefaultModel()');
+  const end = service.indexOf('\\n  }\\n}', start);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(!service.slice(start, end).includes('this.deleteModel'));
+  assert.ok(main.includes('nicht für einen Antwort- oder Geschwindigkeitstest in RAM/VRAM geladen'));
+  assert.ok(settings.includes("setPerformanceProfileValue('speed')"));
+  assert.ok(settings.includes("setContextValue('8192')"));
+  assert.ok(settings.includes("setMaxTokensValue('4096')"));
+  assert.ok(settings.includes('estimateAvailableModelMemoryGiB'));
 });
 
 const { OllamaService } = require('../electron/services.cjs');
@@ -206,47 +212,28 @@ function fakeOllamaResponse(payload, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => payload, text: async () => JSON.stringify(payload) };
 }
 
-test('live Qwen3.8 response check happens before only qwen3:4b is deleted', { concurrency: false }, async () => {
+test('Qwen3.8 activation performs only a metadata lookup and keeps qwen3:4b installed', { concurrency: false }, async () => {
   const originalFetch = global.fetch;
-  let probePassed = false;
-  let deleted = '';
+  const calls = [];
   global.fetch = async (url, options = {}) => {
-    if (String(url).endsWith('/api/tags')) return fakeOllamaResponse({ models: [{ name: 'qwen3:4b' }, { name: 'qwen3.8:27b-q8_0' }] });
-    if (String(url).endsWith('/api/chat')) {
-      assert.equal(JSON.parse(options.body).model, 'qwen3.8:27b-q8_0');
-      probePassed = true;
-      return fakeOllamaResponse({ message: { content: 'TASSE_AI_OK' } });
+    calls.push({ url: String(url), body: options.body ? JSON.parse(options.body) : null });
+    if (String(url).endsWith('/api/tags')) {
+      return fakeOllamaResponse({ models: [{ name: 'qwen3:4b' }, { name: 'qwen3.8:27b-q8_0' }] });
     }
-    if (String(url).endsWith('/api/delete')) {
-      assert.equal(probePassed, true);
-      deleted = JSON.parse(options.body).model;
-      return fakeOllamaResponse({});
+    if (String(url).endsWith('/api/show')) {
+      assert.equal(JSON.parse(options.body).model, 'qwen3.8:27b-q8_0');
+      return fakeOllamaResponse({ details: { parameter_size: '27B', quantization_level: 'Q8_0' }, model_info: { architecture: 'qwen' } });
     }
     throw new Error('Unexpected mocked Ollama endpoint: ' + url);
   };
   try {
     const result = await new OllamaService().upgradeDefaultModel();
-    assert.equal(result.verified, true);
-    assert.equal(result.previousModelDeleted, true);
-    assert.equal(deleted, 'qwen3:4b');
+    assert.equal(result.installationVerified, true);
+    assert.equal(result.responseTestPerformed, false);
+    assert.equal(result.previousModelDeleted, false);
+    assert.deepEqual(calls.map(call => call.url.split('/').pop()), ['tags', 'show']);
   } finally { global.fetch = originalFetch; }
 });
-
-test('an empty Qwen3.8 answer keeps qwen3:4b installed', { concurrency: false }, async () => {
-  const originalFetch = global.fetch;
-  let deleteCalled = false;
-  global.fetch = async url => {
-    if (String(url).endsWith('/api/tags')) return fakeOllamaResponse({ models: [{ name: 'qwen3:4b' }, { name: 'qwen3.8:27b-q8_0' }] });
-    if (String(url).endsWith('/api/chat')) return fakeOllamaResponse({ message: { content: '' } });
-    if (String(url).endsWith('/api/delete')) { deleteCalled = true; return fakeOllamaResponse({}); }
-    throw new Error('Unexpected mocked Ollama endpoint: ' + url);
-  };
-  try {
-    await assert.rejects(() => new OllamaService().upgradeDefaultModel(), /wurde nicht gelöscht/);
-    assert.equal(deleteCalled, false);
-  } finally { global.fetch = originalFetch; }
-});
-
 test('upgrade refuses to mutate Ollama when Qwen3.8 has not been installed', { concurrency: false }, async () => {
   const originalFetch = global.fetch;
   let mutationCalled = false;

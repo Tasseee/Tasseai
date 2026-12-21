@@ -104,8 +104,8 @@ test('larger default context gives chat requests a larger output allowance', () 
 
 
 test('einfache Fast-Mode-Nachrichten erhalten nur ein kleines Antwortlimit', () => {
-  assert.equal(estimateAdaptiveTokenBudget({ prompt: 'Wie geht es dir?', mode: 'fast', maximum: 16384 }), 256);
-  assert.equal(estimateAdaptiveTokenBudget({ prompt: 'Was hältst du davon?', mode: 'fast', maximum: 16384 }), 256);
+  assert.equal(estimateAdaptiveTokenBudget({ prompt: 'Wie geht es dir?', mode: 'fast', maximum: 16384 }), 768);
+  assert.equal(estimateAdaptiveTokenBudget({ prompt: 'Was hältst du davon?', mode: 'fast', maximum: 16384 }), 768);
   assert.ok(estimateAdaptiveTokenBudget({
     prompt: 'Erstelle ein komplettes HTML-Spiel mit mehreren Leveln und Animationen.',
     mode: 'coding',
@@ -123,7 +123,7 @@ test('coding agent gets a larger per-run ceiling than ordinary short chat', () =
     workflow: 'agent',
     maximum: 16384,
   });
-  assert.equal(shortChat, 256);
+  assert.equal(shortChat, 768);
   assert.ok(codingAgent > 8000);
 });
 
@@ -132,7 +132,7 @@ test('enumerated answers and pasted code receive enough output budget', () => {
   const concise = estimateAdaptiveTokenBudget({ prompt: 'Was ist HTML?', mode: 'fast', maximum: 16384 });
   const ideas = estimateAdaptiveTokenBudget({ prompt: 'Gib mir 8 Ideen für ein kleines Spiel.', mode: 'fast', maximum: 16384 });
   const code = estimateAdaptiveTokenBudget({ prompt: 'Was macht dieser Code?\n```js\nconst x = () => 1;\n```', mode: 'fast', maximum: 16384 });
-  assert.equal(concise, 256);
+  assert.equal(concise, 768);
   assert.ok(ideas >= 2048);
   assert.ok(code > concise + 1000);
 });

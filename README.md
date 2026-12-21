@@ -2,7 +2,7 @@
 
 ## Aktueller Funktionsumfang 0.5.2
 
-- **Chat:** fünf Modi (Schnell, Nachdenken, Deep Research, Coding sowie Cyber & OPSEC), lokale Modellinferenz, automatische Webprüfung bei passenden Faktenfragen, lokaler Gesprächsverlauf und gespeichertes Gedächtnis.
+- **Chat:** fünf Modi (Schnell, Nachdenken, Deep Research, Coding sowie Cyber & OPSEC), lokale Modellinferenz, automatische Webprüfung bei passenden Faktenfragen, lokaler Gesprächsverlauf und gespeichertes Gedächtnis. Normale Erklärungen erhalten etwas mehr Antwortspielraum und bleiben freundlich, ohne kurze oder ausdrücklich knappe Fragen aufzublähen.
 - **Code-Hilfe:** Projektdateibaum, semantische/lexikalische Suche, Monaco-Editor, Coding-Agent mit Plan, Diff-Vorschlägen, Self-Review, optionalen Tests/Builds und Undo. Änderungen bleiben bis zur Freigabe Vorschläge. Java-Projekte lassen sich zusätzlich als JAR bauen (direkt mit JDK oder über Maven/Gradle); der Build braucht eine Bestätigung. Game-Dev-Starter für Minecraft Paper-Plugins, Datapacks und Fortnite-UEFN-Verse sind enthalten.
 - **Adaptives Agent-Reasoning:** Tasse AI wählt je nach Aufgabenkomplexität unterschiedliche Tokenbudgets für Planung, Implementierung, Review und Abschlussprüfung. Der Coding-Agent arbeitet mit bis zu zwölf überprüfbaren Planpunkten, hält den Plan während der Tool-Schleife präsent und nutzt unabhängige Architektur-, Test- sowie bei interaktiven Projekten zusätzliche Interaktions-Scouts. Intensive und kritische Aufgaben erhalten eine zweite, separat kontextualisierte Integrationsprüfung.
 - **Bestätigtes Projektlernen:** Review-Erkenntnisse werden erst nach deinem Klick als Lernregel gespeichert. Sie bleiben auf das jeweilige Projekt beschränkt, können bearbeitet oder gelöscht werden und werden späteren Coding-Agent-Läufen als überprüfbare Hinweise beigefügt.
@@ -43,7 +43,7 @@ Das Setup verwendet keinen `ollama pull` für das Startmodell. Dadurch wird der 
 - Tasse AI schätzt pro Anfrage den Eingabeumfang anhand der tatsächlich zusammengestellten System-, Chat-, Gedächtnis-, Projekt- und Anhangstexte. Das ist eine Näherung; die exakte Tokenisierung hängt vom installierten Modell ab.
 - Die Antwortgröße wird nach Modus und Aufgabenmerkmalen gewählt (kurze Frage, ausführliche Erklärung, Coding, Recherche, Schritte oder Diagramme) und bleibt unter dem eingestellten Antwortlimit.
 - Vor dem Senden wird das gewählte Antwortbudget vom Kontextfenster abgezogen. Ein Sicherheitsabstand und eine Reserve für Bildanhänge bleiben frei. Falls nötig werden ältere Gesprächsteile gekürzt oder ausgelassen; die aktuelle Nutzerfrage und Systemregeln haben Vorrang.
-- Unter jeder Antwort zeigt ein Token-Plan den geschätzten Eingabeumfang, das geplante maximale Antwortbudget, den bisherigen Antwortumfang und den Grund der Auswahl. Diese Werte sind Schätzungen, keine exakte Ollama-Tokenizer-Messung.
+- Unter jeder Antwort zeigt ein besser gegliederter Token-Plan Eingabe, bisherige Antwortschätzung, maximales Antwortbudget und Kontextlimit. Echte Ollama-Zähler und Tokens/s erscheinen separat, sobald sie vorhanden sind. Schätzungen werden klar von exakten Messwerten getrennt.
 - Das Modell darf weniger Tokens erzeugen und kann früher stoppen; das eingestellte Antwortmaximum ist kein Zielwert.
 
 ## Visuelle Antworten, Artefakte und Office-Export
@@ -149,7 +149,7 @@ Die folgenden Unterabschnitte dokumentieren den damaligen Entwicklungsstand. Sie
 
 ## Modelle und Hardware
 
-Das Setup installiert `qwen3:4b` als kleines Startmodell aus einer geprüften GGUF-Quelle. Als größeres optionales Modell bietet der Modellmanager `qwen3.8:27b-q8_0` (Q8, ca. 30 GB Download) sowie Q4 (ca. 18–19 GB) und Coding-Modelle an. Der Modellmanager kann Qwen3.8 vor dem Wechsel lokal testen; das bisherige Modell bleibt bei einem fehlgeschlagenen Test erhalten. Wähle Kontext und Quantisierung passend zu RAM/VRAM und prüfe die echte Geschwindigkeit mit dem eingebauten Benchmark. Ein lokales Modell ist nicht automatisch auf dem Leistungsniveau großer Cloud-Modelle.
+Das Setup installiert `qwen3:4b` als kleines Startmodell aus einer geprüften GGUF-Quelle. Als größeres optionales Modell bietet der Modellmanager `qwen3.8:27b-q8_0` (Q8, ca. 30 GB Download) sowie Q4 (ca. 18–19 GB) und Coding-Modelle an. Beim Übernehmen prüft Tasse AI nur die installierten Modellmetadaten über Ollamas `/api/show`; es startet keinen 30-GB-Inferenztest und löscht das bisherige Modell nicht. Nach dem Wechsel gelten zunächst Schnellprofil, 8K-Kontext und ein kleineres Antwortbudget. Der optionale Benchmark prüft vorab den geschätzten freien RAM-/VRAM-Speicher und entlädt das Modell nach der Messung. Die Werte sind konservative Näherungen; ein lokales Modell ist nicht automatisch auf dem Leistungsniveau großer Cloud-Modelle.
 
 ## Technischer Aufbau
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Cpu, Download, FileUp, HardDrive, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
-import { resolveChatInference } from '../utils/inference-performance.mjs';
+import { estimateAvailableModelMemoryGiB, estimateModelMemoryGiB, resolveChatInference } from '../utils/inference-performance.mjs';
 
 const UPGRADE_MODEL_NAME = 'qwen3.8:27b-q8_0';
 const LEGACY_MODEL_NAME = 'qwen3:4b';
@@ -73,16 +73,35 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   };
   const runInferenceBenchmark = async () => {
     const selectedModel = localStorage.getItem('tasse.chatModel') || UPGRADE_MODEL_NAME;
+    let detectedHardware = hardware;
+    if (!detectedHardware) {
+      try {
+        detectedHardware = await window.tasse.hardware();
+        setHardware(detectedHardware);
+      } catch {
+        setError('Der Geschwindigkeitstest wurde nicht gestartet, weil der verfügbare Speicher nicht erkannt werden konnte.');
+        return;
+      }
+    }
     const target = resolveChatInference({
       profile: performanceProfile,
       selectedModel,
       installedModels: installed,
       hasImages: false,
       contextLength: Number(context),
-      hardware,
+      hardware: detectedHardware,
     }).model;
     if (!installed.includes(target)) {
       setError('Das ausgewählte Chatmodell ist nicht installiert. Installiere es zuerst im lokalen Modellmanager.');
+      return;
+    }
+    const requiredMemory = estimateModelMemoryGiB(target);
+    const availableMemory = estimateAvailableModelMemoryGiB(detectedHardware);
+    if (requiredMemory !== null && (availableMemory === null || availableMemory < requiredMemory * 1.2)) {
+      const availableText = availableMemory === null
+        ? 'keine verlässlichen Werte'
+        : availableMemory.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' GB';
+      setError('Geschwindigkeitstest übersprungen: ' + target + ' benötigt geschätzt ' + requiredMemory.toLocaleString('de-DE') + ' GB Modell-Speicher; erkannt sind ' + availableText + '. So wird verhindert, dass ein zu großes Modell den PC unnötig belastet. Nutze das Schnellprofil oder teste ein kleineres installiertes Modell.');
       return;
     }
     setBenchmarkBusy(true);
@@ -120,21 +139,20 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
 
   const finishUpgrade = useCallback(async () => {
     try {
-      setPullStatus('Lokaler Antworttest und Modellwechsel laufen …');
+      setPullStatus('Prüfe Modellinformationen ohne das große Q8-Modell zu laden …');
       const result = await window.tasse.upgradeDefaultModel();
       if (result?.cancelled) {
-        setSuccess('Upgrade nicht bestätigt. Das bisherige Modell bleibt erhalten.');
+        setSuccess('Upgrade nicht bestätigt. Deine bisherigen Modelle bleiben erhalten.');
         return;
       }
       setAsChatDefault(UPGRADE_MODEL_NAME);
       localStorage.setItem('tasse.codingModel', 'auto');
-      setContext('32768');
-      setMaxTokens('16384');
-      localStorage.setItem('tasse.context', '32768');
-      localStorage.setItem('tasse.maxTokens', '16384');
-      setSuccess(result.previousModelDeleted
-        ? `Qwen3.8 Q8 ist geprüft und aktiv. ${LEGACY_MODEL_NAME} wurde entfernt.`
-        : 'Qwen3.8 Q8 ist geprüft und als Standardmodell aktiviert. Das bisherige Modell bleibt installiert.');
+      setContextValue('8192');
+      setMaxTokensValue('4096');
+      setPerformanceProfileValue('speed');
+      setSuccess(result.installationVerified
+        ? 'Qwen3.8 Q8 wurde lokal gefunden und als Chat-Standard aktiviert. Der schwere Antworttest wurde ausgelassen; dein bisheriges Modell bleibt als Rückfalloption installiert. Das Schnellprofil und 8K-Kontext schonen zunächst deinen PC.'
+        : 'Qwen3.8 Q8 wurde als Chat-Standard aktiviert. Das bisherige Modell bleibt installiert.');
     } catch (e) {
       setError(e.message || 'Der lokale Modellwechsel konnte nicht vollständig abgeschlossen werden.');
     } finally {
@@ -165,7 +183,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
       activePullId.current = null;
       if (upgradeRequested.current && event.result?.model === UPGRADE_MODEL_NAME) {
         setUpgradeVerifying(true);
-        setPullStatus('Download fertig · prüfe das Modell vor dem Austausch …');
+        setPullStatus('Download fertig · prüfe Modellinformationen ohne GPU-/RAM-Belastung …');
         setPullPercent(100);
         void finishUpgrade();
       } else {
@@ -364,7 +382,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             <p className="settings-footnote">Die automatische Auswahl nutzt nur bereits installierte Modelle und lädt nichts ungefragt herunter. Die Speicherwerte sind konservative Näherungen; bei unbekannten Modell-Tags bleibt deine Auswahl erhalten.</p>
           )}
           <div className="hardware-recommendation-row">
-            <div><strong>Tokens pro Sekunde messen</strong><small>Der Test wärmt das Modell zuerst auf und misst danach echte lokale Ausgabe-Tokens pro Sekunde.</small></div>
+            <div><strong>Tokens pro Sekunde messen</strong><small>Optionaler Belastungstest. Tasse AI prüft zuerst den geschätzten freien RAM-/VRAM-Speicher und gibt das Modell nach der Messung wieder frei.</small></div>
             <button className="quiet-button" onClick={runInferenceBenchmark} disabled={!health?.ok || !installed.length || benchmarkBusy}>
               <RefreshCw size={12}/>{benchmarkBusy ? 'Misst …' : 'Geschwindigkeit testen'}
             </button>
@@ -397,11 +415,11 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
           <div className="hardware-recommendation-row model-upgrade-card">
             <div>
               <strong>Großes Modell-Upgrade · Qwen3.8 27B Q8</strong>
-              <p>Ca. 30 GB Download · unterstützt 256K Kontext · Text- und Bildeingabe. Tasse AI lädt das Modell zuerst vollständig, testet danach eine echte lokale Antwort und testet danach eine echte lokale Antwort. Nur das alte Startmodell qwen3:4b wird nach erfolgreichem Test entfernt; alle anderen Modelle bleiben erhalten.</p>
-              <small>Deine anderen Modelle, Projekte und Dateien bleiben erhalten.</small>
+              <p>Ca. 30 GB Download · 27B-Parameter-Modell mit Q8-Quantisierung, Text- und Bildeingabe. Nach dem Download prüft Tasse AI nur die lokalen Modellinformationen – ohne die 30-GB-Gewichte für einen Antworttest in RAM/VRAM zu laden.</p>
+              <small>Das bisherige Modell bleibt als Rückfalloption installiert. Q8 ist speicherintensiv; der Start erfolgt vorsichtshalber mit Schnellprofil und 8K-Kontext. Einen Geschwindigkeitstest kannst du separat starten.</small>
             </div>
             <button className="approve-button" onClick={upgradeDefaultModel} disabled={!health?.ok || Boolean(pulling) || importing || upgradeBusy}>
-              <Download size={13}/>{upgradeBusy ? 'Upgrade läuft …' : installed.includes(UPGRADE_MODEL_NAME) ? 'Modell testen & umstellen' : 'Installieren & umstellen'}
+              <Download size={13}/>{upgradeBusy ? 'Upgrade läuft …' : installed.includes(UPGRADE_MODEL_NAME) ? 'Modell sicher übernehmen' : 'Installieren & übernehmen'}
             </button>
           </div>
           <div className="model-search-row">

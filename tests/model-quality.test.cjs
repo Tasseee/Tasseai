@@ -100,3 +100,12 @@ test('chat IPC accepts the full 65,536-token setting exposed in preferences', ()
   const main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.cjs'), 'utf8');
   assert.match(main, /Math\.min\(65536, Number\(input\.maxTokens\)/);
 });
+
+
+test('manual benchmark uses a smaller context and releases the model after measurement', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const services = fs.readFileSync(path.join(__dirname, '..', 'electron', 'services.cjs'), 'utf8');
+  assert.match(services, /keep_alive: '30s'[\\s\\S]*num_ctx: 2048, num_predict: 8/);
+  assert.match(services, /keep_alive: '0'[\\s\\S]*num_ctx: 2048, num_predict: 96/);
+});

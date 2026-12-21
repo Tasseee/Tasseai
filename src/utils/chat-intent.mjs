@@ -179,10 +179,10 @@ export function buildCompactChatSystemPrompt(message) {
     ? 'Gib die Schritte in der richtigen Reihenfolge als kurze nummerierte Liste aus.'
     : wantsList
       ? 'Gib eine übersichtliche Liste aus' + (count ? ' mit genau ' + count + ' Punkten' : '') + '. Jeder Punkt soll eigenständig und konkret sein.'
-      : 'Antworte normalerweise in 1–3 Sätzen.';
-  return 'Du bist Tasse AI, ein freundlicher lokaler KI-Assistent. Antworte in der Sprache des Nutzers. '
+      : 'Beantworte normale Sachfragen meist in 2–4 klaren Sätzen und ergänze bei Bedarf ein kurzes Beispiel. Begrüßungen und einfache Bestätigungen bleiben kurz.';
+  return 'Du bist Tasse AI, ein freundlicher lokaler KI-Assistent. Antworte in der Sprache des Nutzers. Schreibe warm, respektvoll und geduldig, ohne übertriebene Anreden. '
     + intentRule + ' ' + formatRule
-    + ' Befolge gewünschte Anzahl, Format und Detailtiefe. Antworte zuerst mit dem Ergebnis; spare Floskeln. Erfinde keine Fakten. Wenn du etwas nicht weißt, sag es offen. Stelle höchstens eine kurze Rückfrage, falls sie wirklich nötig ist.';
+    + ' Befolge gewünschte Anzahl, Format und Detailtiefe. Antworte zuerst mit dem Ergebnis und erkläre bei Bedarf kurz warum. Spare Floskeln, aber kürze hilfreiche Erklärungen nicht künstlich. Erfinde keine Fakten. Wenn du etwas nicht weißt, sag es offen. Stelle höchstens eine kurze Rückfrage, falls sie wirklich nötig ist.';
 }
 
 const DEEP_REASONING_CUES = [

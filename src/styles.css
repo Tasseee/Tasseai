@@ -2518,28 +2518,30 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
 /* Explain the per-request token allocation directly beneath each assistant answer. */
 .token-plan-card {
   display:grid;
-  gap:8px;
+  gap:9px;
   max-width:760px;
   margin:12px 0 3px;
-  padding:10px 12px;
-  border:1px solid rgba(145,161,188,.18);
-  border-radius:10px;
-  background:linear-gradient(145deg,rgba(24,31,46,.86),rgba(17,22,33,.88));
+  padding:12px 13px;
+  border:1px solid rgba(145,161,188,.2);
+  border-radius:11px;
+  background:linear-gradient(145deg,rgba(25,33,50,.92),rgba(16,22,34,.94));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.025);
 }
-.token-plan-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px; }
-.token-plan-heading span { display:inline-flex; align-items:center; gap:6px; color:#98a6bf; font-size:9px; font-weight:700; letter-spacing:.02em; }
+.token-plan-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.token-plan-heading span { display:inline-flex; align-items:center; gap:6px; color:#a6b2c9; font-size:10px; font-weight:700; letter-spacing:.02em; }
 .token-plan-heading span svg { color:#a99cff; }
-.token-plan-heading strong { color:#d5ceff; font-size:10px; }
-.token-plan-meter { height:5px; overflow:hidden; border-radius:8px; background:#0b111c; }
-.token-plan-meter i { display:block; height:100%; border-radius:8px; background:linear-gradient(90deg,#6b62c5,#64b8c5); transition:width .25s ease; }
-.token-plan-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-.token-plan-stats span { display:grid; gap:2px; min-width:0; }
-.token-plan-stats strong { color:#dbe2ef; font:600 11px 'Space Grotesk',sans-serif; }
-.token-plan-stats small,.token-plan-reason { color:#8794aa; font-size:8px; line-height:1.45; }
+.token-plan-heading strong { color:#d9d2ff; font-size:11px; }
+.token-plan-meter { height:7px; overflow:hidden; border-radius:8px; background:#0b111c; box-shadow:inset 0 1px 2px #0007; }
+.token-plan-meter i { display:block; height:100%; border-radius:8px; background:linear-gradient(90deg,#7268d1,#6bc0c6); transition:width .25s ease; }
+.token-plan-meter-label { color:#8796ad; font-size:8px; line-height:1.35; }
+.token-plan-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }
+.token-plan-stats span { display:grid; gap:3px; min-width:0; padding:7px 8px; border:1px solid rgba(136,151,177,.13); border-radius:7px; background:rgba(10,16,27,.38); }
+.token-plan-stats strong { color:#e0e5f0; font:600 12px 'Space Grotesk',sans-serif; overflow-wrap:anywhere; }
+.token-plan-stats small,.token-plan-reason { color:#98a4ba; font-size:9px; line-height:1.4; }
 @media(max-width:520px) {
-  .token-plan-card { padding:8px 9px; }
-  .token-plan-stats { gap:5px; }
-  .token-plan-stats small { font-size:7px; }
+  .token-plan-card { padding:9px 10px; }
+  .token-plan-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .token-plan-stats small { font-size:8px; }
 }
 
 
@@ -2557,6 +2559,7 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
 .token-usage-card .token-plan-heading span { color:#80c8ad; }
 .token-usage-card .token-plan-heading span svg { color:#80c8ad; }
 .token-usage-card .token-plan-heading strong { color:#b8e4d4; }
+.token-usage-card .token-plan-stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
 @media(max-width:520px) { .token-usage-card { padding:8px 9px; } }
 
 

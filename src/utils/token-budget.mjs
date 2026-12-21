@@ -68,8 +68,8 @@ export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximu
   if (containsCode) estimate += 1024;
   if (asksForDebugging) estimate += 768;
   if (shortAnswer) estimate = Math.min(estimate, 768);
-  // In fast mode, keep ordinary one-line questions concise. Explicit coding,
-  // multi-part and detailed requests retain their larger budgets.
+  // In fast mode, keep everyday questions efficient without clipping simple
+  // explanations to only a couple of fragments. Explicitly short requests remain short.
   const simpleFastRequest = mode === 'fast'
     && words <= 18
     && text.length <= 140
@@ -82,7 +82,7 @@ export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximu
     && !asksForList
     && !containsCode
     && !asksForDebugging;
-  if (simpleFastRequest) estimate = Math.min(estimate, 256);
+  if (simpleFastRequest) estimate = Math.min(estimate, 768);
 
   estimate = Math.ceil(estimate / 256) * 256;
   return Math.max(TOKEN_CEILING_MIN, Math.min(ceiling, estimate));

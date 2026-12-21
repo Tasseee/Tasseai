@@ -723,9 +723,9 @@ function registerIpc() {
     const removesLegacy = (current.models || []).some(item => item.name === legacy);
     const approved = await confirmMainProcessAction({
       title: 'Tasse AI auf Qwen3.8 Q8 umstellen?',
-      message: removesLegacy ? 'Nach einem erfolgreichen lokalen Antworttest wird nur qwen3:4b entfernt.' : 'Das neue Modell wird lokal getestet und als Standard festgelegt.',
-      detail: 'Andere installierte Modelle und deine Projektdateien bleiben unverändert. Schlägt der Test fehl, bleibt das alte Modell erhalten.',
-      confirmLabel: 'Upgrade abschließen',
+      message: 'Tasse AI prüft nur die lokalen Modellinformationen und setzt Qwen3.8 Q8 als Chat-Standard.',
+      detail: 'Dabei wird das 30-GB-Modell nicht für einen Antwort- oder Geschwindigkeitstest in RAM/VRAM geladen. Das bisherige Modell und alle anderen Modelle bleiben installiert.',
+      confirmLabel: 'Als Standard übernehmen',
     });
     if (!approved) return { cancelled: true };
     return ollama.upgradeDefaultModel();

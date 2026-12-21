@@ -167,7 +167,9 @@ test('simple fast chat uses compact instructions and avoids optional context ret
   const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
   const { isCompactChatRequest, buildCompactChatSystemPrompt } = await import(moduleUrl);
   assert.equal(isCompactChatRequest('Was hältst du davon?'), true);
-  assert.ok(buildCompactChatSystemPrompt('Was hältst du davon?').length < 500);
+  assert.ok(buildCompactChatSystemPrompt('Was hältst du davon?').length < 700);
+  assert.match(buildCompactChatSystemPrompt('Was hältst du davon?'), /2–4 klaren Sätzen/);
+  assert.match(buildCompactChatSystemPrompt('Was hältst du davon?'), /freundlich/);
   assert.equal(isCompactChatRequest('Erstelle mir ein HTML-Spiel.'), false);
   assert.equal(isCompactChatRequest('Wie funktioniert RAM?', { autoResearch: true }), false);
   assert.equal(isCompactChatRequest('Wie geht es dir?', { mode: 'think' }), false);
