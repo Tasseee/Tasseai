@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('node:fs');
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { applyCandidateEdit, aggregateCameraInset, aggregateSubjectCenter, normaliseSubjectObservation, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildTikTokPostGuide, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, subtitleCuesForRange } = require('../electron/clip-studio.cjs');
