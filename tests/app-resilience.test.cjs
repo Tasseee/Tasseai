@@ -52,7 +52,9 @@ test('unsent chat and coding prompts are persisted locally and restored', () => 
 test('each main view has a recoverable render-error fallback', () => {
   const app = read('src/App.jsx');
   const boundary = read('src/components/ErrorBoundary.jsx');
-  assert.equal((app.match(/<ErrorBoundary>/g) || []).length, 5);
+  assert.equal((app.match(/<ErrorBoundary>/g) || []).length, 6);
+  assert.match(app, /page === 'images'/);
+  assert.match(app, /<ImageStudioView/);
   assert.match(boundary, /getDerivedStateFromError/);
   assert.match(boundary, /componentDidCatch/);
   assert.match(boundary, /Ansicht erneut laden/);
