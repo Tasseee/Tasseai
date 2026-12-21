@@ -1012,7 +1012,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         utilizationPercent: tokenPlan.utilizationPercent,
         trimmed: tokenPlan.trimmed,
         droppedMessages: tokenPlan.droppedMessages,
-        reason: tokenPlan.reason + (compactRequest ? ' · kompakter Prompt, höchstens zwei vorherige Gesprächswechsel' : autoThinking ? ' · automatisch gründlicher Modus' : '') + (inferenceSettings.modelReason ? ' · ' + inferenceSettings.modelReason : ''),
+        reason: tokenPlan.reason + (compactRequest ? ' · kompakter Prompt, höchstens zwei vorherige Gesprächswechsel' : autoThinking ? ' · automatisch gründlicher Modus' : '') + (inferenceSettings.modelReason ? ' · ' + inferenceSettings.modelReason + ' Verwendet: ' + requestModel + '.' : ''),
         estimated: true,
       };
       setMessages(old => old.map(message => message.id === assistant.id ? { ...message, tokenPlan: tokenPlanSummary } : message));
