@@ -46,19 +46,38 @@ function nextArtifactTimestamp(items) {
 export function listArtifacts(storage) {
   return readRaw(storage).sort((a, b) => Number(b.updatedAt) - Number(a.updatedAt));
 }
-export function createArtifact(content = '', title = '', storage) {
-  const value = String(content);
-  if (value.length > MAX_CONTENT_LENGTH) throw new Error('Das Artefakt ist zu groß für den lokalen Arbeitsbereich.');
+export function createArtifacts(entries, storage) {
+  if (!Array.isArray(entries) || entries.length === 0) return [];
   const existing = readRaw(storage);
-  if (existing.length >= MAX_ARTIFACTS) {
-    throw new Error(`Es können maximal ${MAX_ARTIFACTS} Artefakte gespeichert werden. Lösche einen Eintrag, bevor du einen neuen erstellst.`);
+  if (existing.length + entries.length > MAX_ARTIFACTS) {
+    throw new Error(`Es können maximal ${MAX_ARTIFACTS} Artefakte gespeichert werden. Lösche zuerst ältere oder nicht mehr benötigte Einträge.`);
   }
-  const now = nextArtifactTimestamp(existing);
-  const id = globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function'
-    ? globalThis.crypto.randomUUID() : 'artifact-' + now + '-' + Math.floor(Math.random() * 1000000000);
-  const item = { id, title: String(title || makeTitle(value)).trim().slice(0, 90) || 'Neues Artefakt', content: value, createdAt: now, updatedAt: now };
-  writeRaw([item].concat(existing), storage);
-  return item;
+  const created = [];
+  for (const entry of entries) {
+    const value = String(entry?.content ?? '');
+    if (value.length > MAX_CONTENT_LENGTH) {
+      throw new Error('Mindestens ein Artefakt ist zu groß für den lokalen Arbeitsbereich.');
+    }
+    const timestamp = nextArtifactTimestamp([...existing, ...created]);
+    const id = globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID() : 'artifact-' + timestamp + '-' + Math.floor(Math.random() * 1000000000);
+    const rawTitle = typeof entry?.title === 'string' ? entry.title : '';
+    created.push({
+      id,
+      title: String(rawTitle || makeTitle(value)).trim().slice(0, 90) || 'Neues Artefakt',
+      content: value,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    });
+  }
+  // One storage write makes multi-file imports atomic: either all entries fit,
+  // or the existing library remains unchanged.
+  writeRaw(created.concat(existing), storage);
+  return created;
+}
+
+export function createArtifact(content = '', title = '', storage) {
+  return createArtifacts([{ content, title }], storage)[0];
 }
 export function updateArtifact(id, changes, storage) {
   const items = readRaw(storage);

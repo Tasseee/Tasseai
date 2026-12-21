@@ -83,3 +83,33 @@ test('artifact editor guards selection, creation, import and deletion when a dra
   assert.match(source, /!confirmDiscardDraft\('CSV-Dateien importieren'\)/);
   assert.match(source, /onClick=\{\(\) => selectArtifact\(item\.id\)\}/);
 });
+
+
+test('multi-file imports are atomic when the item limit would be exceeded', async () => {
+  const { createArtifact, createArtifacts, listArtifacts } = await import('../src/utils/artifacts-store.mjs');
+  const storage = createStorage();
+  for (let index = 0; index < 59; index += 1) {
+    createArtifact('Bestehender Entwurf ' + index, 'Alt ' + index, storage);
+  }
+  const before = listArtifacts(storage).map(item => item.id).sort();
+  assert.throws(() => createArtifacts([
+    { title: 'Neu A.csv', content: 'a,b\\n1,2' },
+    { title: 'Neu B.csv', content: 'c,d\\n3,4' },
+  ], storage), /maximal 60 Artefakte/);
+  assert.deepEqual(listArtifacts(storage).map(item => item.id).sort(), before);
+});
+
+test('multi-file imports are atomic when the browser storage quota would be exceeded', async () => {
+  const { createArtifact, createArtifacts, listArtifacts } = await import('../src/utils/artifacts-store.mjs');
+  const storage = createStorage();
+  const largeContent = 'x'.repeat(100000);
+  for (let index = 0; index < 40; index += 1) {
+    createArtifact(largeContent, 'Großer Altentwurf ' + index, storage);
+  }
+  const before = listArtifacts(storage).map(item => item.id).sort();
+  assert.throws(() => createArtifacts([
+    { title: 'Import A.csv', content: largeContent },
+    { title: 'Import B.csv', content: largeContent },
+  ], storage), /Speicher ist voll/);
+  assert.deepEqual(listArtifacts(storage).map(item => item.id).sort(), before);
+});

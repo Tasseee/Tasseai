@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Eye, FileText, Files, Pencil, Plus, Save, Trash2, Upload } from 'lucide-react';
 import Markdown from '../components/Markdown.jsx';
-import { ARTIFACTS_CHANGED_EVENT, createArtifact, deleteArtifact, listArtifacts, updateArtifact } from '../utils/artifacts-store.mjs';
+import { ARTIFACTS_CHANGED_EVENT, createArtifact, createArtifacts, deleteArtifact, listArtifacts, updateArtifact } from '../utils/artifacts-store.mjs';
 
 const EXPORT_FORMATS = ['docx', 'pdf', 'pptx', 'xlsx'];
 
@@ -90,7 +90,7 @@ export default function ArtifactsView() {
         setError('Keine lesbare CSV- oder TSV-Datei ausgewählt. Bitte wähle eine UTF-8-Datei aus.');
         return;
       }
-      const created = csvFiles.map(file => createArtifact(file.content, file.name || 'Import.csv'));
+      const created = createArtifacts(csvFiles.map(file => ({ content: file.content, title: file.name || 'Import.csv' })));
       refresh();
       setSelectedId(created[0].id);
       setNotice(created.length + ' CSV-Datei' + (created.length === 1 ? '' : 'en') + ' lokal importiert.');
