@@ -408,7 +408,7 @@ function registerIpc() {
     const pcActionsRequested = input.pcActionsRequested === true;
     const autoResearch = !pcActionsRequested && mode !== 'research' && input.autoResearch === true;
     const id = cryptoId(); const controller = new AbortController(); activeChats.set(id, controller);
-    const opts = { model, mode, contextLength: Number(input.contextLength) || 4096, thinking: mode !== 'fast' || input.thinking === true, maxTokens: Math.max(256, Math.min(32768, Number(input.maxTokens) || (mode === 'research' || mode === 'security' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 8192 : 1536))), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
+    const opts = { model, mode, contextLength: Number(input.contextLength) || 4096, thinking: mode !== 'fast' || input.thinking === true, maxTokens: Math.max(256, Math.min(65536, Number(input.maxTokens) || (mode === 'research' || mode === 'security' ? 6144 : mode === 'think' ? 4096 : mode === 'coding' ? 8192 : 1536))), systemPrompt: messages.find(message => message.role === 'system')?.content || '' };
     const onDelta = delta => send('tasse:chat:event', { type: 'delta', id, delta });
     const usesNativeThinking = opts.thinking && modelSupportsThinking(model);
     if (mode !== 'research' && !autoResearch) {
