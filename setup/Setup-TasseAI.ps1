@@ -1,4 +1,4 @@
-# Tasse AI – One-click Windows setup / repair
+﻿# Tasse AI – One-click Windows setup / repair
 # Runs in the current user's account. No permanent administrator rights required.
 # Ollama installer is downloaded from official Ollama/GitHub release sources and
 # Authenticode-verified before execution.
