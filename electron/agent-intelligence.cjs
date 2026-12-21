@@ -4,7 +4,7 @@ const EFFORT_BUDGETS = Object.freeze({
   light: Object.freeze({ plan: 1600, action: 4096, review: 2560, completion: 2048, specialist: 0 }),
   balanced: Object.freeze({ plan: 2560, action: 5632, review: 3584, completion: 3072, specialist: 0 }),
   deep: Object.freeze({ plan: 3584, action: 7680, review: 5120, completion: 4096, specialist: 1200 }),
-  critical: Object.freeze({ plan: 4096, action: 9216, review: 7168, completion: 5632, specialist: 1600 }),
+  critical: Object.freeze({ plan: 4096, action: 8192, review: 7168, completion: 5632, specialist: 1600 }),
 });
 
 const SPECIALIST_SCHEMA = {
@@ -60,7 +60,8 @@ function assessAgentTask(task, fileCount = 0) {
   const words = text.split(/\s+/).filter(Boolean).length;
   const clauses = (text.match(/[;,\n]|\b(?:und|sowie|außerdem|zusätzlich|inklusive|including|plus|and)\b/gi) || []).length;
   const interactiveBuild = isInteractiveBuildTask(text);
-  const hasBuildIntent = /\b(erstelle|erstellen|baue|bauen|programmiere|implementiere|entwickle|mache|mach|create|build|develop)\b/.test(normalized);
+  const codeMaintenance = /\b(behebe|beheben|repariere|reparieren|fix|fixe|debugge|debuggen|fehlersuche|refactor|refaktoriere|optimiere|optimieren|verbessere|verbessern|teste|testen|bugfix)\b/.test(normalized);
+  const hasBuildIntent = /\b(erstelle|erstellen|baue|bauen|programmiere|implementiere|entwickle|mache|mach|create|build|develop)\b/.test(normalized) || codeMaintenance;
   const featureSignals = [
     /\b(mehrere|multiple|komplett|vollständig|produktionsreif|from scratch|von grund auf)\b/,
     /\b(architektur|refactor|migration|umbau|integration|backend|frontend|api|datenbank|modul|schnittstelle|dependency|abhängigkeit|service)\b/,
@@ -78,6 +79,7 @@ function assessAgentTask(task, fileCount = 0) {
   if (clauses >= 6) score += 1;
   score += Math.min(4, featureSignals);
   if (hasBuildIntent) score += 1;
+  if (codeMaintenance && (featureSignals >= 2 || fileCount >= 5)) score += 2;
   if (interactiveBuild) score += 2;
   if (fileCount >= 30) score += 1;
   if (fileCount >= 120) score += 1;
