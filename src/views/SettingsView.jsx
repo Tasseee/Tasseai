@@ -71,6 +71,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
       installedModels: installed,
       hasImages: false,
       contextLength: Number(context),
+      hardware,
     }).model;
     if (!installed.includes(target)) {
       setError('Das ausgewählte Chatmodell ist nicht installiert. Installiere es zuerst im lokalen Modellmanager.');
@@ -312,14 +313,14 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             </select>
           </div>
           <div className="setting-row">
-            <div><strong>Inferenzprofil</strong><small>Der Schnellmodus verwendet Q4, wenn es installiert ist, und begrenzt den Chat-Kontext auf 8.192 Tokens. Das senkt den Speicherbedarf; Qualität kann leicht abnehmen.</small></div>
+            <div><strong>Inferenzprofil</strong><small>Das Schnellprofil berücksichtigt den aktuell freien RAM-/VRAM-Speicher. Es kann Q4 oder ein kleineres bereits installiertes Modell verwenden und begrenzt den Kontext auf maximal 8.192 Tokens. Für Bildanfragen und Aufgaben mit ausdrücklich gründlichem Reasoning bleibt das ausgewählte Qualitätsmodell erhalten.</small></div>
             <select value={performanceProfile} onChange={event => setPerformanceProfileValue(event.target.value)}>
               <option value="balanced">Ausgewogen · ausgewähltes Modell und Kontext</option>
               <option value="speed">Schneller · Q4 bevorzugen, Kontext maximal 8K</option>
             </select>
           </div>
-          {performanceProfile === 'speed' && !installed.includes('qwen3.8:27b') && (
-            <p className="settings-footnote">Für den größten Geschwindigkeitsschub installiere im Modellmanager „Qwen3.8 27B · Q4“ (ca. 18–19 GB). Bis dahin bleibt dein ausgewähltes Modell aktiv; nur der Chat-Kontext wird auf maximal 8K begrenzt.</p>
+          {performanceProfile === 'speed' && (
+            <p className="settings-footnote">Die automatische Auswahl nutzt nur bereits installierte Modelle und lädt nichts ungefragt herunter. Die Speicherwerte sind konservative Näherungen; bei unbekannten Modell-Tags bleibt deine Auswahl erhalten.</p>
           )}
           <div className="hardware-recommendation-row">
             <div><strong>Tokens pro Sekunde messen</strong><small>Der Test wärmt das Modell zuerst auf und misst danach echte lokale Ausgabe-Tokens pro Sekunde.</small></div>
