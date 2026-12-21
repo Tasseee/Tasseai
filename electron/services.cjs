@@ -3,7 +3,6 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { createOllamaUsage, addOllamaRoundUsage, finalizeOllamaUsage } = require('./ollama-metrics.cjs');
-const { createStreamDeltaBatcher } = require('./stream-delta-batcher.cjs');
 
 const OLLAMA_BASE = 'http://127.0.0.1:11434';
 const MAX_FILE_BYTES = 512 * 1024;
@@ -1183,8 +1182,8 @@ class OllamaService {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     const usage = createOllamaUsage();
-    const deltaBatcher = createStreamDeltaBatcher(onDelta, { intervalMs: 32, maxChars: 384 });
     let buffer = '';
+    let answer = '';
     let total = 0;
     const consumeLine = line => {
       if (!line.trim()) return;
@@ -1195,7 +1194,7 @@ class OllamaService {
       if (piece) {
         total += piece.length;
         if (total > 500000) throw new Error('Antwort überschreitet das Größenlimit.');
-        deltaBatcher.push(piece);
+        answer += piece;
       }
     };
     try {
@@ -1212,9 +1211,11 @@ class OllamaService {
       buffer += decoder.decode();
       if (buffer.trim()) consumeLine(buffer.trim());
     } finally {
-      deltaBatcher.flush();
       reader.releaseLock();
     }
+    if (signal?.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+    // Reveal the completed response in one UI update instead of dripping individual tokens.
+    if (answer) onDelta(answer);
     return { usage: finalizeOllamaUsage(usage) };
   }
   async chatWithTools(messages, opts, onDelta = () => {}, onProgress = () => {}, signal, desktopActionHandler) {
@@ -1409,7 +1410,6 @@ class OllamaService {
     let toolCallCount = 0;
     let streamedCharacters = 0;
     const usageTotals = createOllamaUsage();
-    const deltaBatcher = createStreamDeltaBatcher(onDelta, { intervalMs: 32, maxChars: 384 });
     const actionResults = [];
     const rememberSource = source => {
       const url = typeof source.url === 'string' ? source.url : '';
@@ -1564,7 +1564,7 @@ class OllamaService {
               streamedCharacters += piece.length;
               roundContent += piece;
               if (streamedCharacters > 500000) throw new Error('Antwort überschreitet das Größenlimit.');
-              deltaBatcher.push(piece);
+              // Keep tool/planning rounds private; only the final round is revealed.
             }
             collectCalls(message.tool_calls);
           }
@@ -1580,12 +1580,11 @@ class OllamaService {
             streamedCharacters += piece.length;
             roundContent += piece;
             if (streamedCharacters > 500000) throw new Error('Antwort überschreitet das Größenlimit.');
-            deltaBatcher.push(piece);
+            // Keep tool/planning rounds private; only the final round is revealed.
           }
           collectCalls(message.tool_calls);
         }
       } finally {
-        deltaBatcher.flush();
         reader.releaseLock();
       }
 
@@ -1596,7 +1595,10 @@ class OllamaService {
           arguments: normalizeToolArguments(call.function.arguments),
         },
       }));
-      if (!toolCalls.length || !toolsAvailable) break;
+      if (!toolCalls.length || !toolsAvailable) {
+        if (roundContent) onDelta(roundContent);
+        break;
+      }
 
       working.push({ role: 'assistant', content: roundContent, tool_calls: toolCalls });
       const runToolCall = async call => {
