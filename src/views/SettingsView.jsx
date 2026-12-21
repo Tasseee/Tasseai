@@ -28,6 +28,9 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   const [success, setSuccess] = useState('');
   const [busyDelete, setBusyDelete] = useState('');
   const [customModel, setCustomModel] = useState('');
+  const [modelQuery, setModelQuery] = useState('');
+  const [pullAction, setPullAction] = useState('install');
+  const [chatDefaultModel, setChatDefaultModel] = useState(localStorage.getItem('tasse.chatModel') || '');
   const [importModel, setImportModel] = useState('tasse-local:latest');
   const [importing, setImporting] = useState(false);
   const [hardware, setHardware] = useState(null);
@@ -40,6 +43,11 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   const [upgradeBusy, setUpgradeBusy] = useState(false);
   const [upgradeVerifying, setUpgradeVerifying] = useState(false);
   const installed = useMemo(() => (health?.models || []).map(model => model.name), [health]);
+  const filteredCatalog = useMemo(() => {
+    const query = modelQuery.trim().toLocaleLowerCase('de');
+    if (!query) return MODEL_CATALOG;
+    return MODEL_CATALOG.filter(model => [model.title, model.name, model.purpose, model.tier].some(value => String(value).toLocaleLowerCase('de').includes(query)));
+  }, [modelQuery]);
   const activePullId = useRef(null);
   const upgradeRequested = useRef(false);
   const bufferedPullEvents = useRef(new Map());
@@ -97,6 +105,19 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     setSuccess('Hardware-Empfehlung übernommen: ' + hardware.suggestedContext.toLocaleString('de-DE') + ' Kontext-Tokens und ' + hardware.suggestedMaxTokens.toLocaleString('de-DE') + ' Antwort-Tokens.');
   };
 
+  function setAsChatDefault(model) {
+    if (!installed.includes(model)) return;
+    try {
+      localStorage.setItem('tasse.chatModel', model);
+      setChatDefaultModel(model);
+      window.dispatchEvent(new CustomEvent('tasse:chat-model-selected', { detail: { model } }));
+      setSuccess(model + ' ist jetzt dein Chat-Standardmodell.');
+      setError('');
+    } catch (e) {
+      setError(e.message || 'Chat-Standardmodell konnte nicht gespeichert werden.');
+    }
+  }
+
   const finishUpgrade = useCallback(async () => {
     try {
       setPullStatus('Lokaler Antworttest und Modellwechsel laufen …');
@@ -105,7 +126,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
         setSuccess('Upgrade nicht bestätigt. Das bisherige Modell bleibt erhalten.');
         return;
       }
-      localStorage.setItem('tasse.chatModel', UPGRADE_MODEL_NAME);
+      setAsChatDefault(UPGRADE_MODEL_NAME);
       localStorage.setItem('tasse.codingModel', 'auto');
       setContext('32768');
       setMaxTokens('16384');
@@ -113,7 +134,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
       localStorage.setItem('tasse.maxTokens', '16384');
       setSuccess(result.previousModelDeleted
         ? `Qwen3.8 Q8 ist geprüft und aktiv. ${LEGACY_MODEL_NAME} wurde entfernt.`
-        : 'Qwen3.8 Q8 ist geprüft und als Standardmodell aktiviert.');
+        : 'Qwen3.8 Q8 ist geprüft und als Standardmodell aktiviert. Das bisherige Modell bleibt installiert.');
     } catch (e) {
       setError(e.message || 'Der lokale Modellwechsel konnte nicht vollständig abgeschlossen werden.');
     } finally {
@@ -147,8 +168,9 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
         setPullPercent(100);
         void finishUpgrade();
       } else {
-        setSuccess(`Modell ${event.result?.model || ''} wurde lokal installiert.`);
-        setPulling(null); setPullStatus(''); setPullPercent(0);
+        const actionWord = pullAction === 'update' ? 'aktualisiert' : 'installiert';
+        setSuccess(`Modell ${event.result?.model || ''} wurde lokal ${actionWord}.`);
+        setPulling(null); setPullStatus(''); setPullPercent(0); setPullAction('install');
         void onRefresh();
       }
     }
@@ -158,16 +180,16 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
       upgradeRequested.current = false;
       setUpgradeBusy(false);
       setUpgradeVerifying(false);
-      setPulling(null); setPullStatus(''); setPullPercent(0);
+      setPulling(null); setPullStatus(''); setPullPercent(0); setPullAction('install');
     }
     if (event.type === 'cancelled') {
       activePullId.current = null;
       upgradeRequested.current = false;
       setUpgradeBusy(false);
       setUpgradeVerifying(false);
-      setPulling(null); setPullStatus('Download abgebrochen.'); setPullPercent(0);
+      setPulling(null); setPullStatus('Download abgebrochen.'); setPullPercent(0); setPullAction('install');
     }
-  }, [finishUpgrade, onRefresh]);
+  }, [finishUpgrade, onRefresh, pullAction]);
 
   useEffect(() => window.tasse.onModelEvent(handlePullEvent), [handlePullEvent]);
   useEffect(() => {
@@ -194,20 +216,28 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     for (const event of queued) handlePullEvent(event);
   }, [handlePullEvent]);
 
-  async function downloadModel(model) {
-    setError(''); setSuccess(''); setPullStatus('Verbindung zu Ollama wird aufgebaut …'); setPullPercent(0);
+  async function downloadModel(model, action = 'install') {
+    setError(''); setSuccess('');
+    setPullAction(action);
+    setPullStatus(action === 'update' ? 'Prüfe und aktualisiere das lokale Modell …' : 'Verbindung zu Ollama wird aufgebaut …');
+    setPullPercent(0);
     try {
       const result = await window.tasse.pullModel(model);
       activePullId.current = result.id;
       setPulling(result.id);
       applyBufferedEvents(result.id);
-    } catch (e) { setError(e.message || 'Modell-Download konnte nicht gestartet werden.'); setPullStatus(''); }
+    } catch (e) {
+      setError(e.message || 'Modell-Download konnte nicht gestartet werden.');
+      setPullStatus('');
+      setPullAction('install');
+    }
   }
 
   async function upgradeDefaultModel() {
     if (!health?.ok || pulling || importing || upgradeBusy) return;
     setError(''); setSuccess('');
-    setPullStatus('Verbinde dich mit Ollama und starte den Modell-Download …');
+    setPullAction('upgrade');
+    setPullStatus('Verbinde dich mit Ollama und starte das Modell-Upgrade …');
     setPullPercent(0);
     upgradeRequested.current = true;
     setUpgradeBusy(true);
@@ -222,6 +252,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
       setUpgradeBusy(false);
       setError(e.message || 'Qwen3.8 Q8 konnte nicht heruntergeladen werden.');
       setPullStatus('');
+      setPullAction('install');
     }
   }
 
@@ -264,6 +295,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   const formatPercent = value => Number.isFinite(value) ? `${value.toLocaleString('de-DE', { maximumFractionDigits: 1 })}%` : 'Nicht verfügbar';
   const gpuTelemetry = (hardware?.gpus || []).filter(gpu => gpu.vramUsagePercent !== null || gpu.gpuUtilizationPercent !== null);
   const contextHint = hardware?.suggestedContext || 8192;
+  const currentChatModel = chatDefaultModel || localStorage.getItem('tasse.chatModel') || '';
 
   return (
     <section className="settings-page">
@@ -356,15 +388,19 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
           <div className="hardware-recommendation-row model-upgrade-card">
             <div>
               <strong>Großes Modell-Upgrade · Qwen3.8 27B Q8</strong>
-              <p>Ca. 30 GB Download · unterstützt 256K Kontext · Text- und Bildeingabe. Tasse AI lädt das Modell zuerst vollständig, testet danach eine echte lokale Antwort und entfernt erst bei Erfolg ausschließlich qwen3:4b.</p>
+              <p>Ca. 30 GB Download · unterstützt 256K Kontext · Text- und Bildeingabe. Tasse AI lädt das Modell zuerst vollständig, testet danach eine echte lokale Antwort und testet danach eine echte lokale Antwort. Nur das alte Startmodell qwen3:4b wird nach erfolgreichem Test entfernt; alle anderen Modelle bleiben erhalten.</p>
               <small>Deine anderen Modelle, Projekte und Dateien bleiben erhalten.</small>
             </div>
             <button className="approve-button" onClick={upgradeDefaultModel} disabled={!health?.ok || Boolean(pulling) || importing || upgradeBusy}>
               <Download size={13}/>{upgradeBusy ? 'Upgrade läuft …' : installed.includes(UPGRADE_MODEL_NAME) ? 'Modell testen & umstellen' : 'Installieren & umstellen'}
             </button>
           </div>
+          <div className="model-search-row">
+            <input value={modelQuery} onChange={event => setModelQuery(event.target.value)} placeholder="Modelle suchen · z. B. Coding, Qwen, 8B …" aria-label="Modellkatalog durchsuchen"/>
+            <span>{filteredCatalog.length} / {MODEL_CATALOG.length}</span>
+          </div>
           <div className="model-catalog">
-            {MODEL_CATALOG.map(model => {
+            {filteredCatalog.map(model => {
               const isInstalled = installed.includes(model.name);
               return <article className={`model-option ${model.tier === 'ultra' ? 'model-option-ultra' : model.tier === 'large' ? 'model-option-large' : ''}`} key={model.name}>
                 <div className="model-info"><div className="model-name">{model.title} {model.recommended && <span className="installed"><CheckCircle2 size={12}/> Startmodell</span>} {isInstalled && <span className="installed"><CheckCircle2 size={12}/> Installiert</span>}</div><p>{model.purpose}</p><small>{model.name} · {model.size}</small></div>
@@ -381,7 +417,17 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             <div><strong>GGUF-Datei lokal importieren</strong><small>Hilfreich, wenn Ollamas Registry-Download blockiert ist. Die Datei bleibt an ihrem Speicherort.</small></div>
             <div className="gguf-import-controls"><input value={importModel} onChange={event => setImportModel(event.target.value)} aria-label="Name des importierten Modells" maxLength={100}/><button className="secondary-button" disabled={importing || Boolean(pulling) || upgradeBusy || !health?.ok} onClick={importGGUF}><FileUp size={13}/>{importing ? 'Import läuft …' : 'GGUF auswählen'}</button></div>
           </div>
-          {installed.length > 0 && <div className="installed-model-list"><strong>Auf diesem PC installierte Modelle</strong>{installed.map(name => <div key={name}><span>{name}</span><button className="quiet-button" disabled={installed.length <= 1 || busyDelete === name} onClick={() => removeModel(name)}><Trash2 size={12}/> Entfernen</button></div>)}</div>}
+          {installed.length > 0 && <div className="installed-model-list">
+            <strong>Auf diesem PC installierte Modelle</strong>
+            {installed.map(name => <div className="installed-model-row" key={name}>
+              <span className="installed-model-name">{name}{name === currentChatModel && <small>Chat-Standard</small>}</span>
+              <div className="installed-model-actions">
+                {name !== currentChatModel && <button className="quiet-button" onClick={() => setAsChatDefault(name)} disabled={Boolean(pulling) || upgradeBusy}>Als Chat-Standard</button>}
+                <button className="quiet-button" onClick={() => downloadModel(name, 'update')} disabled={Boolean(pulling) || upgradeBusy || importing || busyDelete === name}><RefreshCw size={12}/> Aktualisieren</button>
+                <button className="quiet-button" disabled={installed.length <= 1 || busyDelete === name || Boolean(pulling)} onClick={() => removeModel(name)}><Trash2 size={12}/> {busyDelete === name ? 'Lösche …' : 'Entfernen'}</button>
+              </div>
+            </div>)}
+          </div>}
           <p className="settings-footnote">Modelle werden lokal auf deinem PC gespeichert. Der Download benötigt Internet, die spätere Inferenz läuft lokal. GGUF-Import verwendet Ollama create statt eines Registry-Pulls.</p>
         </section>
 
