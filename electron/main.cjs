@@ -4,7 +4,6 @@ const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const { WorkspaceService, ProposalService, OllamaService, SAFE_COMMANDS, validatePcCommand, requiresExplicitPcCommandApproval, validateDesktopAutomationRequest, requiresExplicitDesktopApproval, selectPcActionHandler, executeDesktopAutomation, executePcCommand } = require('./services.cjs');
 const { AgentService } = require('./agent.cjs');
-const { LspService } = require('./lsp.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
 const { ClipStudioService, VIDEO_EXT } = require('./clip-studio.cjs');
 const { ImageGenService } = require('./image-gen.cjs');
@@ -29,7 +28,6 @@ let pcActions;
 let previewService;
 let hardwareService;
 let modelManager;
-let languageServers;
 let clipStudio;
 let imageGen;
 let clipDownloadWatcher;
@@ -142,7 +140,6 @@ async function saveHistory(entry) {
 function registerIpc() {
   proposals = new ProposalService(workspaces, app.getPath('userData'));
   agent = new AgentService(workspaces, proposals, ollama);
-  languageServers = new LspService(workspaces, event => send('tasse:lsp:event', event));
   multiAgent = new MultiAgentService(agent, ollama, proposals);
   conversations = new ConversationStore(app.getPath('userData'));
   memories = new MemoryStore(app.getPath('userData'));
@@ -339,7 +336,6 @@ function registerIpc() {
   const channels = [
     'tasse:ollama:health', 'tasse:ollama:models', 'tasse:ollama:runtime', 'tasse:ollama:benchmark', 'tasse:chat:start', 'tasse:chat:cancel',
     'tasse:workspace:pick', 'tasse:workspace:create-default', 'tasse:workspace:recent', 'tasse:workspace:tree', 'tasse:workspace:read', 'tasse:workspace:inspect', 'tasse:workspace:search',
-    'tasse:lsp:start', 'tasse:lsp:message', 'tasse:lsp:stop',
     'tasse:proposal:list', 'tasse:proposal:create', 'tasse:proposal:apply', 'tasse:proposal:apply-many', 'tasse:proposal:discard', 'tasse:proposal:undo',
     'tasse:agent:start', 'tasse:agent:cancel', 'tasse:terminal:run', 'tasse:terminal:discard', 'tasse:open:ollama',
     'tasse:history:list', 'tasse:history:get', 'tasse:history:save', 'tasse:history:delete',
@@ -463,25 +459,6 @@ function registerIpc() {
     requireText(query, 'Suchbegriff', 240),
     options && typeof options === 'object' ? options : {},
   ));
-  handle('tasse:lsp:start', async (rawWorkspaceId, rawLanguage) => {
-    const workspaceId = requireText(rawWorkspaceId, 'Workspace-ID', 100);
-    const language = requireText(rawLanguage, 'Programmiersprache', 24).toLowerCase();
-    const server = await languageServers.resolveServer(workspaceId, language);
-    const approved = await confirmMainProcessAction({
-      title: 'Language-Server starten?',
-      message: server.name + ' für ' + language + ' starten?',
-      detail: 'Programm: ' + server.command + '\\nArbeitsordner: ' + server.cwd
-        + '\\n\\nEin Language-Server erhält Zugriff auf die Quelldateien des ausgewählten Projekts und läuft mit den normalen Rechten deines Benutzerkontos. Er kann abhängig von seiner Implementierung weitere Projektwerkzeuge aufrufen. Tasse AI übernimmt niemals automatisch Dateiänderungen des Servers. Starte nur Server, denen du vertraust.',
-      confirmLabel: 'Language-Server starten',
-    });
-    if (!approved) return { cancelled: true };
-    return languageServers.start(workspaceId, server);
-  });
-  handle('tasse:lsp:message', async (rawId, message) => {
-    const id = requireText(rawId, 'Language-Server-ID', 100);
-    return languageServers.send(id, message);
-  });
-  handle('tasse:lsp:stop', async rawId => languageServers.stop(requireText(rawId, 'Language-Server-ID', 100)));
   handle('tasse:proposal:list', async id => proposals.list(id));
   handle('tasse:proposal:create', async (id, rel, content, revision) => proposals.propose(requireText(id,'Workspace-ID',100),requireText(rel,'Dateipfad',1024),content,revision));
   handle('tasse:proposal:apply', async rawId => {
@@ -979,5 +956,5 @@ app.whenReady().then(async () => {
   try { dialog.showErrorBox('Tasse AI konnte nicht starten', `${error?.message || String(error)}\n\nProtokoll: ${logFile()}`); } catch {}
   app.quit();
 });
-app.on('before-quit',()=>{try{disposeIpc();}catch{};try{void languageServers?.stopAll();}catch{}});
+app.on('before-quit',()=>{try{disposeIpc();}catch{}});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
