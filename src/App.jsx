@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { markFirstRunComplete, normalizeHealthSnapshot, readLastPage, shouldShowFirstRun } from './utils/app-state.mjs';
-import { Activity, Coffee, Files, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
+import { Activity, Coffee, Files, ImagePlus, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
 import ChatView from './views/ChatView.jsx';
 import CodingView from './views/CodingView.jsx';
 import ClipStudioView from './views/ClipStudioView.jsx';
 import SettingsView from './views/SettingsView.jsx';
 import ArtifactsView from './views/ArtifactsView.jsx';
+import ImageStudioView from './views/ImageStudioView.jsx';
 import FirstRunWizard from './components/FirstRunWizard.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
@@ -14,10 +15,12 @@ import IntroSplash from './components/IntroSplash.jsx';
 const NAV_ITEMS = [
   { id: 'chat', label: 'Chat', description: 'Fragen, Recherche und Dateien', icon: MessageSquare },
   { id: 'artifacts', label: 'Artefakte', description: 'Entwürfe, Dokumente und Exporte', icon: Files },
+  { id: 'images', label: 'Bilder', description: 'Lokales Bildstudio und PNG-Erstellung', icon: ImagePlus },
   { id: 'settings', label: 'Einstellungen', description: 'Modelle, Leistung und Hardware', icon: Settings },
 ];
 const NAV_GROUPS = [
   { label: 'ASSISTENT', items: [NAV_ITEMS[0]] },
+  { label: 'KREATIV', items: [NAV_ITEMS[2]] },
   { label: 'DATEIEN', items: [NAV_ITEMS[1]] },
   { label: 'SYSTEM', items: [NAV_ITEMS[2]] },
 ];
@@ -183,6 +186,9 @@ export default function App() {
         </div>
         <div style={{ display: page === 'artifacts' ? 'contents' : 'none' }} aria-hidden={page !== 'artifacts'}>
           <ErrorBoundary><ArtifactsView/></ErrorBoundary>
+        </div>
+        <div style={{ display: page === 'images' ? 'contents' : 'none' }} aria-hidden={page !== 'images'}>
+          <ErrorBoundary><ImageStudioView onOpenSettings={() => setPage('settings')}/></ErrorBoundary>
         </div>
         <div style={{ display: page === 'settings' ? 'contents' : 'none' }} aria-hidden={page !== 'settings'}>
           <ErrorBoundary><SettingsView health={health} onRefresh={refresh} onOpenSetup={() => setShowSetup(true)} onOpenClips={() => setPage('clips')}/></ErrorBoundary>
