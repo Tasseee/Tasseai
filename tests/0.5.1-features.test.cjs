@@ -341,12 +341,15 @@ test('image studio is a first-class page with local render, cancel and save cont
   assert.match(view, /negativePrompt/);
   assert.match(view, /cancelImage/);
   assert.match(view, /saveGeneratedImage/);
+  assert.match(view, /openGeneratedImagesFolder/);
   assert.match(view, /Starte Forge oder Stable Diffusion WebUI/);
   assert.match(imageService, /async saveGeneratedImage\(raw\)/);
   assert.match(imageService, /89504e470d0a1a0a/);
   assert.match(main, /tasse:image:save/);
+  assert.match(main, /tasse:image:open-folder/);
   assert.match(main, /app\.getPath\('pictures'\)/);
   assert.match(preload, /saveGeneratedImage:/);
+  assert.match(preload, /openGeneratedImagesFolder:/);
 });
 
 test('model manager supports search, re-pulling installed models and setting chat defaults', () => {
