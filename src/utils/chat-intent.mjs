@@ -66,10 +66,10 @@ export function getInstantChatReply(message) {
 }
 
 const DEEP_REASONING_CUES = [
-  /\b(?:analysier\w*|vergleiche|gegenüberstell\w*|gegenueberstell\w*|bewert\w*|untersuch\w*|begründe\w*|begruende\w*|herleit\w*|berechne\w*|beweise\w*|debugg\w*|fehlersuche|code.?review|refactor\w*|architektur|trade.?offs?|vor.? und nachteile|risikoanalyse|strategie)\b/i,
-  /\b(?:schritt für schritt|schrittweise|mehrstufig|mehrere bedingungen|zuerst.{0,80}danach|erst.{0,80}anschließend|erst.{0,80}anschliessend)\b/i,
+  /\b(?:analysier\w*|vergleiche|gegenüberstell\w*|gegenueberstell\w*|bewert\w*|beurteil\w*|untersuch\w*|begründe\w*|begruende\w*|herleit\w*|berechne\w*|beweise\w*|debugg\w*|fehlersuche|code.?review|refactor\w*|architektur|entwirf|entwerf\w*|konzipier\w*|plan(?:e|en|ung)?|priorisier\w*|optimier\w*|entscheidung|entscheide|trade.?offs?|vor.? und nachteile|risikoanalyse|strategie|evaluate|compare|design|architecture|debug|trade.?off)\b/i,
+  /\b(?:schritt für schritt|schrittweise|mehrstufig|mehrere bedingungen|zuerst.{0,80}danach|erst.{0,80}anschließend|erst.{0,80}anschliessend|wenn.{0,80}dann.{0,80}(?:aber|außer|ausser))\b/i,
   /\b(?:funktioniert|klappt|startet|lädt|laedt).{0,80}\b(?:nicht|fehler|bug|absturz|crash|langsam)\b|\b(?:fehler|bug|absturz|crash|performanceproblem)\b/i,
-  /\b(?:ausführlich|detailliert|gründlich|gruendlich|vollständig erklären|vollstaendig erklaeren|mit belegen|mit quellen vergleichen)\b/i,
+  /\b(?:ausführlich|detailliert|gründlich|gruendlich|vollständig erklären|vollstaendig erklaeren|mit belegen|mit quellen vergleichen|gründlich prüfen|gruendlich pruefen)\b/i,
 ];
 
 /**

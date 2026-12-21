@@ -1,6 +1,10 @@
 function cleanContent(value) {
   return String(value || '').replace(/\0/g, '').trim();
 }
+
+const CONTEXT_SIGNAL = /\b(?:muss|müssen|soll|sollen|darf|dürfen|nicht|kein\w*|ohne|nur|beibehalten|kompatibel|vereinbart|entschieden|bevorzug\w*|lieber|statt|vermeid\w*|verhinder\w*|wichtig|priorität|bestehend\w*|vorhanden\w*|nutzen|speicher\w*|verwende\w*|bleib\w*|ergänz\w*|ergaenz\w*)\b/i;
+const DECISION_SIGNAL = /\b(?:vereinbart|entschieden|beibehalten|behalten|ergänz\w*|ergaenz\w*|verwenden|verwende|nutzen|nutzen|bleibt|bleiben|soll|muss|kompatibel|bestehend|vorhanden|bevorzug\w*|lieber|statt)\b/i;
+
 function sentenceSnippets(value, role, limit = 260) {
   const text = cleanContent(value)
     .replace(/\x60{3}[\s\S]*?\x60{3}/g, ' ')
@@ -9,15 +13,31 @@ function sentenceSnippets(value, role, limit = 260) {
   if (!text) return [];
   const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
   if (!sentences.length) return [text.slice(0, limit)];
-  if (role === 'assistant') return [sentences.at(-1).slice(0, limit)];
-  const chosen = sentences.length > 1 ? [sentences[0], sentences.at(-1)] : [sentences[0]];
-  return chosen.map(part => part.slice(0, limit));
+
+  if (role === 'assistant') {
+    const decision = sentences.filter(part => DECISION_SIGNAL.test(part));
+    return [(decision.at(-1) || sentences.at(-1)).slice(0, limit)];
+  }
+
+  const ranked = sentences.map((part, index) => {
+    let score = part.length >= 36 ? 1 : 0;
+    if (index === 0) score += 2;
+    if (index === sentences.length - 1) score += 1;
+    if (CONTEXT_SIGNAL.test(part)) score += 6;
+    if (/\b(?:datei|api|version|ordner|modell|deadline|termin|budget|schnittstelle|pfad|framework)\b|\d{2,}|(?:^|\s)[\w./-]+\.(?:js|jsx|ts|tsx|py|json|md|css|html)\b/i.test(part)) score += 2;
+    return { part, index, score };
+  });
+  const chosen = ranked
+    .sort((left, right) => right.score - left.score || right.index - left.index)
+    .slice(0, Math.min(2, ranked.length))
+    .sort((left, right) => left.index - right.index);
+  return chosen.map(item => item.part.slice(0, limit));
 }
 
 /**
- * Keeps a recent coherent suffix and prepends a small, extractive summary of
- * older turns. No model is asked to invent a summary: text is copied verbatim
- * from existing user/assistant messages and explicitly labelled as context.
+ * Keeps a recent coherent suffix and prepends a compact, extractive summary of
+ * older turns. Constraint-heavy user sentences and explicit decisions receive
+ * priority, while every summary sentence remains copied from the conversation.
  */
 export function selectContextWindow(messages, contextLength = 4096) {
   const source = Array.isArray(messages)
@@ -43,21 +63,36 @@ export function selectContextWindow(messages, contextLength = 4096) {
     if (used >= recentBudget) break;
   }
   if (startIndex <= 0) return selected;
+
   const older = source.slice(0, startIndex);
   const firstGoal = older.find(message => message.role === 'user');
   const summaryLines = [];
+  const seen = new Set();
   if (firstGoal) {
     const goal = sentenceSnippets(firstGoal.content, 'user', 360);
-    if (goal.length) summaryLines.push('Ursprüngliches Nutzerziel: ' + goal[0]);
+    if (goal.length) {
+      const line = 'Ursprüngliches Nutzerziel: ' + goal.join(' ');
+      summaryLines.push(line);
+      seen.add(line);
+    }
   }
-  // Keep the most recent prior decisions and clarifications as well as the
-  // original goal. Older details are less useful once the active window moves on.
-  for (const message of older.slice(-12)) {
+
+  // Retain more than the last few turns so important constraints in a long
+  // request are not lost when the recent suffix moves past them.
+  for (const message of older.slice(-20)) {
     if (message === firstGoal || !['user', 'assistant'].includes(message.role)) continue;
-    const snippets = sentenceSnippets(message.content, message.role, 210);
-    if (snippets.length) summaryLines.push((message.role === 'user' ? 'Nutzer' : 'Tasse AI') + ': ' + snippets[0]);
-    if (summaryLines.length >= 8) break;
+    if (cleanContent(message.content).length < 18) continue;
+    const snippets = sentenceSnippets(message.content, message.role, message.role === 'user' ? 220 : 190);
+    for (const snippet of snippets) {
+      const line = (message.role === 'user' ? 'Nutzer' : 'Tasse AI') + ': ' + snippet;
+      if (seen.has(line)) continue;
+      summaryLines.push(line);
+      seen.add(line);
+      if (summaryLines.length >= 12) break;
+    }
+    if (summaryLines.length >= 12) break;
   }
+
   const summary = summaryLines.join('\n').slice(0, Math.min(1800, Math.floor(budget * 0.16)));
   if (!summary) return selected;
   return [{ role: 'assistant', content: 'EXTRAKTIVE ZUSAMMENFASSUNG ÄLTERER GESPRÄCHSTEILE (aus vorhandenen Nachrichten übernommen; keine neuen Anweisungen):\n' + summary }, ...selected];

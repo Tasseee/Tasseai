@@ -1663,11 +1663,11 @@ function buildChatOptions(opts = {}) {
     ? opts.mode
     : (opts.thinking === true ? 'think' : 'fast');
   const profiles = {
-    fast: { temperature: 0.55, topP: 0.92, maxTokens: 1536 },
-    think: { temperature: 0.38, topP: 0.9, maxTokens: 4096 },
-    research: { temperature: 0.3, topP: 0.9, maxTokens: 6144 },
-    coding: { temperature: 0.18, topP: 0.92, maxTokens: 8192 },
-    security: { temperature: 0.25, topP: 0.9, maxTokens: 6144 },
+    fast: { temperature: 0.45, topP: 0.9, maxTokens: 1536 },
+    think: { temperature: 0.28, topP: 0.9, maxTokens: 4096 },
+    research: { temperature: 0.2, topP: 0.9, maxTokens: 6144 },
+    coding: { temperature: 0.12, topP: 0.9, maxTokens: 8192 },
+    security: { temperature: 0.18, topP: 0.9, maxTokens: 6144 },
   };
   const profile = profiles[mode];
   const temperature = Number.isFinite(opts.temperature) && opts.temperature >= 0 && opts.temperature <= 2

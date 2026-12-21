@@ -76,3 +76,22 @@ test('old-context summary keeps the latest decisions instead of only the oldest 
   assert.match(selected[0].content, /REST-API muss kompatibel bleiben/);
   assert.match(selected[0].content, /vorhandenen Endpunkte/);
 });
+
+
+test('context summary preserves constraints from longer user turns and later implementation decisions', async () => {
+  const { selectContextWindow } = await import('../src/utils/context-window.mjs');
+  const messages = [
+    { role: 'user', content: 'Überarbeite mein bestehendes Dashboard. Die öffentliche REST-API muss kompatibel bleiben. Verwende nur optionale Felder und ändere keine bestehenden Endpunktnamen.' },
+    { role: 'assistant', content: 'Ich prüfe zuerst die vorhandenen Aufrufstellen. Wir behalten alle bestehenden Endpunkte und ergänzen nur optionale Felder.' },
+    ...Array.from({ length: 24 }, (_, index) => ({
+      role: index % 2 ? 'assistant' : 'user',
+      content: 'Zwischenschritt ' + index + '. ' + 'Projektkontext und technische Details zum aktuellen Arbeitsschritt. '.repeat(28),
+    })),
+    { role: 'user', content: 'Prüfe jetzt die Tests.' },
+  ];
+  const selected = selectContextWindow(messages, 4096);
+  assert.match(selected[0].content, /REST-API muss kompatibel bleiben/);
+  assert.match(selected[0].content, /keine bestehenden Endpunktnamen/);
+  assert.match(selected[0].content, /behalten alle bestehenden Endpunkte/);
+  assert.equal(selected.at(-1).content, 'Prüfe jetzt die Tests.');
+});
