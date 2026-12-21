@@ -1851,6 +1851,7 @@ class ClipStudioService {
     }
     const audio = path.join(job.directory, 'audio.wav');
     const prefix = path.join(job.directory, 'transcript');
+    let segments = [];
     emit({ type: 'progress', stage: 'audio-preparation', message: 'Audio wird für die lokale Transkription vorbereitet …' });
     try {
       await run(tools.tools.ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-i', job.video.path,
@@ -1871,7 +1872,6 @@ class ClipStudioService {
         job.audioDynamics = [];
         emit({ type: 'warning', message: 'Audio-Dynamik konnte nicht ausgewertet werden. Die redaktionelle Clip-Bewertung läuft ohne dieses Zusatzsignal weiter.' });
       }
-      let segments = [];
       let importedCaptions = null;
       if (input.sourceUrl) {
         emit({ type: 'progress', stage: 'caption-import', message: 'Vorhandene YouTube-Untertitel werden geprüft …' });
