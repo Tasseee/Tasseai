@@ -14,6 +14,8 @@ export function shouldStartCodingTask(text, mode, history = []) {
   const prompt = String(text || '').trim();
   if (!prompt || isExploratoryInterest(prompt, history)) return false;
   if (/^(was ist|was bedeutet|warum|erkläre|erklär|wie funktioniert|kannst du erklären|what is|why does|explain)\b/i.test(prompt)) return false;
+  const howToQuestion = /^(?:how\s+(?:do|can|should)\s+i\b|how\s+to\b|wie\s+(?:kann|soll|muss)\s+ich\b|wie\s+(?:erstelle|baue|programmiere|installiere|richte|konfiguriere)\s+ich\b)/i;
+  if (howToQuestion.test(prompt)) return false;
   const action = /\b(erstelle|erstellen|erstell|baue|bauen|programmiere|programmieren|implementiere|implementieren|bearbeite|bearbeiten|ändere|ändern|verbessere|verbessern|behebe|beheben|repariere|reparieren|fixe|fix|debugge|debuggen|refactor|refaktoriere|optimiere|optimieren|füge hinzu|schreibe|schreib|mach|mache|erzeuge|create|build|implement|modify)\b/i;
   if (!action.test(prompt)) return false;
   if (mode === 'coding') return true;
