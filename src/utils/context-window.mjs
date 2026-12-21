@@ -5,7 +5,7 @@ function cleanContent(value) {
 const CONTEXT_SIGNAL = /\b(?:muss|müssen|soll|sollen|darf|dürfen|nicht|kein\w*|ohne|nur|beibehalten|kompatibel|vereinbart|entschieden|bevorzug\w*|lieber|statt|vermeid\w*|verhinder\w*|wichtig|priorität|bestehend\w*|vorhanden\w*|nutzen|speicher\w*|verwende\w*|bleib\w*|ergänz\w*|ergaenz\w*)\b/i;
 const DECISION_SIGNAL = /\b(?:vereinbart|entschieden|beibehalten|behalten|ergänz\w*|ergaenz\w*|verwenden|verwende|nutzen|nutzen|bleibt|bleiben|soll|muss|kompatibel|bestehend|vorhanden|bevorzug\w*|lieber|statt)\b/i;
 
-function sentenceSnippets(value, role, limit = 260) {
+function sentenceSnippets(value, role, limit = 260, maxSnippets = 2) {
   const text = cleanContent(value)
     .replace(/\x60{3}[\s\S]*?\x60{3}/g, ' ')
     .replace(/\s+/g, ' ')
@@ -29,7 +29,7 @@ function sentenceSnippets(value, role, limit = 260) {
   });
   const chosen = ranked
     .sort((left, right) => right.score - left.score || right.index - left.index)
-    .slice(0, Math.min(2, ranked.length))
+    .slice(0, Math.min(maxSnippets, ranked.length))
     .sort((left, right) => left.index - right.index);
   return chosen.map(item => item.part.slice(0, limit));
 }
@@ -69,7 +69,7 @@ export function selectContextWindow(messages, contextLength = 4096) {
   const summaryLines = [];
   const seen = new Set();
   if (firstGoal) {
-    const goal = sentenceSnippets(firstGoal.content, 'user', 360);
+    const goal = sentenceSnippets(firstGoal.content, 'user', 260, 3);
     if (goal.length) {
       const line = 'Ursprüngliches Nutzerziel: ' + goal.join(' ');
       summaryLines.push(line);
