@@ -72,3 +72,18 @@ test('all first-run runtime and clip downloads show transfer progress before has
   assert.match(clips, /Invoke-ClipDownload -Url \$Url/);
   assert.match(clips, /Test-Hash \$Destination \$ExpectedSha/);
 });
+
+
+test('PowerShell setup scripts use UTF-8 BOM for Windows PowerShell 5.1', () => {
+  for (const relativePath of [
+    path.join('setup', 'Setup-TasseAI.ps1'),
+    path.join('setup', 'Ensure-ClipTools.ps1')
+  ]) {
+    const bytes = fs.readFileSync(path.join(__dirname, '..', relativePath));
+    assert.deepEqual(
+      [...bytes.subarray(0, 3)],
+      [0xEF, 0xBB, 0xBF],
+      relativePath + ' must start with a UTF-8 BOM so Windows PowerShell 5.1 does not parse UTF-8 punctuation as smart-quote delimiters'
+    );
+  }
+});
