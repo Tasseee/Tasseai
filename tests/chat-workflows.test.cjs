@@ -92,6 +92,8 @@ test('offene Coding-Aufträge lassen sich nach Zeitbudget-Ende per kurzer Bestä
   assert.equal(getCodingTaskFollowUp('ja erstelle es jetzt', history).type, 'resume');
   assert.equal(getCodingTaskFollowUp('warum machst du es nicht fertig', history).type, 'resume');
   assert.equal(getCodingTaskFollowUp('bist du fertig?', history).type, 'status');
+  assert.equal(getCodingTaskFollowUp('Mache ein neues HTML-Spiel mit Rätseln', history), null);
+  assert.equal(getCodingTaskFollowUp('Erstelle eine Website mit Login', history), null);
 });
 
 test('neue Coding-Aufträge werden mit Projekt- und Fortsetzungsmetadaten gespeichert', () => {

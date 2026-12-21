@@ -100,7 +100,9 @@ export function getCodingTaskFollowUp(message, history = []) {
     return { type: 'status', ...pending };
   }
 
-  const explicitResume = /^(?:(?:ja|okay|ok|bitte)\s+)?(?:erstelle|erstell|baue|bau|programmiere|programmiere|mach|mache|setz|setze|führe|fuehre|arbeite|mach\s+weiter|setz\s+fort|setze\s+fort|fang\s+an|leg\s+los)\b/.test(text)
+  const explicitResume = /^(?:(?:ja|okay|ok|bitte)\s+)?(?:erstelle|erstell|baue|bau|programmiere|mach|mache|setz|setze|führe|fuehre|arbeite)\s+(?:es|das|dasselbe|genau\s+das)\b/.test(text)
+    || /^(?:(?:ja|okay|ok|bitte)\s+)?(?:mach|mache)\s+weiter\b/.test(text)
+    || /^(?:(?:ja|okay|ok|bitte)\s+)?(?:setz|setze)\s+(?:es\s+)?fort\b/.test(text)
     || /^(?:ja\s+)?(?:mach|mache)\s+(?:es|das|bitte)\s+(?:jetzt\s+)?(?:fertig|weiter|komplett)$/.test(text)
     || /^(?:warum|wieso|weshalb)\b.*\b(?:nicht\s+fertig|nicht\s+abgeschlossen|nicht\s+zu\s+ende|nicht\s+fertiggestellt)\b/.test(text)
     || /^(?:du\s+hast|du\s+machst)\b.*\b(?:nicht\s+fertig|nicht\s+abgeschlossen)\b/.test(text);
