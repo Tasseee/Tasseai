@@ -11,6 +11,7 @@ const {
   buildCanvasFilter,
   buildBrollOverlayFilter,
   buildMusicMixFilter,
+  buildPacingAudioNormalizeFilter,
   buildSubtitleFilter,
   buildKaraokeAssFromWords,
   analyseBeatGridFromWave,
@@ -87,6 +88,7 @@ async function main() {
   const broll = path.join(root, 'licensed-broll-fixture.mp4');
   const assFile = path.join(root, 'captions.ass');
   const output = path.join(root, 'tasseai-smoke-output.mp4');
+  const noMusicNormalizedOutput = path.join(root, 'tasseai-no-music-normalized.mp4');
   try {
     console.log('[windows-clip-smoke] generating a 180-second 720p source video');
     run(ffmpeg, [
@@ -165,6 +167,26 @@ async function main() {
     assert.ok(Math.abs(outputDuration - expectedDuration) < 1.3,
       'rendered duration should match the synchronised jump-cut timeline');
 
+    console.log('[windows-clip-smoke] checking jump-cut export with normalized original audio and no music');
+    const noMusicGraph = [
+      buildPacingFilterComplex(pacing.ranges),
+      buildPacingAudioNormalizeFilter(true, false),
+    ].filter(Boolean).join(';');
+    run(ffmpeg, [
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-ss', String(clipStart), '-i', longSource,
+      '-t', expectedDuration.toFixed(3),
+      '-filter_complex', noMusicGraph,
+      '-map', '[vbase]', '-map', '[aout]',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '30', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '96k', noMusicNormalizedOutput,
+    ], root);
+    const noMusicInfo = await probe(ffprobe, noMusicNormalizedOutput);
+    assert.ok(noMusicInfo.streams.some(stream => stream.codec_type === 'audio'),
+      'the no-music jump-cut export must keep its normalized original audio');
+    assert.ok(Math.abs(Number(noMusicInfo.format?.duration) - expectedDuration) < 1.3,
+      'the no-music normalized export should preserve the jump-cut duration');
+
     const report = {
       platform: process.platform,
       sourceDurationSeconds: sourceDuration,
@@ -178,6 +200,7 @@ async function main() {
       brollStartSeconds: brollAt,
       karaokeAss: true,
       musicMix: true,
+      noMusicAudioNormalization: true,
     };
     console.log(JSON.stringify(report, null, 2));
     await fs.writeFile(path.join(root, 'windows-clip-smoke-report.json'), JSON.stringify(report, null, 2), 'utf8');
