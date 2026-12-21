@@ -19,8 +19,8 @@ const MODEL_CATALOG = [
 ];
 
 export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenClips }) {
-  const [context, setContext] = useState(localStorage.getItem('tasse.context') || '4096');
-  const [maxTokens, setMaxTokens] = useState(localStorage.getItem('tasse.maxTokens') || '8192');
+  const [context, setContext] = useState(localStorage.getItem('tasse.context') || '8192');
+  const [maxTokens, setMaxTokens] = useState(localStorage.getItem('tasse.maxTokens') || '16384');
   const [pulling, setPulling] = useState(null);
   const [pullStatus, setPullStatus] = useState('');
   const [pullPercent, setPullPercent] = useState(0);
@@ -262,7 +262,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     : 'Keine NVIDIA-GPU über nvidia-smi erkannt';
   const formatPercent = value => Number.isFinite(value) ? `${value.toLocaleString('de-DE', { maximumFractionDigits: 1 })}%` : 'Nicht verfügbar';
   const gpuTelemetry = (hardware?.gpus || []).filter(gpu => gpu.vramUsagePercent !== null || gpu.gpuUtilizationPercent !== null);
-  const contextHint = hardware?.suggestedContext || 4096;
+  const contextHint = hardware?.suggestedContext || 8192;
 
   return (
     <section className="settings-page">
@@ -297,7 +297,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             </select>
           </div>
           <div className="setting-row">
-            <div><strong>Maximales Antwortbudget</strong><small>Obergrenze statt fester Verbrauch. Tasse AI schätzt zuerst die Aufgabe, reserviert Platz für den Prompt und den bisherigen Kontext und nutzt nur das verbleibende Budget. Kurze Fragen bleiben klein; Coding, Recherche und ausführliche Erklärungen erhalten mehr. Das Modell darf jederzeit früher stoppen.</small></div>
+            <div><strong>Maximales Antwortbudget</strong><small>Obergrenze statt fester Verbrauch. Tasse AI schätzt zuerst die Aufgabe, reserviert Platz für Prompt und Kontext und nutzt das verbleibende Budget. Kurze Alltagsfragen bleiben kompakt; Coding, Recherche und komplexe Aufgaben erhalten deutlich mehr Spielraum. Größere Werte benötigen mehr Arbeitsspeicher und das Modell darf früher stoppen.</small></div>
             <select value={maxTokens} onChange={event => setMaxTokensValue(event.target.value)}>
               <option value="512">512 Tokens · sehr kurz</option>
               <option value="1024">1.024 Tokens · kurze Antworten</option>
@@ -306,7 +306,9 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               <option value="8192">8.192 Tokens · Standard</option>
               <option value="16384">16.384 Tokens · hoher Speicherbedarf</option>
               <option value="24576">24.576 Tokens · sehr hoher Speicherbedarf</option>
-              <option value="32768">32.768 Tokens · Maximum, viel Speicher</option>
+              <option value="32768">32.768 Tokens · viel Speicher</option>
+              <option value="49152">49.152 Tokens · sehr viel Speicher</option>
+              <option value="65536">65.536 Tokens · High-End</option>
             </select>
           </div>
           <div className="setting-row">

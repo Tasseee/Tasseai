@@ -1,11 +1,11 @@
 const TOKEN_CEILING_MIN = 256;
-const TOKEN_CEILING_MAX = 32768;
+const TOKEN_CEILING_MAX = 65536;
 const CONTEXT_MIN = 4096;
 const CONTEXT_MAX = 262144;
 const MESSAGE_OVERHEAD_TOKENS = 8;
 const CONTEXT_SAFETY_TOKENS = 256;
 
-export function normalizeTokenCeiling(value, fallback = 8192) {
+export function normalizeTokenCeiling(value, fallback = 16384) {
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;
   return Math.max(TOKEN_CEILING_MIN, Math.min(TOKEN_CEILING_MAX, Math.round(number)));
@@ -36,10 +36,10 @@ export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximu
   const text = String(prompt || '').trim();
   const normalized = text.toLocaleLowerCase('de');
   const words = text.split(/\s+/).filter(Boolean).length;
-  let estimate = ({ fast: 900, think: 2100, research: 2800, coding: 2600, security: 1700 })[mode] || 900;
-  if (workflow === 'agent') estimate = 3800;
-  if (workflow === 'video') estimate = 1800;
-  if (workflow === 'image') estimate = 700;
+  let estimate = ({ fast: 1536, think: 3072, research: 4096, coding: 4096, security: 2560 })[mode] || 1536;
+  if (workflow === 'agent') estimate = 6144;
+  if (workflow === 'video') estimate = 2048;
+  if (workflow === 'image') estimate = 1024;
 
   const shortAnswer = /\b(kurz|knapp|stichpunkte|ein satz|one sentence|briefly|tl;dr|nur die antwort)\b/.test(normalized);
   const detailed = /\b(ausführlich|detailliert|vollständig|komplett|schritt für schritt|gründlich|umfassend|mit beispielen|erkläre genau)\b/.test(normalized);
@@ -50,16 +50,16 @@ export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximu
   const asksForVisual = /\b(diagramm|schaubild|grafik|infografik|chart|flussdiagramm|visualisier)\b/.test(normalized);
   const asksForSteps = /\b(anleitung|schritt|schritte|how to|vorgehen|plan|checkliste)\b/.test(normalized);
 
-  if (codingAction) estimate += 900;
-  if (workflow === 'agent' && codingAction) estimate += 600;
-  if (gameOrSite && codingAction) estimate += 700;
-  if (complex) estimate += 1500;
-  if (multiFeature) estimate += Math.min(1800, 350 + Math.floor(words / 18) * 180);
-  if (words > 70) estimate += Math.min(1800, Math.floor((words - 70) / 35) * 220);
-  if (detailed) estimate += 1100;
-  if (asksForVisual) estimate += 500;
-  if (asksForSteps) estimate += 450;
-  if (shortAnswer) estimate = Math.min(estimate, 650);
+  if (codingAction) estimate += 1280;
+  if (workflow === 'agent' && codingAction) estimate += 1280;
+  if (gameOrSite && codingAction) estimate += 1280;
+  if (complex) estimate += 2048;
+  if (multiFeature) estimate += Math.min(3072, 512 + Math.floor(words / 16) * 240);
+  if (words > 70) estimate += Math.min(3072, Math.floor((words - 70) / 30) * 256);
+  if (detailed) estimate += 1536;
+  if (asksForVisual) estimate += 768;
+  if (asksForSteps) estimate += 640;
+  if (shortAnswer) estimate = Math.min(estimate, 768);
   // In fast mode, keep ordinary one-line questions concise. Explicit coding,
   // multi-part and detailed requests retain their larger budgets.
   const simpleFastRequest = mode === 'fast'
@@ -99,7 +99,7 @@ export function planChatTokenBudget({
   prompt = '',
   mode = 'fast',
   maximum = 8192,
-  contextLength = 4096,
+  contextLength = 8192,
   messages = [],
   imageCount = 0,
   safetyTokens = CONTEXT_SAFETY_TOKENS,
@@ -108,7 +108,7 @@ export function planChatTokenBudget({
   const ceiling = normalizeTokenCeiling(maximum);
   const requestedOutputTokens = estimateAdaptiveTokenBudget({ prompt, mode, maximum: ceiling });
   // Prevent a large requested answer from starving the input side of a small context window.
-  const candidateOutputTokens = Math.min(requestedOutputTokens, Math.max(512, Math.floor(context * 0.3)));
+  const candidateOutputTokens = Math.min(requestedOutputTokens, Math.max(768, Math.floor(context * 0.4)));
   const imageReserveTokens = Math.max(0, Math.min(4, Math.floor(Number(imageCount) || 0))) * 768;
   const safeMargin = Math.max(128, Math.min(2048, Math.floor(Number(safetyTokens) || CONTEXT_SAFETY_TOKENS)));
   const maximumInputTokens = Math.max(512, context - candidateOutputTokens - safeMargin - imageReserveTokens);
@@ -217,10 +217,10 @@ export function estimateAgentStepBudget(prompt = '') {
   const complex = /\b(komplex|vollständig|komplett|von grund auf|umfangreich|produktionsreif)\b/.test(text);
   const game = /\b(spiel|game|arcade|simulator)\b/.test(text);
   const site = /\b(website|webseite|html|ht+ml|webapp)\b/.test(text);
-  return Math.max(12, Math.min(56, 12 + features * 3 + (complex ? 8 : 0) + (game ? 5 : 0) + (site ? 2 : 0)));
+  return Math.max(24, Math.min(120, 24 + features * 5 + (complex ? 12 : 0) + (game ? 8 : 0) + (site ? 4 : 0)));
 }
 
 export function estimateAgentDurationMs(prompt = '') {
   const steps = estimateAgentStepBudget(prompt);
-  return Math.max(6 * 60 * 1000, Math.min(30 * 60 * 1000, steps * 24000));
+  return Math.max(10 * 60 * 1000, Math.min(60 * 60 * 1000, steps * 30000));
 }

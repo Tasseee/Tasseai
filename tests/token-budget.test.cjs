@@ -16,12 +16,15 @@ test('komplexe Coding-Aufträge bekommen mehr Tokens und Schritte als kurze Frag
   assert.ok(complex > short);
   assert.ok(complex <= 32768);
   assert.ok(estimateAgentStepBudget(complexPrompt) > estimateAgentStepBudget('Erstelle eine einfache HTML-Datei'));
+  assert.ok(estimateAgentStepBudget(complexPrompt) >= 50);
+  assert.ok(estimateAgentStepBudget(complexPrompt) <= 120);
 });
 test('das eingestellte Maximum wird niemals überschritten', () => {
   assert.equal(estimateAdaptiveTokenBudget({ prompt: 'Erstelle ein komplexes Spiel mit vielen Funktionen', mode: 'coding', workflow: 'agent', maximum: 2048 }), 2048);
   assert.equal(normalizeTokenCeiling(999999), 32768);
   assert.equal(normalizeTokenCeiling(100), 256);
-  assert.equal(normalizeTokenCeiling('kaputt'), 8192);
+  assert.equal(normalizeTokenCeiling('kaputt'), 16384);
+  assert.equal(normalizeTokenCeiling(999999), 65536);
 });
 test('kurz-Anweisung reduziert auch bei komplexem Thema das Budget', () => {
   assert.ok(estimateAdaptiveTokenBudget({ prompt: 'Erkläre kurz und knapp, wie ein komplexer Game-Loop funktioniert.', mode: 'think', maximum: 8192 }) <= 768);
@@ -29,9 +32,9 @@ test('kurz-Anweisung reduziert auch bei komplexem Thema das Budget', () => {
 test('Coding-Zeitbudget bleibt begrenzt und steigt nur bei komplexeren Aufgaben', () => {
   const simple = estimateAgentDurationMs('Erstelle eine HTML-Datei');
   const complex = estimateAgentDurationMs('Erstelle ein komplexes Spiel mit Menü, Leveln, Gegnern, Inventar, Physik, Sounds und Speichern');
-  assert.ok(simple >= 4 * 60 * 1000);
+  assert.ok(simple >= 10 * 60 * 1000);
   assert.ok(complex > simple);
-  assert.ok(complex <= 20 * 60 * 1000);
+  assert.ok(complex <= 60 * 60 * 1000);
 });
 test('text token estimate handles prose and code without returning zero', () => {
   assert.equal(estimateTextTokens(''), 0);
@@ -77,4 +80,25 @@ test('Angel-Minigames mit Fischen und Animationen erhalten ein größeres Arbeit
   assert.ok(estimateAgentStepBudget(prompt) > estimateAgentStepBudget('Erstelle eine einfache HTML-Datei'));
   assert.ok(estimateAgentDurationMs(prompt) > estimateAgentDurationMs('Erstelle eine einfache HTML-Datei'));
   assert.ok(estimateAgentDurationMs(prompt) <= 30 * 60 * 1000);
+});
+
+
+test('new defaults provide more general output and substantially more coding headroom', () => {
+  const general = estimateAdaptiveTokenBudget({ prompt: 'Erkläre mir, wie ein Browser funktioniert.', mode: 'think' });
+  const coding = estimateAdaptiveTokenBudget({
+    prompt: 'Erstelle ein vollständiges HTML-Spiel mit mehreren Fischen, Angel-Minispiel, Inventar, Animationen, Sound und Speichern.',
+    mode: 'coding',
+    workflow: 'agent',
+  });
+  assert.equal(normalizeTokenCeiling(undefined), 16384);
+  assert.ok(general >= 3072);
+  assert.ok(coding >= 10000);
+  assert.ok(coding <= 16384);
+});
+
+test('larger default context gives chat requests a larger output allowance', () => {
+  const messages = [{ role: 'system', content: 'Systemregeln' }, { role: 'user', content: 'Erkläre ausführlich ein Thema.' }];
+  const defaultPlan = planChatTokenBudget({ prompt: 'Erkläre ausführlich ein Thema.', mode: 'think', messages });
+  const oldPlan = planChatTokenBudget({ prompt: 'Erkläre ausführlich ein Thema.', mode: 'think', contextLength: 4096, messages });
+  assert.ok(defaultPlan.candidateOutputTokens > oldPlan.candidateOutputTokens);
 });

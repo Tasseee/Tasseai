@@ -316,8 +316,8 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         clipCount: flow.clipCount || 5,
         minDuration: 15,
         maxDuration: 60,
-        contextLength: Number(localStorage.getItem('tasse.context') || 4096),
-        maxTokens: estimateAdaptiveTokenBudget({ prompt: flow.prompt || 'Video-Highlights analysieren', mode: 'coding', maximum: Number(localStorage.getItem('tasse.maxTokens') || 8192), workflow: 'video' }),
+        contextLength: Number(localStorage.getItem('tasse.context') || 8192),
+        maxTokens: estimateAdaptiveTokenBudget({ prompt: flow.prompt || 'Video-Highlights analysieren', mode: 'coding', maximum: Number(localStorage.getItem('tasse.maxTokens') || 16384), workflow: 'video' }),
         visual: Boolean(availableVision),
         visionModel: availableVision?.name || 'qwen2.5vl:3b',
         frameInterval: 5,
@@ -467,8 +467,8 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         clipCount: requestedClipCount,
         minDuration: 15,
         maxDuration: 60,
-        contextLength: Number(localStorage.getItem('tasse.context') || 4096),
-        maxTokens: estimateAdaptiveTokenBudget({ prompt, mode: 'coding', maximum: Number(localStorage.getItem('tasse.maxTokens') || 8192), workflow: 'video' }),
+        contextLength: Number(localStorage.getItem('tasse.context') || 8192),
+        maxTokens: estimateAdaptiveTokenBudget({ prompt, mode: 'coding', maximum: Number(localStorage.getItem('tasse.maxTokens') || 16384), workflow: 'video' }),
         visual: visionReady,
         visionModel: 'qwen2.5vl:3b',
         frameInterval: 5,
@@ -633,8 +633,8 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       codingMessageIdRef.current = assistantId;
       pendingCodingRunRef.current = true;
       activeCodingRunRef.current = null;
-      const contextLength = Number(localStorage.getItem('tasse.context') || 4096);
-      const maximumTokens = Number(localStorage.getItem('tasse.maxTokens') || 8192);
+      const contextLength = Number(localStorage.getItem('tasse.context') || 8192);
+      const maximumTokens = Number(localStorage.getItem('tasse.maxTokens') || 16384);
       const tokenBudget = estimateAdaptiveTokenBudget({ prompt, mode: 'coding', maximum: maximumTokens, workflow: 'agent' });
       const maxSteps = Math.max(estimateAgentStepBudget(prompt), continuation ? 24 : 0);
       const maxDurationMs = Math.max(estimateAgentDurationMs(prompt), continuation ? 12 * 60 * 1000 : 0);
@@ -860,7 +860,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       installedModels: installedModelNames,
       hasImages: imageAttachments.length > 0,
       preferQuality: needsDeepReasoning,
-      contextLength: Number(localStorage.getItem('tasse.context') || 4096),
+      contextLength: Number(localStorage.getItem('tasse.context') || 8192),
     });
     const requestModel = inferenceSettings.model;
     if (!connected || !installedModelNames.includes(requestModel)) {
@@ -964,7 +964,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         ...selectedContext,
       ];
       voiceAssistantTextRef.current = '';
-      const maximumTokens = Number(localStorage.getItem('tasse.maxTokens') || 8192);
+      const maximumTokens = Number(localStorage.getItem('tasse.maxTokens') || 16384);
       const tokenPlan = planChatTokenBudget({
         prompt,
         mode: reasoningMode,

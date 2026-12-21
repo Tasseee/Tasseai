@@ -1,10 +1,10 @@
 'use strict';
 
 const EFFORT_BUDGETS = Object.freeze({
-  light: Object.freeze({ plan: 1100, action: 1800, review: 1500, completion: 1300, specialist: 0 }),
-  balanced: Object.freeze({ plan: 1700, action: 2800, review: 2100, completion: 1900, specialist: 0 }),
-  deep: Object.freeze({ plan: 2500, action: 4200, review: 3000, completion: 2700, specialist: 850 }),
-  critical: Object.freeze({ plan: 3200, action: 5600, review: 4200, completion: 3600, specialist: 1100 }),
+  light: Object.freeze({ plan: 1600, action: 3072, review: 2200, completion: 1800, specialist: 0 }),
+  balanced: Object.freeze({ plan: 2560, action: 4608, review: 3200, completion: 2560, specialist: 0 }),
+  deep: Object.freeze({ plan: 3584, action: 6656, review: 4608, completion: 4096, specialist: 1200 }),
+  critical: Object.freeze({ plan: 4096, action: 8192, review: 6144, completion: 5120, specialist: 1600 }),
 });
 
 const SPECIALIST_SCHEMA = {
@@ -129,9 +129,9 @@ async function runPlanningSpecialists(ollama, input) {
       const raw = await ollama.completeJson(model, [
         { role: 'system', content: role.system },
         { role: 'user', content: shared + '\n\nDEIN SPEZIALAUFTRAG:\n' + role.focus + '\n\nGib ausschließlich das geforderte JSON zurück.' },
-      ], Math.min(Number(contextLength) || 4096, 8192), signal, SPECIALIST_SCHEMA, {
+      ], Math.min(Number(contextLength) || 8192, 12288), signal, SPECIALIST_SCHEMA, {
         thinking: true,
-        maxTokens: Math.max(256, Math.min(Number(maxTokens) || 850, 1200)),
+        maxTokens: Math.max(256, Math.min(Number(maxTokens) || 1200, 1800)),
         temperature: 0.1,
         keepAlive: '4m',
         onUsage: typeof onUsage === 'function' ? usage => onUsage(role.title, usage) : undefined,

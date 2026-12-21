@@ -15,7 +15,7 @@ const PLAN_SCHEMA = {
   type: 'object',
   properties: {
     kind: { type: 'string', enum: ['plan'] },
-    steps: { type: 'array', minItems: 3, maxItems: 8, items: { type: 'string', minLength: 1, maxLength: 280 } },
+    steps: { type: 'array', minItems: 3, maxItems: 12, items: { type: 'string', minLength: 1, maxLength: 280 } },
   },
   required: ['kind', 'steps'],
   additionalProperties: false,
@@ -25,10 +25,10 @@ const COMPLETION_SCHEMA = {
   type: 'object',
   properties: {
     ready: { type: 'boolean' },
-    planChecks: { type: 'array', minItems: 3, maxItems: 8, items: {
+    planChecks: { type: 'array', minItems: 3, maxItems: 12, items: {
       type: 'object',
       properties: {
-        step: { type: 'integer', minimum: 0, maximum: 7 },
+        step: { type: 'integer', minimum: 0, maximum: 11 },
         status: { type: 'string', enum: ['complete', 'partial', 'not_started'] },
         evidence: { type: 'string', maxLength: 500 },
         files: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 1024 } },
@@ -248,7 +248,7 @@ class AgentService {
     this.terminalProposals = new Map();
   }
 
-  start({ workspaceId, task, model = 'qwen3:4b', contextLength = 4096, maxTokens = 4096, maxSteps = MAX_STEPS, maxDurationMs = MAX_DURATION_MS, autoRunChecks = false, projectMemory = [], enableSubagents = true }, emit) {
+  start({ workspaceId, task, model = 'qwen3:4b', contextLength = 4096, maxTokens = 8192, maxSteps = MAX_STEPS, maxDurationMs = MAX_DURATION_MS, autoRunChecks = false, projectMemory = [], enableSubagents = true }, emit) {
     if (typeof task !== 'string' || !task.trim() || task.length > 20000) throw new Error('Bitte gib eine Aufgabe mit maximal 20.000 Zeichen ein.');
     if (typeof emit !== 'function') throw new Error('Agent-Ereignisziel ist ungültig.');
     this.workspaces.get(workspaceId);
@@ -272,8 +272,8 @@ class AgentService {
       task: task.trim(),
       projectMemory: safeProjectMemory,
       model,
-      contextLength: clamp(contextLength, 4096, 262144, 4096),
-      maxTokens: clamp(maxTokens, 256, 32768, 4096),
+      contextLength: clamp(contextLength, 4096, 262144, 8192),
+      maxTokens: clamp(maxTokens, 256, 65536, 8192),
       maxSteps: clamp(maxSteps, 8, MAX_STEPS, MAX_STEPS),
       maxDurationMs: durationMs,
       autoRunChecks: autoRunChecks === true,
@@ -447,7 +447,7 @@ class AgentService {
       if (plan.kind !== 'plan' || !Array.isArray(plan.steps) || plan.steps.length < 3 || plan.steps.length > 8 || !plan.steps.every(x => typeof x === 'string' && x.trim() && x.length <= 280)) {
         throw new Error('Das Modell lieferte keinen gültigen Arbeitsplan. Bitte versuche es erneut oder wähle ein größeres Coding-Modell.');
       }
-      emit({ type: 'plan', runId, steps: plan.steps.slice(0, 10) });
+      emit({ type: 'plan', runId, steps: plan.steps.slice(0, 12) });
       messages.push({ role: 'assistant', content: JSON.stringify(plan) });
 
       for (let step = 0; step < req.maxSteps; step += 1) {
@@ -977,7 +977,7 @@ function validateCompletionReview(value, planSteps, readPaths, proposalPaths, re
     || !validStrings(value.nextActions) || !validStrings(value.verificationPending)) {
     throw invalidCompletionReview();
   }
-  if (!Array.isArray(planSteps) || planSteps.length < 3 || planSteps.length > 8) throw invalidCompletionReview();
+  if (!Array.isArray(planSteps) || planSteps.length < 3 || planSteps.length > 12) throw invalidCompletionReview();
   const knownPaths = new Set([...(readPaths || []), ...(proposalPaths || [])]);
   const seen = new Set();
   const checks = value.planChecks.map(check => {

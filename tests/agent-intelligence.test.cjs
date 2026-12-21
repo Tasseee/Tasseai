@@ -89,3 +89,12 @@ test('specialist output is presented as hypotheses that the main agent must veri
   assert.match(output, /unabhängige Hypothesen/);
   assert.match(output, /vorheriges Lesen/);
 });
+
+
+test('coding phase token budgets provide enough room for larger implementation and review outputs', () => {
+  assert.ok(EFFORT_BUDGETS.light.action >= 3000);
+  assert.ok(EFFORT_BUDGETS.balanced.action >= 4500);
+  assert.ok(EFFORT_BUDGETS.deep.action >= 6500);
+  assert.ok(EFFORT_BUDGETS.critical.action >= 8000);
+  assert.ok(EFFORT_BUDGETS.critical.completion > EFFORT_BUDGETS.deep.completion);
+});

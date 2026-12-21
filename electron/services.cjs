@@ -1440,11 +1440,11 @@ class OllamaService {
       think: requestOptions.thinking === true && modelSupportsThinking(safe),
       keep_alive: requestOptions.keepAlive ?? '30m',
       options: {
-        num_ctx: clamp(contextLength, 4096, 262144, 4096),
+        num_ctx: clamp(contextLength, 4096, 262144, 8192),
         temperature: Number.isFinite(requestOptions.temperature) ? requestOptions.temperature : 0.12,
         top_p: 0.9,
         repeat_penalty: 1.03,
-        num_predict: clamp(requestOptions.maxTokens, 256, 32768, 4096),
+        num_predict: clamp(requestOptions.maxTokens, 256, 65536, 8192),
       },
     }, signal);
     const payload = await response.json();
@@ -1743,22 +1743,22 @@ function buildChatOptions(opts = {}) {
     ? opts.mode
     : (opts.thinking === true ? 'think' : 'fast');
   const profiles = {
-    fast: { temperature: 0.45, topP: 0.9, maxTokens: 1536 },
-    think: { temperature: 0.28, topP: 0.9, maxTokens: 4096 },
-    research: { temperature: 0.2, topP: 0.9, maxTokens: 6144 },
-    coding: { temperature: 0.12, topP: 0.9, maxTokens: 8192 },
-    security: { temperature: 0.18, topP: 0.9, maxTokens: 6144 },
+    fast: { temperature: 0.45, topP: 0.9, maxTokens: 2048 },
+    think: { temperature: 0.28, topP: 0.9, maxTokens: 6144 },
+    research: { temperature: 0.2, topP: 0.9, maxTokens: 8192 },
+    coding: { temperature: 0.12, topP: 0.9, maxTokens: 12288 },
+    security: { temperature: 0.18, topP: 0.9, maxTokens: 8192 },
   };
   const profile = profiles[mode];
   const temperature = Number.isFinite(opts.temperature) && opts.temperature >= 0 && opts.temperature <= 2
     ? opts.temperature
     : profile.temperature;
   return {
-    num_ctx: clamp(opts.contextLength, 4096, 262144, 4096),
+    num_ctx: clamp(opts.contextLength, 4096, 262144, 8192),
     temperature,
     top_p: profile.topP,
     repeat_penalty: 1.05,
-    num_predict: clamp(opts.maxTokens, 256, 32768, profile.maxTokens),
+    num_predict: clamp(opts.maxTokens, 256, 65536, profile.maxTokens),
   };
 }
 
