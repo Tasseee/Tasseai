@@ -118,6 +118,7 @@ test('hardware estimates can size common models and safely identify unknown cust
   assert.equal(estimateModelMemoryGiB('custom-local:latest'), null);
   assert.equal(estimateAvailableModelMemoryGiB(null), null);
   assert.equal(estimateAvailableModelMemoryGiB({ ramFreeGiB: 20, gpus: [{ vramFreeGiB: 8 }] }), 20 * 0.72 + 8 * 0.82);
+  assert.equal(estimateAvailableModelMemoryGiB({ ramFreeGiB: null, ramGiB: 64, gpus: [{ vramFreeGiB: null, vramGiB: 8 }] }), 64 * 0.7 * 0.72 + 8 * 0.8 * 0.82);
   assert.equal(estimateAvailableModelMemoryGiB({ ramFreeGiB: 0, ramGiB: 64, gpus: [{ vramFreeGiB: 0, vramGiB: 24 }] }), 0);
 });
 
