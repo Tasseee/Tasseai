@@ -76,9 +76,9 @@ export function buildChatIntentGuidance(message, history = []) {
   return `\n\nAKTUELLE ANFRAGE – DIREKT BEARBEITEN:\n${shared}\nFolge der konkreten Formulierung und dem Gesprächskontext. Erfinde keine zusätzliche Aufgabe.`;
 }
 
-const WELLBEING_CHECK_IN = /^(?:wie geht(?:\\s+es|['’]?s)?\\s+dir|alles gut bei dir|wie läuft(?: es)? bei dir|was machst du(?: gerade)?)[.!?…]*$/i;
-const SMALL_TALK = /^(?:hi|hallo|hey|moin|servus|danke|vielen dank|thx|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|ciao)[.!?\\s]*$/i;
-const INSTANT_GREETING = /^(?:hi|hallo|hey|moin|servus|guten morgen|guten tag|guten abend)(?:\\s+tasse(?:\\s+ai)?)?[.!?…]*$/i;
+const WELLBEING_CHECK_IN = /^(?:wie geht(?:\s+es|['’]?s)?\s+dir|alles gut bei dir|wie läuft(?: es)? bei dir|was machst du(?: gerade)?)[.!?…]*$/i;
+const SMALL_TALK = /^(?:hi|hallo|hey|moin|servus|danke|vielen dank|thx|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|ciao)[.!?\s]*$/i;
+const INSTANT_GREETING = /^(?:hi|hallo|hey|moin|servus|guten morgen|guten tag|guten abend)(?:\s+tasse(?:\s+ai)?)?[.!?…]*$/i;
 
 /**
  * Returns a tiny local reply for a standalone greeting. No model, prompt,
@@ -112,14 +112,13 @@ export function isCompactChatRequest(message, {
 } = {}) {
   const text = String(message ?? '').trim();
   if (mode !== 'fast' || !text || text.length > 180
-    || text.split(/\\s+/).filter(Boolean).length > 24
+    || text.split(/\s+/).filter(Boolean).length > 24
     || hasAttachments || hasWorkspace || hasImages
     || pcActionsRequested || autoResearch || deepThinking) return false;
-  if (/\\b(?:code|coding|programmier|entwickl|implementier|debugg|reparier|erstelle|erstell|baue|bauen|mach(?:e)? mir|schreib|generier|installier|einricht|konfigurier|suche|recherchier|aktuell|neueste|heute|gestern|morgen|preis|quelle|quellen|vergleich|vergleiche|analysier|ausführlich|detailliert|schritt für schritt|anleitung|datei|projekt|website|webseite|spiel|game|html|app|api|server)\\b/i.test(text)) return false;
-  if ((text.match(/\\?/g) || []).length > 1 || /[\\n\\r]/.test(text)) return false;
+  if (/\b(?:code|coding|programmier|entwickl|implementier|debugg|reparier|erstelle|erstell|baue|bauen|mach(?:e)? mir|schreib|generier|installier|einricht|konfigurier|suche|recherchier|aktuell|neueste|heute|gestern|morgen|preis|quelle|quellen|vergleich|vergleiche|analysier|ausführlich|detailliert|schritt für schritt|anleitung|datei|projekt|website|webseite|spiel|game|html|app|api|server)\b/i.test(text)) return false;
+  if ((text.match(/\?/g) || []).length > 1 || /[\n\r]/.test(text)) return false;
   return true;
 }
-
 /** Compact instructions for an ordinary one-line exchange; no coding or tool rules. */
 export function buildCompactChatSystemPrompt(message) {
   const intent = inferChatIntent(message);
