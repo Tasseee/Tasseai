@@ -364,6 +364,89 @@ test('explicit auto-check mode runs only allow-listed tests and feeds real resul
   assert.equal(outputs.length, 0);
 });
 
+test('automatic checks run proposed code in a temporary snapshot and then clean it up', async () => {
+  const calls = [];
+  const outputs = [
+    { kind: 'plan', steps: ['Projektstruktur prüfen', 'Änderung vorbereiten', 'Änderung in der Prüfkopie testen'] },
+    { tool: 'propose_write', path: 'src/new.js', content: 'export const ready = true;' },
+    { decision: 'pass', summary: 'Der Vorschlag enthält keinen erkennbaren blocker/major-Fehler.', issues: [] },
+    { tool: 'propose_terminal', command: 'npm test', cwd: '.' },
+    { tool: 'finish', summary: 'Die Änderung wurde vorgeschlagen und geprüft.' },
+    {
+      ready: true,
+      planChecks: [0, 1, 2].map(step => ({
+        step, status: 'complete',
+        evidence: 'Die konkrete Änderung wurde gelesen und geprüft.',
+        files: ['src/new.js'],
+      })),
+      missingRequirements: [], nextActions: [], verificationPending: [],
+      summary: 'Alle Planpunkte wurden anhand der Änderung geprüft.',
+    },
+  ];
+  const sandboxCalls = [];
+  let cleaned = false;
+  const workspaces = {
+    get: () => ({ id: 'workspace-test' }),
+    tree: async () => [{ kind: 'file', relativePath: 'package.json', size: 38 }],
+    read: async () => ({
+      relativePath: 'package.json',
+      content: '{"scripts":{"test":"node --test"}}',
+      size: 38, revision: 'package-revision',
+    }),
+    resolveDirectory: async () => ({ relativePath: '.', absolutePath: '/original-project' }),
+    assertWritable: async (_id, relativePath) => ({
+      relativePath, exists: false, absolutePath: '/original-project/' + relativePath,
+    }),
+    searchSymbols: async () => ({ matches: [], scannedFiles: 1, truncated: false }),
+  };
+  const proposals = {
+    propose: async (_id, relativePath, content) => ({
+      id: 'proposal-snapshot-test',
+      relativePath, isNewFile: true, newContent: content,
+      diff: [{ kind: 'insert', line: content }],
+    }),
+    createSandbox: async (_workspaceId, ids) => {
+      sandboxCalls.push({ type: 'create', ids });
+      return { id: 'sandbox-test', fileCount: 2, dependenciesExcluded: true };
+    },
+    resolveSandboxDirectory: async (id, cwd) => {
+      sandboxCalls.push({ type: 'resolve', id, cwd });
+      return { relativePath: '.', absolutePath: '/temporary-sandbox/project' };
+    },
+    cleanupSandbox: async id => { sandboxCalls.push({ type: 'cleanup', id }); cleaned = true; },
+    discard: () => {},
+  };
+  const ollama = {
+    completeJson: async (_model, messages, _context, _signal, schema) => {
+      calls.push({ messages, schema });
+      return JSON.stringify(outputs.shift());
+    },
+  };
+  const executions = [];
+  const runner = async (command, cwd) => {
+    executions.push({ command, cwd });
+    return { exitCode: 0, stdout: 'Alle Tests bestanden.', stderr: '', timedOut: false };
+  };
+  const agent = new AgentService(workspaces, proposals, ollama, runner);
+  const events = [];
+  await agent.execute('sandbox-auto-check', {
+    workspaceId: 'workspace-test',
+    task: 'Erstelle eine kleine Funktion und teste sie.',
+    model: 'test-model', contextLength: 4096, maxTokens: 4096,
+    maxSteps: 12, autoRunChecks: true,
+  }, event => events.push(event), new AbortController().signal);
+
+  assert.deepEqual(sandboxCalls.map(item => item.type), ['create', 'resolve', 'cleanup']);
+  assert.deepEqual(sandboxCalls[0].ids, ['proposal-snapshot-test']);
+  assert.deepEqual(executions, [{ command: 'npm test', cwd: '/temporary-sandbox/project' }]);
+  assert.equal(cleaned, true);
+  assert.ok(events.some(event => event.type === 'terminal_result' && event.usesSandbox === true && event.exitCode === 0));
+  const completion = calls.at(-1).messages;
+  assert.ok(completion.some(message => String(message.content).includes('"sandbox":true')));
+  assert.ok(completion.some(message => String(message.content).includes('temporäre Kopie')));
+  assert.equal(outputs.length, 0);
+});
+
 test('auto-check mode does not execute commands outside the fixed npm test/build allow-list', async () => {
   const emitted = [];
   const executions = [];
