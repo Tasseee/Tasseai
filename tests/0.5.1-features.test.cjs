@@ -410,3 +410,25 @@ test('coding studio supports semantic project search, line navigation and safe n
   assert.ok(main.includes('tasse:proposal:create'));
   assert.ok(preload.includes('createProposal:'));
 });
+
+
+test('cinematic showcase can be replayed and navigates to real workspace modules', () => {
+  const app = read('src/App.jsx');
+  const showcase = read('src/components/ShowcaseIntro.jsx');
+  const styles = read('src/components/showcase.css');
+  assert.match(app, /ShowcaseIntro/);
+  assert.match(app, /setShowShowcase\(true\)/);
+  assert.match(app, /healthChecked=\{healthChecked\}/);
+  assert.match(showcase, /Gespräche mit KI/);
+  assert.match(showcase, /Aus Ideen wird Software/);
+  assert.match(showcase, /Bilder gestalten/);
+  assert.match(showcase, /Videos bearbeiten/);
+  assert.match(showcase, /LIVE SYSTEM SNAPSHOT/);
+  assert.match(showcase, /health\.models/);
+  assert.match(showcase, /Websuche und Downloads benötigen Internet/);
+  for (const page of ['chat', 'coding', 'images', 'clips']) {
+    assert.ok(showcase.includes("id: '" + page + "'"), 'missing showcase module ' + page);
+  }
+  assert.match(styles, /showcase-reactor/);
+  assert.match(styles, /prefers-reduced-motion:reduce/);
+});

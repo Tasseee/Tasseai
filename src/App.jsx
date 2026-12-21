@@ -11,6 +11,7 @@ import FirstRunWizard from './components/FirstRunWizard.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import IntroSplash from './components/IntroSplash.jsx';
+import ShowcaseIntro from './components/ShowcaseIntro.jsx';
 
 const NAV_ITEMS = [
   { id: 'chat', label: 'Chat', description: 'Fragen, Recherche und Dateien', icon: MessageSquare },
@@ -44,6 +45,7 @@ export default function App() {
   const [showSetup, setShowSetup] = useState(getSetupVisibility);
   const [commandOpen, setCommandOpen] = useState(false);
   const [showIntro, setShowIntro] = useState(true);
+  const [showShowcase, setShowShowcase] = useState(false);
   const [healthChecked, setHealthChecked] = useState(false);
   const healthCheckInFlight = useRef(false);
   const mountedRef = useRef(false);
@@ -151,6 +153,9 @@ export default function App() {
         </nav>
 
         <div className="sidebar-spacer"/>
+        <button type="button" className="sidebar-showcase-button" onClick={() => setShowShowcase(true)} title="Kinoreifes Tasse-AI-Showcase starten">
+          <Sparkles size={15}/><span>Showcase starten</span>
+        </button>
         <button
           type="button"
           className="sidebar-local-card"
@@ -196,6 +201,12 @@ export default function App() {
       </main>
       <div className="app-version">TASSE AI <span>•</span> PRIVATE · LOCAL AI STUDIO</div>
       {commandOpen && <CommandPalette items={NAV_ITEMS} onClose={() => setCommandOpen(false)} onNavigate={setPage}/>}
+      {showShowcase && <ShowcaseIntro
+        health={health}
+        healthChecked={healthChecked}
+        onDone={() => setShowShowcase(false)}
+        onNavigate={nextPage => setPage(nextPage)}
+      />}
       {showSetup && <FirstRunWizard health={health} onDismiss={dismissSetup} onOpenSettings={() => openSetupPage('settings')}/>}
       {showIntro && <IntroSplash
         lines={healthChecked
