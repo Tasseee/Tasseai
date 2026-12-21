@@ -19,6 +19,7 @@
 - Das Eingabefeld bleibt am unteren Rand; beim Lesen älterer Nachrichten springt der Verlauf nicht mehr automatisch zurück.
 - Die irreführende Anzeige „~0 Antwort bisher“ vor dem ersten Text wurde korrigiert.
 - Normale Chatantworten werden intern vollständig gesammelt und erst nach Abschluss als ein fertiger Antwortblock angezeigt. Dadurch gibt es kein sichtbares Wort-für-Wort-Tröpfeln; die tatsächliche Modellgeschwindigkeit (Tokens/s) wird dadurch nicht erhöht und hängt weiter von Modell, Kontext und GPU-/CPU-Auslastung ab. Recherche-/Werkzeug-Zwischenschritte bleiben verborgen, bis die endgültige Antwort bereit ist.
+- Die automatische Chat-/Coding-Modellwahl berücksichtigt jetzt konservative RAM-/VRAM-Schätzungen. Das Schnellprofil kann bei zu großen ausgewählten Modellen auf eine kleinere installierte Variante ausweichen und reduziert den Kontext anhand der Hardware-Empfehlung. Es lädt keine Modelle ungefragt herunter; manuell gewählte Modelle bleiben im ausgewogenen Profil erhalten. Die Speicherwerte sind Näherungen und keine Messung des tatsächlichen Modellverbrauchs.
 
 Tasse AI ist eine Windows-Desktop-Anwendung auf Basis von **Node.js, Electron, React und Vite**. Chat, Coding-Agent und Multi-Agent verwenden lokale Modelle über Ollama unter `http://127.0.0.1:11434`. Es sind keine OpenAI-, ChatGPT-, DeepSeek- oder sonstigen Cloud-LLM-API-Schlüssel erforderlich.
 
