@@ -92,3 +92,11 @@ test('automatic selection prefers newly installed local Qwen coding and reasonin
   assert.equal(chooseAgentModel('qwen3-coder-next:latest', installed), 'qwen3-coder-next:latest');
   assert.equal(chooseAgentModel('qwen2.5vl:3b', installed), '');
 });
+
+
+test('chat IPC accepts the full 65,536-token setting exposed in preferences', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.cjs'), 'utf8');
+  assert.match(main, /Math\.min\(65536, Number\(input\.maxTokens\)/);
+});
