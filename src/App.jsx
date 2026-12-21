@@ -22,7 +22,7 @@ const NAV_GROUPS = [
   { label: 'ASSISTENT', items: [NAV_ITEMS[0]] },
   { label: 'KREATIV', items: [NAV_ITEMS[2]] },
   { label: 'DATEIEN', items: [NAV_ITEMS[1]] },
-  { label: 'SYSTEM', items: [NAV_ITEMS[2]] },
+  { label: 'SYSTEM', items: [NAV_ITEMS[3]] },
 ];
 
 function getBrowserStorage() {
