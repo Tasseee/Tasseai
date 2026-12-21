@@ -20,3 +20,20 @@ test('analysis uses the model stored on its job, and emits Whisper source positi
   assert.ok(service.includes('currentSeconds,'));
   assert.ok(service.includes('const batchSize = 6'));
 });
+
+
+test('analysis transcript segments remain in scope after temporary audio cleanup', () => {
+  const service = fs.readFileSync(require.resolve('../electron/clip-studio.cjs'), 'utf8');
+  const start = service.indexOf('  async analyse(job, input, tools, emit) {');
+  const end = service.indexOf('  async refineCandidateRanking(', start);
+  assert.ok(start >= 0 && end > start, 'analysis method should be present');
+  const body = service.slice(start, end);
+  const declaration = body.indexOf('    let segments = [];');
+  const audioTry = body.indexOf("    try {\\n      await run(tools.tools.ffmpeg.path");
+  const audioCleanup = body.indexOf("    } finally {\\n      await fs.rm(audio", audioTry);
+  const postCleanupUse = body.indexOf('    if (!segments.length) throw', audioCleanup);
+  assert.ok(declaration >= 0 && declaration < audioTry,
+    'segments must be declared outside the audio try block');
+  assert.ok(audioTry >= 0 && audioCleanup > audioTry && postCleanupUse > audioCleanup,
+    'analysis must validate transcript segments after temporary audio cleanup');
+});
