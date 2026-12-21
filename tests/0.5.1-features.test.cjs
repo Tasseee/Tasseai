@@ -244,7 +244,7 @@ test('upgrade refuses to mutate Ollama when Qwen3.8 has not been installed', { c
     return fakeOllamaResponse({});
   };
   try {
-    await assert.rejects(() => new OllamaService().upgradeDefaultModel(), /noch nicht vollständig installiert/);
+    await assert.rejects(() => new OllamaService().upgradeDefaultModel(), /noch nicht vollständig heruntergeladen/);
     assert.equal(mutationCalled, false);
   } finally { global.fetch = originalFetch; }
 });

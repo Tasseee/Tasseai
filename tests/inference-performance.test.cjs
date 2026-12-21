@@ -60,8 +60,9 @@ test('benchmark warms the model, uses fixed 4K context and calculates actual out
   const result = await ollama.benchmarkModel('qwen3.8:27b');
   assert.equal(requests.length, 2);
   assert.equal(requests[0].body.options.num_predict, 8);
-  assert.equal(requests[1].body.options.num_ctx, 4096);
-  assert.equal(requests[0].body.keep_alive, '30m');
+  assert.equal(requests[1].body.options.num_ctx, 2048);
+  assert.equal(requests[0].body.keep_alive, '30s');
+  assert.equal(requests[1].body.keep_alive, '0');
   assert.equal(result.outputTokens, 64);
   assert.equal(result.outputTokensPerSecond, 32);
   assert.equal(result.promptTokensPerSecond, 80);
