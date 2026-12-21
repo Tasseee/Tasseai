@@ -211,3 +211,23 @@ test('person-focused crop filter centers the detected subject rather than the fr
   assert.match(filter, /0\.50000\*ih/);
   assert.match(filter, /crop=1080:1920/);
 });
+
+
+test('clip export keeps camera overlay status in scope for the FFmpeg success path', () => {
+  const service = fs.readFileSync(require.resolve('../electron/clip-studio.cjs'), 'utf8');
+  const start = service.indexOf('      for (let attempt = 0; attempt < 3 && !rendered; attempt += 1) {');
+  const end = service.indexOf('      if (!rendered) throw', start);
+  assert.ok(start >= 0 && end > start, 'export retry loop should be present');
+  const loop = service.slice(start, end);
+  const outputBranch = loop.indexOf('        if (outputProfile) {');
+  const successPath = loop.indexOf('          await run(tools.tools.ffmpeg.path, renderArgs');
+  assert.ok(outputBranch > 0 && successPath > outputBranch);
+  assert.ok(loop.indexOf('        let attemptCameraOverlayApplied = false;') < outputBranch,
+    'camera status must be declared in the retry-loop scope');
+  assert.ok(loop.includes('attemptCameraOverlayApplied = Boolean(smartCameraFilter);'),
+    'the selected render graph should record whether the camera overlay was used');
+  assert.ok(loop.includes('cameraOverlayApplied = attemptCameraOverlayApplied;'),
+    'successful render should persist the attempt-local camera status');
+  assert.doesNotMatch(loop.slice(successPath), /smartCameraFilter/,
+    'the FFmpeg success path must not access the block-scoped smartCameraFilter variable');
+});
