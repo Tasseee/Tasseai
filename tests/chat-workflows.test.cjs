@@ -8,7 +8,9 @@ let shouldStartImageGeneration;
 let buildImagePrompt;
 let shouldAutoCreateWorkspace;
 let suggestProjectName;
-let isVisionModel;\nlet findPendingCodingTask;\nlet getCodingTaskFollowUp;
+let isVisionModel;
+let findPendingCodingTask;
+let getCodingTaskFollowUp;
 
 test.before(async () => {
   ({
@@ -19,6 +21,8 @@ test.before(async () => {
     shouldAutoCreateWorkspace,
     suggestProjectName,
     isVisionModel,
+    findPendingCodingTask,
+    getCodingTaskFollowUp,
   } = await import('../src/utils/chat-workflows.mjs'));
 });
 

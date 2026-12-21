@@ -41,7 +41,7 @@ export function suggestProjectName(text) {
 
 
 const CODING_INCOMPLETE_RESULT = /(?:zeitbudget|arbeitslimit).{0,80}erreicht|nicht\s+(?:als\s+)?fertig(?:\s+bestätigt)?|nicht\s+abgeschlossen|noch\s+nicht\s+(?:vollständig|fertig)|weitere\s+arbeit.{0,60}aus|aufgabe.{0,60}offen/i;
-const CODING_COMPLETE_RESULT = /(?:unabhängige\s+abnahme|abschlussprüfung).{0,100}(?:bestätigt|bestanden)|(?:auftrag|aufgabe|projekt).{0,50}(?:erfolgreich\s+)?(?:abgeschlossen|fertiggestellt)|ich\s+bin\s+fertig/i;
+const CODING_COMPLETE_RESULT = /(?:unabhängige\s+abnahme|abschlussprüfung).{0,100}\b(?:bestätigt|bestanden)\b|\bcoding-auftrag\s+(?:ist\s+)?abgeschlossen\b|\b(?:auftrag|aufgabe|projekt)\b.{0,50}\b(?:erfolgreich|vollständig|komplett)\s+(?:abgeschlossen|fertiggestellt)\b|\b(?:auftrag|aufgabe)\s+ist\s+(?:jetzt\s+)?fertig\b|\bich\s+bin\s+(?:jetzt\s+)?fertig\b/i;
 
 /**
  * Finds the most recent coding request that stopped before completion.
