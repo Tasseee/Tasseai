@@ -4,7 +4,7 @@ const fs = require('node:fs');
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCandidateEdit, aggregateCameraInset, aggregateSubjectCenter, normaliseSubjectObservation, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildTikTokPostGuide, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, subtitleCuesForRange } = require('../electron/clip-studio.cjs');
+const { applyCandidateEdit, aggregateCameraInset, aggregateSubjectCenter, normaliseSubjectObservation, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildTikTokPostGuide, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, subtitleCuesForRange, buildPacingAudioNormalizeFilter } = require('../electron/clip-studio.cjs');
 
 const candidate = {
   id: 'clip-1', start: 10, end: 35, title: 'Alter Titel',
@@ -232,4 +232,14 @@ test('clip export keeps camera overlay status in scope for the FFmpeg success pa
     'successful render should persist the attempt-local camera status');
   assert.doesNotMatch(loop.slice(successPath), /smartCameraFilter/,
     'the FFmpeg success path must not access the block-scoped smartCameraFilter variable');
+});
+
+
+test('jump-cut audio normalization is attached to the complex graph, not a second simple filter', () => {
+  assert.equal(buildPacingAudioNormalizeFilter(true, false),
+    '[abase]loudnorm=I=-16:TP=-1.5:LRA=11[aout]');
+  assert.equal(buildPacingAudioNormalizeFilter(true, true), '',
+    'music mixing already normalizes audio inside its complex graph');
+  assert.equal(buildPacingAudioNormalizeFilter(false, false), '',
+    'normalization stays disabled when requested');
 });
