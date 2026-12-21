@@ -248,3 +248,20 @@ test('explicit how-do-I questions route to actionable explanations', async () =>
   assert.equal(inferChatIntent('Wie kann ich Git installieren?'), 'how_to');
   assert.equal(inferChatIntent('How do computers work?'), 'explain');
 });
+
+ 
+test('compact responses preserve requested list counts and step formatting', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { buildCompactChatSystemPrompt } = await import(moduleUrl);
+  const listPrompt = buildCompactChatSystemPrompt('Gib mir 8 Ideen für ein kleines Spiel.');
+  assert.match(listPrompt, /genau 8 Punkten/);
+  const stepsPrompt = buildCompactChatSystemPrompt('Nenne kurz die Schritte für ein Backup.');
+  assert.match(stepsPrompt, /nummerierte Liste/);
+});
+ 
+test('English one-shot creation requests stay local while current how-to queries can research', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { shouldAutoResearch } = await import(moduleUrl);
+  assert.equal(shouldAutoResearch('Build a small website'), false);
+  assert.equal(shouldAutoResearch('How do I install Python?'), true);
+});
