@@ -246,9 +246,9 @@ test('jump-cut audio normalization is attached to the complex graph, not a secon
 
 
 test('clip export routes normalized jump-cut audio through the complex graph', () => {
-  const service = fs.readFileSync(require.resolve('../electron/clip-studio.cjs'), 'utf8').replace(/\\r\\n/g, '\\n');
-  assert.match(service, /const pacingAudioNormalizeFilter = pacingFilter[\\s\\S]*?buildPacingAudioNormalizeFilter\\(normalizeAudio, Boolean\\(musicDownload\\)\\)/);
-  assert.match(service, /if \\(pacingAudioNormalizeFilter\\) graphParts\\.push\\(pacingAudioNormalizeFilter\\);/);
-  assert.match(service, /if \\(normalizeAudio && !musicDownload && !pacingFilter\\) encoderArgs\\.push/);
-  assert.match(service, /pacingFilter \\? \\(normalizeAudio \\? '\\[aout\\]' : '\\[abase\\]'\\)/);
+  const service = fs.readFileSync(require.resolve('../electron/clip-studio.cjs'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(service, /const pacingAudioNormalizeFilter = pacingFilter[\s\S]*?buildPacingAudioNormalizeFilter\(normalizeAudio, Boolean\(musicDownload\)\)/);
+  assert.match(service, /if \(pacingAudioNormalizeFilter\) graphParts\.push\(pacingAudioNormalizeFilter\);/);
+  assert.match(service, /if \(normalizeAudio && !musicDownload && !pacingFilter\) encoderArgs\.push/);
+  assert.match(service, /pacingFilter \? \(normalizeAudio \? '\[aout\]' : '\[abase\]'\)/);
 });
