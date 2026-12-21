@@ -73,6 +73,9 @@ class LspFrameParser {
 }
 
 function encodeLspFrame(message) {
+  if (!message || typeof message !== 'object' || Array.isArray(message) || message.jsonrpc !== '2.0') {
+    throw new Error('LSP-Frame benötigt ein gültiges JSON-RPC-2.0-Objekt.');
+  }
   const body = Buffer.from(JSON.stringify(message), 'utf8');
   if (!body.length || body.length > MAX_LSP_MESSAGE_BYTES) throw new Error('LSP-Nachricht ist leer oder zu groß.');
   return Buffer.concat([Buffer.from('Content-Length: ' + body.length + '\r\n\r\n', 'ascii'), body]);
