@@ -1,4 +1,4 @@
-const EXPLANATION_START = /^(?:was\s+ist|was\s+sind|wer\s+ist|wer\s+sind|was\s+bedeutet|was\s+heißt|was\s+heisst|wie\s+funktioniert|wie\s+arbeitet|wie\s+läuft|wie\s+laeuft|warum|wieso|weshalb|erklär(?:e)?(?:\s+mir)?|erklaer(?:e)?(?:\s+mir)?|beschreib(?:e)?(?:\s+mir)?|erzähl(?:e)?\s+mir\s+(?:etwas\s+)?(?:über|von)|erzaehl(?:e)?\s+mir\s+(?:etwas\s+)?(?:ueber|von)|definition(?:\s+von)?|infos?\s+(?:zu|über|ueber))\b/i;
+const EXPLANATION_START = /^(?:was\s+ist|was\s+sind|wer\s+ist|wer\s+sind|was\s+bedeutet|was\s+heißt|was\s+heisst|wie\s+funktioniert|wie\s+arbeitet|wie\s+läuft|wie\s+laeuft|warum|wieso|weshalb|erklär(?:e)?(?:\s+mir)?|erklaer(?:e)?(?:\s+mir)?|beschreib(?:e)?(?:\s+mir)?|erzähl(?:e)?\s+mir\s+(?:etwas\s+)?(?:über|von)|erzaehl(?:e)?\s+mir\s+(?:etwas\s+)?(?:ueber|von)|definition(?:\s+von)?|infos?\s+(?:zu|über|ueber)|what\s+is|what\s+are|who\s+is|who\s+are|how\s+does|how\s+do|why\s+does|why\s+is|explain(?:\s+to\s+me)?)\b/i;
 
 const VAGUE_COLLABORATION = /^(?:(?:vielleicht|eventuell|vllt)\s+)?(?:(?:lass\s+uns|könnten\s+wir|koennten\s+wir)\s+)?(?:(?:mal|was|etwas|irgendwas)\s+)*(?:programmier\w*|coden?|coding|basteln|entwickel\w*|bauen|erstell\w*)\s*[.!?…]*$/i;
 const UNCERTAIN_FOLLOW_UP = /^(?:weiß\s+(?:ich\s+)?(?:noch\s+)?nicht|weiss\s+(?:ich\s+)?(?:noch\s+)?nicht|keine\s+ahnung|keine\s+idee|noch\s+keine\s+idee|noch\s+nicht\s+sicher|such\s+du\s+aus|überrasch\s+mich|ueberrasch\s+mich)[.!?…]*$/i;
@@ -22,7 +22,7 @@ export function isExploratoryInterest(message, history = []) {
   return UNCERTAIN_FOLLOW_UP.test(text) || /^[\p{L}\p{N}][\p{L}\p{N}\s'’-]{0,79}$/u.test(text);
 }
 
-const CREATION_ACTION = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|start\w*|setz\w*\s+(?:auf|ein)|mach\w*|programmier\w*|entwickl\w*|schreib\w*|generier\w*|deploy\w*)\b/i;
+const CREATION_ACTION = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|start\w*|setz\w*\s+(?:auf|ein)|mach\w*|programmier\w*|entwickl\w*|schreib\w*|generier\w*|deploy\w*|create|build|implement|develop|generate|write)\b/i;
 
 const NON_TOPIC_START = /^(?:hi|hallo|hey|moin|servus|danke|thx|ok|okay|ja|nein|hilfe|bitte|gib|geb|nenn|nenne|such|suche|find|finde|zeig|zeige|mach|mache|schreib|schreibe|liste|vergleiche|bewerte|empfiehl|empfehle|hilf|hilf[e]?|kannst|könntest|koenntest|ich|wir|du|mein|meine|dein|deine|was|wer|wie|wo|wann|welche|welcher|welches|wieviel|wieviel|wie\s+viel|wie\s+viele)\b/i;
 
@@ -170,7 +170,7 @@ export function buildCompactChatSystemPrompt(message) {
       : 'Reagiere natürlich auf die konkrete Nachricht und den nahen Gesprächskontext.';
   return 'Du bist Tasse AI, ein freundlicher lokaler KI-Assistent. Antworte in der Sprache des Nutzers, kurz und natürlich (meist 1–3 Sätze). '
     + intentRule
-    + ' Erfinde keine Fakten. Wenn du etwas nicht weißt, sag es offen. Stelle höchstens eine kurze Rückfrage, falls sie wirklich nötig ist.';
+    + ' Befolge ausdrücklich gewünschte Anzahl, Format und Detailtiefe. Antworte zuerst mit dem Ergebnis; spare Floskeln. Erfinde keine Fakten. Wenn du etwas nicht weißt, sag es offen. Stelle höchstens eine kurze Rückfrage, falls sie wirklich nötig ist.';
 }
 
 const DEEP_REASONING_CUES = [
@@ -192,8 +192,12 @@ export function shouldUseDeepThinking(message, mode = 'fast') {
   if (text.length >= 420 || words >= 65) return true;
   const signals = DEEP_REASONING_CUES.filter(pattern => pattern.test(text)).length;
   const hasCodeOrTrace = /\x60{3}|\b(?:stack trace|traceback|exception|err_[a-z0-9_]+| at [\w./\\-]+:\d+)\b/i.test(text);
+  const hasInlineCode = /\x60[^\x60]{2,}\x60/.test(text);
+  const hasSourceCode = /(?:^|\n)\s*(?:function\s+\w+|(?:const|let|var)\s+\w+\s*=|def\s+\w+\s*\(|class\s+\w+|import\s+\w+|SELECT\s+.+\s+FROM\s+)/im.test(text)
+    || /(?:=>|\{\s*\w+\s*:|;\s*(?:\n|$))/.test(text);
+  const hasCodeQuestion = /\b(?:code|script|funktion|klasse|komponente|snippet|stacktrace|traceback|bug|fehler|error|exception|crash|absturz|undefined|nullpointer)\b/i.test(text);
   const hasMultipleQuestions = (text.match(/\?/g) || []).length >= 2;
-  return signals > 0 || hasCodeOrTrace || hasMultipleQuestions;
+  return signals > 0 || hasCodeOrTrace || hasInlineCode || hasSourceCode || (hasCodeQuestion && words >= 8) || hasMultipleQuestions;
 }
 const CREATIVE_TASK = /^(?:schreib|schreibe|verfass|verfasse|übersetz|uebersetz|formuliere|dichte|erfinde|generier|generiere|erstelle|baue|mach|mache|programmier\w*|entwickl\w*|zeichne|gestalte)\b/i;
 const LIVE_FACTUAL_LOOKUP = /\b(?:aktuell\w*|neueste\w*|heute|gestern|morgen|preis\w*|kosten|version(?:snummer)?|veröffentlicht|release|update|nachrichten|news|ereignis\w*|quelle\w*|quellen|beleg\w*|latest|current|today|yesterday|tomorrow|price|pricing|released|release notes|changelog|breaking news)\b/i;
