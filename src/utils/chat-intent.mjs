@@ -71,7 +71,7 @@ export function buildChatIntentGuidance(message, history = []) {
     return `\n\nAKTUELLE ANFRAGE – ERKLÄREN/BESCHREIBEN:\n${shared}\nErkläre den genannten Begriff direkt: Definition, Zweck und grundlegende Funktionsweise. Keine Schritt-für-Schritt-Erstellungs- oder Installationsanleitung. Falls du nicht weißt, was der Eigenname bezeichnet, rate nicht.`;
   }
   if (intent === 'how_to') {
-    return `\n\nAKTUELLE ANFRAGE – ANLEITUNG/ERSTELLEN:\n${shared}\nDer Nutzer nennt ausdrücklich eine Handlung. Gib dazu eine passende, verständliche Anleitung und bleibe bei genau diesem Ziel.`;
+    return `\n\nAKTUELLE ANFRAGE – ANLEITUNG/ERSTELLEN:\n${shared}\nDer Nutzer verlangt ein konkretes Ergebnis oder eine Handlung. Erledige den Auftrag direkt, statt nur zu erklären, wie man es machen könnte. Halte dich an Umfang und Format der Anfrage und bleibe bei genau diesem Ziel.`;
   }
   return `\n\nAKTUELLE ANFRAGE – DIREKT BEARBEITEN:\n${shared}\nFolge der konkreten Formulierung und dem Gesprächskontext. Erfinde keine zusätzliche Aufgabe.`;
 }
