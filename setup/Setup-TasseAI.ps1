@@ -68,12 +68,23 @@ function Invoke-TasseDownload {
     [int]$TimeoutSec = 900
   )
 
+  $partialDestination = $Destination + '.partial'
+  $existingBytes = 0L
+  if (Test-Path -LiteralPath $partialDestination -PathType Leaf) {
+    try { $existingBytes = [long](Get-Item -LiteralPath $partialDestination).Length } catch { $existingBytes = 0L }
+  }
+
   $request = [System.Net.HttpWebRequest]::Create($Uri)
   $request.Method = 'GET'
   $request.UserAgent = ('TasseAI-Setup/{0}' -f $SetupVersion)
   $request.AllowAutoRedirect = $true
   $request.Timeout = [int]([Math]::Min([int]::MaxValue, [long]$TimeoutSec * 1000))
   $request.ReadWriteTimeout = 600000
+  if ($existingBytes -gt 0) {
+    $request.AddRange($existingBytes)
+    Write-Info ('Setze unvollständigen Download fort: {0:N1} MB bereits vorhanden.' -f ($existingBytes / 1MB))
+  }
+
   $response = $null
   $inputStream = $null
   $outputStream = $null
@@ -85,9 +96,27 @@ function Invoke-TasseDownload {
 
   try {
     $response = $request.GetResponse()
-    $totalBytes = [long]$response.ContentLength
+    $append = $false
+    if ($existingBytes -gt 0 -and $response.StatusCode -eq [System.Net.HttpStatusCode]::PartialContent) {
+      $rangeHeader = [string]$response.Headers['Content-Range']
+      if ($rangeHeader -notmatch '^bytes\s+(\d+)-') {
+        throw 'Der Server lieferte einen ungültigen Content-Range-Header; der Teil-Download bleibt zur Diagnose erhalten.'
+      }
+      if ([long]$Matches[1] -ne $existingBytes) {
+        throw 'Der Server setzte den Download an einer unerwarteten Byteposition fort.'
+      }
+      $append = $true
+      $downloaded = $existingBytes
+    } elseif ($existingBytes -gt 0) {
+      Write-Warn 'Der Downloadserver unterstützt keine Fortsetzung. Die Datei wird vollständig neu geladen.'
+      $downloaded = 0L
+    }
+
+    $contentLength = [long]$response.ContentLength
+    if ($contentLength -gt 0) { $totalBytes = $downloaded + $contentLength }
     $inputStream = $response.GetResponseStream()
-    $outputStream = [System.IO.File]::Open($Destination, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    $mode = if ($append) { [System.IO.FileMode]::Append } else { [System.IO.FileMode]::Create }
+    $outputStream = [System.IO.File]::Open($partialDestination, $mode, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
     $buffer = New-Object byte[] (1024 * 1024)
 
     while (($read = $inputStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
@@ -97,13 +126,13 @@ function Invoke-TasseDownload {
       if ($totalBytes -gt 0) {
         $percent = [int][Math]::Min(100, [Math]::Floor(($downloaded / [double]$totalBytes) * 100))
         if ($percent -ne $lastPercent) {
-          $rate = ($downloaded / 1MB) / [Math]::Max(0.1, $timer.Elapsed.TotalSeconds)
+          $rate = (($downloaded - $existingBytes) / 1MB) / [Math]::Max(0.1, $timer.Elapsed.TotalSeconds)
           $status = ('{0}%  ·  {1:N0}/{2:N0} MB  ·  {3:N1} MB/s' -f $percent, ($downloaded / 1MB), ($totalBytes / 1MB), $rate)
           Write-Progress -Id 2 -Activity ('TASSE AI  /  ' + $Label) -Status $status -PercentComplete $percent
           $lastPercent = $percent
         }
       } elseif (([DateTime]::UtcNow - $lastUpdate).TotalSeconds -ge 2) {
-        $rate = ($downloaded / 1MB) / [Math]::Max(0.1, $timer.Elapsed.TotalSeconds)
+        $rate = (($downloaded - $existingBytes) / 1MB) / [Math]::Max(0.1, $timer.Elapsed.TotalSeconds)
         Write-Progress -Id 2 -Activity ('TASSE AI  /  ' + $Label) -Status ('{0:N0} MB empfangen  ·  {1:N1} MB/s' -f ($downloaded / 1MB), $rate) -PercentComplete 0
         $lastUpdate = [DateTime]::UtcNow
       }
@@ -114,7 +143,11 @@ function Invoke-TasseDownload {
       throw ('Download unvollständig: {0:N0} von {1:N0} Bytes empfangen.' -f $downloaded, $totalBytes)
     }
   } catch {
-    Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+    $failedResponse = $_.Exception.Response
+    if ($failedResponse -and [int]$failedResponse.StatusCode -eq 416) {
+      Remove-Item -LiteralPath $partialDestination -Force -ErrorAction SilentlyContinue
+      Write-Warn 'Der gespeicherte Teil-Download war nicht mehr fortsetzbar und wurde verworfen. Beim nächsten Start beginnt er neu.'
+    }
     throw ('{0}: {1}' -f $Label, $_.Exception.Message)
   } finally {
     Write-Progress -Id 2 -Activity ('TASSE AI  /  ' + $Label) -Completed
@@ -124,6 +157,10 @@ function Invoke-TasseDownload {
     if ($response) { $response.Dispose() }
   }
 
+  if (!(Test-Path -LiteralPath $partialDestination -PathType Leaf)) {
+    throw ('{0}: Die temporäre Download-Datei fehlt.' -f $Label)
+  }
+  Move-Item -LiteralPath $partialDestination -Destination $Destination -Force
   Write-Info ('{0} empfangen: {1:N1} MB.' -f $Label, ($downloaded / 1MB))
 }
 
