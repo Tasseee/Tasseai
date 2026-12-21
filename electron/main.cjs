@@ -355,7 +355,7 @@ function registerIpc() {
     'tasse:clip:yout-key:set', 'tasse:clip:yout-key:remove', 'tasse:clip:yout-usage-confirm', 'tasse:clip:yout-cancel',
     'tasse:clip:export', 'tasse:clip:auto-export', 'tasse:clip:open-output', 'tasse:clip:open-tiktok-upload',
     'tasse:file:save', 'tasse:artifact:export', 'tasse:file:pick-import', 'tasse:pc:permission-status', 'tasse:pc:set-approval-mode',
-    'tasse:image:status', 'tasse:image:generate', 'tasse:image:save', 'tasse:image:cancel', 'tasse:voice:transcribe',
+    'tasse:image:status', 'tasse:image:generate', 'tasse:image:save', 'tasse:image:open-folder', 'tasse:image:cancel', 'tasse:voice:transcribe',
   ];
   for (const channel of channels) ipcMain.removeHandler(channel);
 
@@ -743,6 +743,13 @@ function registerIpc() {
   handle('tasse:image:status', async () => imageGen.status());
   handle('tasse:image:generate', async request => imageGen.generate(request));
   handle('tasse:image:save', async input => imageGen.saveGeneratedImage(input));
+  handle('tasse:image:open-folder', async () => {
+    const folder = path.join(app.getPath('pictures'), 'Tasse AI');
+    await fs.mkdir(folder, { recursive: true });
+    const error = await shell.openPath(folder);
+    if (error) throw new Error('Der Bilderordner konnte nicht geöffnet werden: ' + error);
+    return { opened: true };
+  });
   handle('tasse:image:cancel', async () => imageGen.cancel());
   handle('tasse:clip:search-broll', async query => clipStudio.searchBroll(requireText(query, 'B-Roll-Suchbegriff', 120)));
   handle('tasse:clip:search-music', async query => clipStudio.searchMusic(requireText(query, 'Musik-Suchbegriff', 120)));
