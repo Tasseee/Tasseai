@@ -1,4 +1,4 @@
-# Tasse AI 0.5.2 Preview – Chat Workspace, Faster Streaming & Agent Improvements
+# Tasse AI 0.5.2 Preview – Chat Workspace, Faster Responses & Agent Improvements
 
 ## Aktueller Funktionsumfang 0.5.2
 
@@ -18,7 +18,7 @@
 - ChatGPT-ähnliche Chat-Seitenleiste links mit Suche, neuen Gesprächen und Datumsgruppen.
 - Das Eingabefeld bleibt am unteren Rand; beim Lesen älterer Nachrichten springt der Verlauf nicht mehr automatisch zurück.
 - Die irreführende Anzeige „~0 Antwort bisher“ vor dem ersten Text wurde korrigiert.
-- Ollama-Streaming bündelt kleine Textstücke, damit Chat- und Rechercheantworten weniger UI-/IPC-Updates auslösen. Die tatsächliche Modellgeschwindigkeit hängt weiter von Modell, Kontext und GPU-/CPU-Auslastung ab; gemessene Ollama-Tokens/s werden separat ausgewiesen.
+- Normale Chatantworten werden intern vollständig gesammelt und erst nach Abschluss als ein fertiger Antwortblock angezeigt. Dadurch gibt es kein sichtbares Wort-für-Wort-Tröpfeln; die tatsächliche Modellgeschwindigkeit (Tokens/s) wird dadurch nicht erhöht und hängt weiter von Modell, Kontext und GPU-/CPU-Auslastung ab. Recherche-/Werkzeug-Zwischenschritte bleiben verborgen, bis die endgültige Antwort bereit ist.
 
 Tasse AI ist eine Windows-Desktop-Anwendung auf Basis von **Node.js, Electron, React und Vite**. Chat, Coding-Agent und Multi-Agent verwenden lokale Modelle über Ollama unter `http://127.0.0.1:11434`. Es sind keine OpenAI-, ChatGPT-, DeepSeek- oder sonstigen Cloud-LLM-API-Schlüssel erforderlich.
 
