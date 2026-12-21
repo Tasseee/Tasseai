@@ -264,7 +264,15 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     if (!health?.ok || pulling || importing || upgradeBusy) return;
     setError(''); setSuccess('');
     setPullAction('upgrade');
-    setPullStatus('Verbinde dich mit Ollama und starte das Modell-Upgrade …');
+    if (installed.includes(UPGRADE_MODEL_NAME)) {
+      setPullStatus('Modell ist bereits installiert · prüfe nur lokale Metadaten …');
+      setPullPercent(100);
+      setUpgradeBusy(true);
+      setUpgradeVerifying(true);
+      void finishUpgrade();
+      return;
+    }
+    setPullStatus('Verbinde dich mit Ollama und starte den Modell-Download …');
     setPullPercent(0);
     upgradeRequested.current = true;
     setUpgradeBusy(true);

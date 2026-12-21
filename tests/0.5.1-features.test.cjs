@@ -206,6 +206,8 @@ test('Qwen3.8 upgrade checks local metadata without loading the large model or d
   assert.ok(settings.includes("setContextValue('8192')"));
   assert.ok(settings.includes("setMaxTokensValue('4096')"));
   assert.ok(settings.includes('estimateAvailableModelMemoryGiB'));
+  assert.ok(settings.indexOf('if (installed.includes(UPGRADE_MODEL_NAME))') < settings.indexOf('await window.tasse.pullModel(UPGRADE_MODEL_NAME)'));
+  assert.ok(settings.includes('void finishUpgrade();'));
 });
 
 const { OllamaService } = require('../electron/services.cjs');
