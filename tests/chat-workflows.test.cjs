@@ -50,6 +50,10 @@ test('erkennt Bildaufträge und ergänzt nur bekannte Stilvorgaben', () => {
   assert.equal(shouldStartImageGeneration('Burg im Sonnenuntergang', true), true);
   assert.equal(buildImagePrompt('Burg', 'anime'), 'Burg, polished anime illustration, expressive colors, clean line art');
   assert.equal(buildImagePrompt('Burg', 'unknown'), 'Burg');
+  assert.match(buildImagePrompt('Produkt', 'product'), /commercial product photography/);
+  assert.match(buildImagePrompt('Logo', 'logo'), /vector logo design/);
+  assert.match(buildImagePrompt('Wald', 'watercolor'), /watercolor painting/);
+  assert.match(buildImagePrompt('Stadt', 'cinematic'), /cinematic composition/);
 });
 
 test('erkennt neue Coding-Aufträge auch bei Tippfehlern in HTML', () => {
