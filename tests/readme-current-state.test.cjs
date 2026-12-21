@@ -34,6 +34,12 @@ test('README documents the current desktop automation and offline voice model', 
   assert.doesNotMatch(readme, /Web-Speech-Recognition-Implementierung/);
 });
 
+test('README documents the second isolated reviewer for critical changes', () => {
+  assert.match(readme, /zweiter Integrations-Reviewer/);
+  assert.match(readme, /getrennten Kontext/);
+  assert.match(readme, /beide Review-Perspektiven/);
+});
+
 test('README clearly separates historical alpha notes from the current product state', () => {
   assert.match(readme, /Historischer Funktionsstand 0\.3\.0 Alpha/);
   assert.match(readme, /Historische technische Notizen: Clip Studio 0\.4\.0 Alpha/);

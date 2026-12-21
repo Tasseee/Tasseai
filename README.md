@@ -96,6 +96,7 @@ Die folgenden Unterabschnitte dokumentieren den damaligen Entwicklungsstand. Sie
 - Coding-Agent mit strukturiertem Arbeitsplan, Projektdateisuche, gezieltem Zeilenlesen, vollständigen Änderungsvorschlägen und präzisen Patch-Vorschlägen.
 - Der Agent kann bis zu 48 Arbeitsschritte ausführen. Nach jeder vorgeschlagenen Änderung läuft ein unabhängiger Self-Review; dieser erhält auch unveränderte Kontextzeilen rund um geänderte Stellen.
 - Bei Projekten mit Testframework soll er passende Regressionstests als Änderungsvorschläge ergänzen, nicht nur einen Testbefehl vorschlagen.
+- Bei sehr komplexen Änderungen prüft zusätzlich ein zweiter Integrations-Reviewer den Diff in einem getrennten Kontext. Nur wenn beide Review-Perspektiven bestehen, wird der Vorschlag als bestanden markiert; bei Unsicherheit bleibt er offen.
 - Eine einzelne Schaltfläche oder ein Platzhalter reicht nicht als Abschlussbeleg. Bei offenen Anforderungen oder erreichtem Arbeitslimit meldet der Agent ausdrücklich „noch nicht abgeschlossen“ statt fälschlich „fertig“.
 - Große Dateien können über gezielte Patches bearbeitet werden, ohne sie vollständig in den Modellkontext zu laden.
 - Jede Dateiänderung wird zunächst als Diff-Vorschlag angezeigt. Bestehende Dateien benötigen eine passende Dateirevision. Anwenden erfordert ausdrückliche Freigabe; Backups und Undo sind vorhanden.

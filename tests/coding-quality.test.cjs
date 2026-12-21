@@ -519,3 +519,49 @@ test('project script discovery excludes scripts with implicit pre/post lifecycle
   );
   assert.deepEqual(results, [{ command: 'npm run lint', cwd: '.' }]);
 });
+
+test('critical tasks require a separate adversarial integration review before passing', async () => {
+  const calls = [];
+  const agent = new AgentService({}, {}, {
+    completeJson: async (_model, messages) => {
+      calls.push(messages);
+      return JSON.stringify(calls.length === 1
+        ? { decision: 'pass', summary: 'Der Code sieht konsistent aus.', issues: [] }
+        : { decision: 'revise', summary: 'Ein Fehlerpfad ist nicht verbunden.', issues: [{
+            severity: 'major', description: 'Fehler beim Abbruch werden nicht behandelt.',
+            recommendation: 'Abbruchsignal bis zum Backend weiterreichen.',
+          }] });
+    },
+  });
+  const result = await agent.reviewProposal({
+    task: 'Migration und Authentifizierung vollständig absichern.',
+    contextLength: 16384, maxTokens: 4096, enableSubagents: true,
+  }, {
+    relativePath: 'src/auth/session.ts', isNewFile: false,
+    diff: [{ kind: 'equal', line: 'export async function refresh() {' }, { kind: 'insert', line: '  return true;' }, { kind: 'equal', line: '}' }],
+  }, new AbortController().signal, null, { level: 'critical', budgets: { review: 3000 } });
+  assert.equal(calls.length, 2);
+  assert.match(calls[1][0].content, /Integrations-Red-Team-Reviewer/);
+  assert.doesNotMatch(calls[1].map(item => item.content).join(' '), /Der Code sieht konsistent aus/);
+  assert.equal(result.status, 'revise');
+  assert.match(result.summary, /zwei getrennten Review-Perspektiven|Mindestens eine Review-Perspektive/);
+});
+
+test('balanced tasks keep review overhead low and use one reviewer context', async () => {
+  let calls = 0;
+  const agent = new AgentService({}, {}, {
+    completeJson: async () => {
+      calls += 1;
+      return JSON.stringify({ decision: 'pass', summary: 'Keine konkreten größeren Probleme.', issues: [] });
+    },
+  });
+  const result = await agent.reviewProposal({
+    task: 'Eine kleine CSS-Anpassung.',
+    contextLength: 8192, maxTokens: 2048, enableSubagents: true,
+  }, {
+    relativePath: 'src/style.css', isNewFile: false,
+    diff: [{ kind: 'insert', line: '.card { display: grid; }' }],
+  }, new AbortController().signal, null, { level: 'balanced', budgets: { review: 2100 } });
+  assert.equal(calls, 1);
+  assert.equal(result.status, 'pass');
+});
