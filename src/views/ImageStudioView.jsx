@@ -95,6 +95,16 @@ export default function ImageStudioView({ onOpenSettings }) {
     }
   }
 
+  async function openImageFolder() {
+    setError('');
+    try {
+      await window.tasse.openGeneratedImagesFolder();
+      setNotice('Bilder/Tasse AI wurde im Explorer geöffnet.');
+    } catch (e) {
+      setError(e.message || 'Der Bilderordner konnte nicht geöffnet werden.');
+    }
+  }
+
   async function saveImage() {
     if (!image || saving) return;
     setSaving(true);
@@ -190,6 +200,7 @@ export default function ImageStudioView({ onOpenSettings }) {
           {image && <div className="image-studio-result-actions">
             <button className="approve-button" onClick={() => void saveImage()} disabled={saving}><Save size={13}/>{saving ? 'Speichere …' : 'In Bilder/Tasse AI speichern'}</button>
             <a href={image} download="tasse-ai-bild.png" className="secondary-button">PNG herunterladen</a>
+            <button type="button" className="secondary-button" onClick={() => void openImageFolder()}>Bilderordner öffnen</button>
           </div>}
           {!status?.local && <div className="image-studio-offline">
             <strong>Lokaler Bildserver nicht gefunden</strong>
