@@ -540,9 +540,14 @@ function registerIpc() {
   handle('tasse:history:save', async input => conversations.save(input));
   handle('tasse:history:delete', async id => conversations.delete(requireText(id, 'Gesprächs-ID', 100)));
   handle('tasse:memory:list', async scope => memories.list(typeof scope === 'string' ? scope : 'global'));
-  handle('tasse:memory:add', async (scope, text) => {
+  handle('tasse:memory:add', async (scope, text, metadata = {}) => {
     if (scope !== 'global') workspaces.get(requireText(scope, 'Workspace-ID', 100));
-    return memories.add(scope || 'global', requireText(text, 'Gedächtnisnotiz', 1500));
+    const safeMetadata = metadata && typeof metadata === 'object'
+      ? { kind: metadata.kind === 'learning' ? 'learning' : 'note',
+          source: metadata.source === 'review' ? 'review' : 'manual',
+          file: typeof metadata.file === 'string' ? metadata.file.slice(0, 1024) : '' }
+      : {};
+    return memories.add(scope || 'global', requireText(text, 'Gedächtnisnotiz', 1500), safeMetadata);
   });
   handle('tasse:memory:update', async (scope, id, text) => {
     const safeScope = scope || 'global';

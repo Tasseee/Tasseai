@@ -26,7 +26,7 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   saveConversation: (input) => ipcRenderer.invoke('tasse:history:save', input),
   deleteConversation: (id) => ipcRenderer.invoke('tasse:history:delete', id),
   listMemory: (scope) => ipcRenderer.invoke('tasse:memory:list', scope),
-  addMemory: (scope, text) => ipcRenderer.invoke('tasse:memory:add', scope, text),
+  addMemory: (scope, text, metadata) => ipcRenderer.invoke('tasse:memory:add', scope, text, metadata),
   updateMemory: (scope, id, text) => ipcRenderer.invoke('tasse:memory:update', scope, id, text),
   deleteMemory: (id) => ipcRenderer.invoke('tasse:memory:delete', id),
   gitStatus: (id) => ipcRenderer.invoke('tasse:git:status', id),

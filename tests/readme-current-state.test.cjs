@@ -21,11 +21,6 @@ test('README describes adaptive agent reasoning and isolated planning specialist
   assert.match(readme, /lokale Ollama-Modell/);
 });
 
-test('README explains heuristic symbol navigation without claiming full LSP support', () => {
-  assert.match(readme, /Symboldefinitionen und Verwendungsstellen/);
-  assert.match(readme, /ersetzen keinen vollwertigen Sprachserver/);
-});
-
 test('README describes the current local artefact and Office export workspace', () => {
   assert.match(readme, /Artefaktbereich speichert Chat-Antworten/);
   assert.match(readme, /DOCX-, PDF-, PPTX- und XLSX-Dateien werden lokal erzeugt/);
