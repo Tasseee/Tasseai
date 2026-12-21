@@ -37,8 +37,8 @@ test('greetings and explicit list requests are not mistaken for topic explanatio
 
 test('ChatView attaches deterministic request guidance to the local system prompt', () => {
   const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
-  assert.match(chat, /buildChatIntentGuidance\(prompt\)/);
-  assert.match(chat, /systemPrompt\(mode, buildChatIntentGuidance\(prompt\) \+ reasoningGuidance\)/);
+  assert.match(chat, /buildChatIntentGuidance\(prompt, messages\)/);
+  assert.match(chat, /systemPrompt\(mode, buildChatIntentGuidance\(prompt, messages\) \+ reasoningGuidance\)/);
   assert.match(chat, /NUTZERGEDÄCHTNIS/);
   assert.match(chat, /role: 'user',[\s\S]*content: 'NUTZERGEDÄCHTNIS/);
   assert.match(chat, /pcActionsRequested/);
@@ -125,4 +125,26 @@ test('complex fast-mode prompts automatically request native reasoning while sim
   const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
   assert.match(chat, /thinking: mode !== 'fast' \|\| autoThinking/);
   assert.match(chat, /mode: reasoningMode/);
+});
+
+
+test('tentative programming interests stay conversational and do not start coding or web research', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { inferChatIntent, buildChatIntentGuidance, isExploratoryInterest, shouldAutoResearch } = await import(moduleUrl);
+  const workflowUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-workflows.mjs')).href;
+  const { shouldStartCodingTask } = await import(workflowUrl);
+
+  assert.equal(isExploratoryInterest('vielleicht was programmieren'), true);
+  assert.equal(inferChatIntent('vielleicht was programmieren'), 'collaborate');
+  assert.match(buildChatIntentGuidance('vielleicht was programmieren'), /Erkläre nicht ungefragt den Begriff „Programmieren“/);
+  assert.equal(shouldAutoResearch('vielleicht was programmieren'), false);
+  assert.equal(shouldStartCodingTask('vielleicht was programmieren', 'fast'), false);
+  assert.equal(shouldStartCodingTask('vielleicht was programmieren', 'coding'), false);
+
+  const history = [{ role: 'assistant', content: 'Hey! Was möchtest du machen?' }];
+  assert.equal(inferChatIntent('weiß noch nicht', history), 'collaborate');
+  assert.equal(inferChatIntent('ein kleines Spiel', history), 'collaborate');
+  assert.match(buildChatIntentGuidance('ein kleines Spiel', history), /INTERESSE\/IDEENFINDUNG/);
+  assert.equal(inferChatIntent('Was ist Programmieren?'), 'explain');
+  assert.equal(shouldStartCodingTask('Programmiere mir ein kleines Spiel', 'fast'), true);
 });

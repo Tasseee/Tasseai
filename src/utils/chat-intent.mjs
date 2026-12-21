@@ -1,5 +1,27 @@
 const EXPLANATION_START = /^(?:was\s+ist|was\s+sind|wer\s+ist|wer\s+sind|was\s+bedeutet|was\s+heißt|was\s+heisst|wie\s+funktioniert|wie\s+arbeitet|wie\s+läuft|wie\s+laeuft|warum|wieso|weshalb|erklär(?:e)?(?:\s+mir)?|erklaer(?:e)?(?:\s+mir)?|beschreib(?:e)?(?:\s+mir)?|erzähl(?:e)?\s+mir\s+(?:etwas\s+)?(?:über|von)|erzaehl(?:e)?\s+mir\s+(?:etwas\s+)?(?:ueber|von)|definition(?:\s+von)?|infos?\s+(?:zu|über|ueber))\b/i;
 
+const VAGUE_COLLABORATION = /^(?:(?:vielleicht|eventuell|vllt)\s+)?(?:(?:lass\s+uns|könnten\s+wir|koennten\s+wir)\s+)?(?:(?:mal|was|etwas|irgendwas)\s+)*(?:programmier\w*|coden?|coding|basteln|entwickel\w*|bauen|erstell\w*)\s*[.!?…]*$/i;
+const UNCERTAIN_FOLLOW_UP = /^(?:weiß\s+(?:ich\s+)?(?:noch\s+)?nicht|weiss\s+(?:ich\s+)?(?:noch\s+)?nicht|keine\s+ahnung|keine\s+idee|noch\s+keine\s+idee|noch\s+nicht\s+sicher|such\s+du\s+aus|überrasch\s+mich|ueberrasch\s+mich)[.!?…]*$/i;
+const OPEN_ENDED_ASSISTANT_QUESTION = /(?:was\s+möchtest\s+du(?:\s+heute)?\s+machen|was\s+willst\s+du\s+machen|was\s+hast\s+du\s+vor|hast\s+du\s+(?:schon\s+)?eine\s+idee|was\s+sollen\s+wir|worauf\s+hast\s+du\s+lust|was\s+möchtest\s+du\s+(?:bauen|programmieren|erstellen))/i;
+
+/**
+ * Detects an exploratory interest rather than a concrete request to execute.
+ * Short answers are interpreted in the context of the assistant's latest question.
+ */
+export function isExploratoryInterest(message, history = []) {
+  const text = String(message ?? '').trim().replace(/^["'\`]+|["'\`]+$/g, '').replace(/\s+/g, ' ');
+  if (!text) return false;
+  if (VAGUE_COLLABORATION.test(text)) return true;
+  const previousAssistant = [...(Array.isArray(history) ? history : [])]
+    .reverse()
+    .find(item => item?.role === 'assistant' && typeof item.content === 'string' && item.content.trim());
+  if (!previousAssistant || !OPEN_ENDED_ASSISTANT_QUESTION.test(previousAssistant.content)) return false;
+  const wordCount = text.split(/\s+/).filter(Boolean).length;
+  if (wordCount > 12 || /[?]/.test(text)) return false;
+  if (EXPLANATION_START.test(text) || CREATION_ACTION.test(text)) return false;
+  return UNCERTAIN_FOLLOW_UP.test(text) || /^[\p{L}\p{N}][\p{L}\p{N}\s'’-]{0,79}$/u.test(text);
+}
+
 const CREATION_ACTION = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|start\w*|setz\w*\s+(?:auf|ein)|mach\w*|programmier\w*|entwickl\w*|schreib\w*|generier\w*|deploy\w*)\b/i;
 
 const NON_TOPIC_START = /^(?:hi|hallo|hey|moin|servus|danke|thx|ok|okay|ja|nein|hilfe|bitte|gib|geb|nenn|nenne|such|suche|find|finde|zeig|zeige|mach|mache|schreib|schreibe|liste|vergleiche|bewerte|empfiehl|empfehle|hilf|hilf[e]?|kannst|könntest|koenntest|ich|wir|du|mein|meine|dein|deine|was|wer|wie|wo|wann|welche|welcher|welches|wieviel|wieviel|wie\s+viel|wie\s+viele)\b/i;
@@ -9,10 +31,12 @@ const NON_TOPIC_START = /^(?:hi|hallo|hey|moin|servus|danke|thx|ok|okay|ja|nein|
  * This intentionally stays deterministic and local; the language model still
  * supplies the actual explanation or instructions.
  */
-export function inferChatIntent(message) {
+export function inferChatIntent(message, history = []) {
   const text = String(message ?? '').trim().replace(/^["'`]+|["'`]+$/g, '');
   if (!text) return 'direct';
 
+  if (EXPLANATION_START.test(text)) return 'explain';
+  if (isExploratoryInterest(text, history)) return 'collaborate';
   if (CREATION_ACTION.test(text)) return 'how_to';
   if (EXPLANATION_START.test(text)) return 'explain';
   if (NON_TOPIC_START.test(text)) return 'direct';
@@ -27,8 +51,8 @@ export function inferChatIntent(message) {
  * rewrite the user's wording, so names and possible spelling mistakes remain
  * available to the model exactly as the user entered them.
  */
-export function buildChatIntentGuidance(message) {
-  const intent = inferChatIntent(message);
+export function buildChatIntentGuidance(message, history = []) {
+  const intent = inferChatIntent(message, history);
 
   const shared = [
     'BEANTWORTE DIE TATSÄCHLICHE NUTZERABSICHT. Ersetze eine konkrete Frage nicht durch ein anderes Thema.',
@@ -39,6 +63,10 @@ export function buildChatIntentGuidance(message) {
     'Antworte zuerst auf die Frage. Biete keine Anleitung, Einrichtung oder Erstellung an, solange der Nutzer das nicht ausdrücklich verlangt.'
   ].join('\n');
 
+  if (intent === 'collaborate') {
+    return '\n\nAKTUELLE ANFRAGE – INTERESSE/IDEENFINDUNG:\n' + shared
+      + '\nDer Nutzer äußert ein Interesse oder antwortet auf deine vorherige offene Frage, nennt aber noch keinen konkreten Arbeitsauftrag. Führe ein natürliches Gespräch: Bestätige das Interesse kurz und stelle genau eine einfache Anschlussfrage, um das gewünschte Projekt oder Ziel herauszufinden. Bei „vielleicht was programmieren“ frage, was wir gemeinsam bauen könnten, und nenne höchstens drei passende Beispiele wie ein kleines Spiel, eine Website oder ein nützliches Tool. Erkläre nicht ungefragt den Begriff „Programmieren“. Starte keinen Coding-Agenten, keine Recherche und keine Dateierstellung, solange noch kein konkreter Auftrag vorliegt.';
+  }
   if (intent === 'explain') {
     return `\n\nAKTUELLE ANFRAGE – ERKLÄREN/BESCHREIBEN:\n${shared}\nErkläre den genannten Begriff direkt: Definition, Zweck und grundlegende Funktionsweise. Keine Schritt-für-Schritt-Erstellungs- oder Installationsanleitung. Falls du nicht weißt, was der Eigenname bezeichnet, rate nicht.`;
   }
@@ -95,9 +123,9 @@ const HOW_TO_LOOKUP = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigur
  * Automatic lookups are deliberately limited to factual questions and short
  * topic fragments. Greetings and creative production requests stay offline.
  */
-export function shouldAutoResearch(message) {
+export function shouldAutoResearch(message, history = []) {
   const text = String(message ?? '').trim();
-  if (!text || text.length < 2 || SMALL_TALK.test(text)) return false;
+  if (!text || text.length < 2 || SMALL_TALK.test(text) || isExploratoryInterest(text, history)) return false;
   const creativeRequest = CREATIVE_TASK.test(text) || CREATIVE_TASK.test(text.replace(/^bitte\s+/i, ''));
   if (creativeRequest && !FACTUAL_LOOKUP.test(text)) return false;
   if (FACTUAL_LOOKUP.test(text) || EXPLANATION_START.test(text) || HOW_TO_LOOKUP.test(text)) return true;

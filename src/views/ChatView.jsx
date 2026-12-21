@@ -781,7 +781,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       setError('Dein Video ist angehängt. Schreibe z. B. „Mach TikTok-Clips daraus“, damit Tasse AI die lokale Videoanalyse startet.');
       return;
     }
-    if (shouldStartCodingTask(prompt, mode)) { await runCodingTask(prompt); return; }
+    if (shouldStartCodingTask(prompt, mode, messages)) { await runCodingTask(prompt); return; }
     const imageAttachments = chatAttachments.filter(item => item.kind === 'image' && item.base64).slice(0, 4);
     const imageModel = imageAttachments.length
       ? (isVisionModel(model) ? model : installedModelNames.find(isVisionModel))
@@ -807,7 +807,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     }
     const taskEpoch = chatEpochRef.current;
     const pcActionsRequested = pcMode || shouldPreferPcTools(prompt);
-    const autoResearch = mode !== 'research' && shouldAutoResearch(prompt) && !pcActionsRequested;
+    const autoResearch = mode !== 'research' && shouldAutoResearch(prompt, messages) && !pcActionsRequested;
     const autoThinking = thinkingSupported && needsDeepReasoning;
     const reasoningMode = autoThinking ? 'think' : mode;
     const reasoningStatus = autoResearch
@@ -885,7 +885,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       const reasoningGuidance = autoThinking
         ? '\n\nAUTOMATISCHER GRÜNDLICHER MODUS: Die Anfrage enthält mehrere Abhängigkeiten oder verlangt Analyse. Prüfe Annahmen, mögliche Gegenbeispiele und die Vollständigkeit sorgfältig. Gib nur eine knappe nachvollziehbare Begründung und das Ergebnis aus, keine internen Gedankenschritte.'
         : '';
-      const baseSystemPrompt = systemPrompt(mode, buildChatIntentGuidance(prompt) + reasoningGuidance);
+      const baseSystemPrompt = systemPrompt(mode, buildChatIntentGuidance(prompt, messages) + reasoningGuidance);
       const requestMessages = [
         {
           role: 'system',

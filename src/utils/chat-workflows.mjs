@@ -1,3 +1,5 @@
+import { isExploratoryInterest } from './chat-intent.mjs';
+
 export function stripTransientMessages(messages) {
   return (Array.isArray(messages) ? messages : []).map(message => {
     const safe = { ...message };
@@ -8,9 +10,9 @@ export function stripTransientMessages(messages) {
   });
 }
 
-export function shouldStartCodingTask(text, mode) {
+export function shouldStartCodingTask(text, mode, history = []) {
   const prompt = String(text || '').trim();
-  if (!prompt) return false;
+  if (!prompt || isExploratoryInterest(prompt, history)) return false;
   if (/^(was ist|was bedeutet|warum|erkläre|erklär|wie funktioniert|kannst du erklären|what is|why does|explain)\b/i.test(prompt)) return false;
   const action = /\b(erstelle|erstellen|erstell|baue|bauen|programmiere|programmieren|implementiere|implementieren|bearbeite|bearbeiten|ändere|ändern|repariere|reparieren|fixe|fix|debugge|debuggen|refactor|refaktoriere|füge hinzu|schreibe|schreib|mach|mache|erzeuge|create|build|implement|modify)\b/i;
   if (!action.test(prompt)) return false;
