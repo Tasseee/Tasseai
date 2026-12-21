@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
-  visualSampleInterval, createVisualCandidates, sampleTranscriptForContext, snapClipToSpeech, selectDiverseCandidates, applyRankingFactors, buildSubtitleFilter, buildVerticalFilter, wrapSubtitleBlocks, buildTikTokPostGuide,
+  visualSampleInterval, recommendVisualFrameBudget, createVisualCandidates, sampleTranscriptForContext, snapClipToSpeech, selectDiverseCandidates, applyRankingFactors, buildSubtitleFilter, buildVerticalFilter, wrapSubtitleBlocks, buildTikTokPostGuide,
   createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, clipSrtWithCuts, buildKaraokeAss, parseSceneChanges,
   scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave
 } = require('../electron/clip-studio.cjs');
@@ -99,6 +99,15 @@ test('cleanName entfernt ungültige Dateinamenzeichen', () => {
   assert.equal(cleanName(''), 'clip');
 });
 
+
+test('visual frame budget scales with the detected hardware tier', () => {
+  assert.equal(recommendVisualFrameBudget('small'), 180);
+  assert.equal(recommendVisualFrameBudget('balanced'), 240);
+  assert.equal(recommendVisualFrameBudget('medium'), 360);
+  assert.equal(recommendVisualFrameBudget('large'), 540);
+  assert.equal(recommendVisualFrameBudget('ultra'), 720);
+  assert.equal(recommendVisualFrameBudget('unknown'), 360);
+});
 
 test('visualSampleInterval respects the requested cadence and caps long recordings', () => {
   assert.equal(visualSampleInterval(60, 1, 720), 1);
