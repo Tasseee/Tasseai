@@ -104,11 +104,26 @@ class MemoryStore {
     const data = await this.store.read();
     return (data.entries || []).filter(item => item.scope === scope).sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)).slice(0, 100);
   }
-  async add(scope, text) {
+  async add(scope, text, metadata = {}) {
     if (typeof scope !== 'string' || !/^(global|[0-9a-f-]{36})$/i.test(scope)) throw new Error('Ungültiger Gedächtnisbereich.');
     if (typeof text !== 'string' || !text.trim() || text.length > 1500) throw new Error('Gedächtnisnotiz muss zwischen 1 und 1.500 Zeichen lang sein.');
-    const entry = { id: randomUUID(), scope, text: text.trim(), createdAt: Date.now() };
-    return this.store.mutate(data => ({ document: { entries: [entry, ...(data.entries || [])].slice(0, 500) }, result: entry }));
+    const kind = metadata?.kind === 'learning' ? 'learning' : 'note';
+    const source = kind === 'learning' && metadata?.source === 'review' ? 'review' : 'manual';
+    const file = kind === 'learning' && typeof metadata?.file === 'string'
+      && metadata.file.length <= 1024 && !metadata.file.startsWith('/')
+      && !metadata.file.includes('\\') && !metadata.file.split('/').some(part => part === '..' || part === '.')
+      ? metadata.file : null;
+    const normalized = text.trim().replace(/\\s+/g, ' ').toLocaleLowerCase('de');
+    return this.store.mutate(data => {
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      const duplicate = entries.find(item => item.scope === scope
+        && (item.kind === 'learning' ? 'learning' : 'note') === kind
+        && (item.source === 'review' ? 'review' : 'manual') === source
+        && String(item.text || '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('de') === normalized);
+      if (duplicate) return { result: duplicate };
+      const entry = { id: randomUUID(), scope, text: text.trim(), kind, source, ...(file ? { file } : {}), createdAt: Date.now() };
+      return { document: { entries: [entry, ...entries].slice(0, 500) }, result: entry };
+    });
   }
   async update(scope, id, text) {
     if (typeof scope !== 'string' || !/^(global|[0-9a-f-]{36})$/i.test(scope)) throw new Error('Ungültiger Gedächtnisbereich.');
