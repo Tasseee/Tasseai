@@ -174,7 +174,7 @@ class LspService {
       throw new Error('Lokaler Language-Server liegt nicht mehr im ausgewählten Projekt.');
     }
     if (process.platform === 'win32' && serverDefinition.isCmd
-      && !/^[a-z0-9._\\/-]+$/i.test(serverDefinition.command.replace(/\\/g, '/'))) {
+      && !/^[a-z0-9._ \\/:-]+$/i.test(serverDefinition.command.replace(/\\/g, '/'))) {
       throw new Error('Der lokale .cmd-Language-Server hat einen nicht unterstützten Programmpfad.');
     }
 
