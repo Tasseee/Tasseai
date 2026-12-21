@@ -143,3 +143,39 @@ test('coding tasks with authentication, modules and regression tests receive dee
   assert.ok(assessment.budgets.review >= 5120);
   assert.ok(assessment.budgets.completion >= 4096);
 });
+
+ 
+test('debugging, security and performance tasks receive focused quality checks', () => {
+  const debugging = assessAgentTask('Debugge den Stacktrace und finde den Root Cause in mehreren Modulen.', 18);
+  const security = assessAgentTask('Prüfe Login, Berechtigungen, XSS und sichere Eingabevalidierung.', 24);
+  const performance = assessAgentTask('Optimiere die Performance und untersuche den Memory Leak mit Benchmarks und Regressionstests.', 30);
+  assert.ok(debugging.focusAreas.some(item => item.startsWith('DEBUGGING:')));
+  assert.equal(debugging.debugging, true);
+  assert.ok(debugging.level === 'deep' || debugging.level === 'critical');
+  assert.ok(security.focusAreas.some(item => item.startsWith('SICHERHEIT:')));
+  assert.equal(security.security, true);
+  assert.ok(performance.focusAreas.some(item => item.startsWith('PERFORMANCE:')));
+  assert.equal(performance.performance, true);
+});
+
+test('debugging scout runs independently on substantial debugging tasks', async () => {
+  const calls = [];
+  const ollama = {
+    completeJson: async (_model, messages) => {
+      calls.push(messages[0].content);
+      return JSON.stringify({ summary: 'Hypothesen und Tests.', relevantFiles: ['src/App.jsx'], risks: [], questions: [] });
+    },
+  };
+  const results = await runPlanningSpecialists(ollama, {
+    task: 'Debugge den Stacktrace und finde den Root Cause in mehreren Modulen.',
+    model: 'qwen3:27b',
+    contextLength: 32768,
+    maxTokens: 1200,
+    signal: new AbortController().signal,
+    files: [{ relativePath: 'src/App.jsx' }, { relativePath: 'src/api.js' }, { relativePath: 'tests/app.test.cjs' }, { relativePath: 'src/state.js' }, { relativePath: 'src/main.js' }],
+    contextText: 'package.json',
+    commands: ['npm test'],
+  });
+  assert.ok(calls.some(prompt => prompt.includes('Debugging-Scout')));
+  assert.ok(results.some(result => result.role === 'debugging'));
+});
