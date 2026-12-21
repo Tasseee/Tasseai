@@ -185,7 +185,16 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       localStorage.setItem('tasse.chatModel', nextModel);
     }
   }, [health, model]);
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, researchStatus, researchSources]);
+  useEffect(() => {
+    const scroller = bottom.current?.parentElement;
+    if (!scroller) return;
+    const distanceToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    if (distanceToBottom > 220) return;
+    scroller.scrollTo({
+      top: scroller.scrollHeight,
+      behavior: busy ? 'auto' : 'smooth',
+    });
+  }, [messages, researchStatus, researchSources, busy]);
   useEffect(() => window.tasse.onChatEvent(event => {
     if (!activeId.current && !pending.current) return;
     if (!activeId.current && pending.current) activeId.current = event.id;
