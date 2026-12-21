@@ -106,7 +106,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   };
 
   function setAsChatDefault(model) {
-    if (!installed.includes(model)) return;
+    if (typeof model !== 'string' || !model.trim() || model.length > 120) return;
     try {
       localStorage.setItem('tasse.chatModel', model);
       setChatDefaultModel(model);
@@ -144,6 +144,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
       setPulling(null);
       setPullStatus('');
       setPullPercent(0);
+      setPullAction('install');
       try { await onRefresh(); } catch {}
     }
   }, [onRefresh]);
@@ -191,6 +192,14 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     }
   }, [finishUpgrade, onRefresh, pullAction]);
 
+  useEffect(() => {
+    const handleChatModelChange = event => {
+      const model = String(event?.detail?.model || '');
+      if (model) setChatDefaultModel(model);
+    };
+    window.addEventListener('tasse:chat-model-selected', handleChatModelChange);
+    return () => window.removeEventListener('tasse:chat-model-selected', handleChatModelChange);
+  }, []);
   useEffect(() => window.tasse.onModelEvent(handlePullEvent), [handlePullEvent]);
   useEffect(() => {
     let mounted = true;
