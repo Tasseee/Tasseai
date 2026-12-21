@@ -197,7 +197,7 @@ export function shouldUseDeepThinking(message, mode = 'fast') {
     || /(?:=>|\{\s*\w+\s*:|;\s*(?:\n|$))/.test(text);
   const hasCodeQuestion = /\b(?:code|script|funktion|klasse|komponente|snippet|stacktrace|traceback|bug|fehler|error|exception|crash|absturz|undefined|nullpointer)\b/i.test(text);
   const hasMultipleQuestions = (text.match(/\?/g) || []).length >= 2;
-  return signals > 0 || hasCodeOrTrace || hasInlineCode || hasSourceCode || (hasCodeQuestion && words >= 8) || hasMultipleQuestions;
+  return signals > 0 || hasCodeOrTrace || hasInlineCode || hasSourceCode || hasCodeQuestion || hasMultipleQuestions;
 }
 const CREATIVE_TASK = /^(?:schreib|schreibe|verfass|verfasse|übersetz|uebersetz|formuliere|dichte|erfinde|generier|generiere|erstelle|baue|mach|mache|programmier\w*|entwickl\w*|zeichne|gestalte)\b/i;
 const LIVE_FACTUAL_LOOKUP = /\b(?:aktuell\w*|neueste\w*|heute|gestern|morgen|preis\w*|kosten|version(?:snummer)?|veröffentlicht|release|update|nachrichten|news|ereignis\w*|quelle\w*|quellen|beleg\w*|latest|current|today|yesterday|tomorrow|price|pricing|released|release notes|changelog|breaking news)\b/i;
