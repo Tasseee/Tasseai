@@ -118,7 +118,9 @@ test('complex fast-mode prompts automatically request native reasoning while sim
   assert.equal(shouldUseDeepThinking('Was ist HTML?'), false);
   assert.equal(shouldUseDeepThinking('Vergleiche React und Vue mit Vor- und Nachteilen.'), true);
   assert.equal(shouldUseDeepThinking('Warum funktioniert mein Code nicht?'), true);
-  assert.equal(shouldUseDeepThinking('Erkläre die Architektur Schritt für Schritt.'), true);\n  assert.equal(shouldUseDeepThinking('Entwirf eine Architektur für ein Mehrbenutzer-Dashboard und vergleiche zwei Ansätze.'), true);\n  assert.equal(shouldUseDeepThinking('Was ist ein Router?'), false);
+  assert.equal(shouldUseDeepThinking('Erkläre die Architektur Schritt für Schritt.'), true);
+  assert.equal(shouldUseDeepThinking('Entwirf eine Architektur für ein Mehrbenutzer-Dashboard und vergleiche zwei Ansätze.'), true);
+  assert.equal(shouldUseDeepThinking('Was ist ein Router?'), false);
   assert.equal(shouldUseDeepThinking('Vergleiche zwei Ansätze.', 'think'), false, 'explicit modes already control reasoning');
   const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
   assert.match(chat, /thinking: mode !== 'fast' \|\| autoThinking/);
