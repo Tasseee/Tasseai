@@ -1,0 +1,91 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  EFFORT_BUDGETS,
+  SPECIALIST_SCHEMA,
+  assessAgentTask,
+  parseSpecialistResult,
+  runPlanningSpecialists,
+  formatSpecialistFindings,
+} = require('../electron/agent-intelligence.cjs');
+
+test('adaptive effort increases planning, implementation and verification budgets with task complexity', () => {
+  const simple = assessAgentTask('Was bedeutet diese einzelne Funktion?', 4);
+  const complex = assessAgentTask(
+    'Baue eine vollständige Architektur mit mehreren Modulen und Backend-Integration, Migration, Authentifizierung, Sicherheit, Performance, Fehlerbehandlung und Tests. Prüfe alle betroffenen Dateien und Regressionen.',
+    160,
+  );
+  assert.equal(simple.level, 'light');
+  assert.equal(complex.level, 'critical');
+  assert.ok(complex.budgets.action > simple.budgets.action);
+  assert.ok(complex.budgets.review > simple.budgets.review);
+  assert.ok(complex.budgets.completion > simple.budgets.completion);
+  assert.equal(complex.useSpecialists, true);
+  assert.equal(simple.useSpecialists, false);
+  assert.ok(EFFORT_BUDGETS.deep.specialist > 0);
+});
+
+test('specialist output is schema-shaped and only references real workspace paths', () => {
+  const parsed = parseSpecialistResult(JSON.stringify({
+    summary: 'Untersuche zuerst den Datenfluss.',
+    relevantFiles: ['src/App.jsx', 'missing.js', 'src/store.js'],
+    risks: ['Veraltete Zustände könnten erhalten bleiben.'],
+    questions: ['Wo wird der Zustand persistiert?'],
+  }), ['src/App.jsx', 'src/store.js']);
+  assert.deepEqual(parsed.relevantFiles, ['src/App.jsx', 'src/store.js']);
+  assert.equal(SPECIALIST_SCHEMA.properties.relevantFiles.maxItems, 8);
+  assert.equal(parseSpecialistResult('not-json', []), null);
+  assert.equal(parseSpecialistResult(JSON.stringify({ summary: 'x', relevantFiles: [], risks: [] }), []), null);
+});
+
+test('specialist agents get isolated role prompts and run independently in parallel', async () => {
+  const calls = [];
+  const ollama = {
+    completeJson: async (_model, messages, _context, _signal, schema, options) => {
+      calls.push({ messages, schema, options });
+      const role = messages[0].content.includes('Architektur-Scout') ? 'architecture' : 'verification';
+      return JSON.stringify({
+        summary: role + ' gefunden.',
+        relevantFiles: role === 'architecture' ? ['src/App.jsx'] : ['tests/app.test.cjs', '../secret'],
+        risks: [],
+        questions: [],
+      });
+    },
+  };
+  const results = await runPlanningSpecialists(ollama, {
+    task: 'Baue eine vollständige App mit mehreren integrierten Funktionen und Tests.',
+    model: 'qwen3:27b',
+    contextLength: 32768,
+    maxTokens: 900,
+    signal: new AbortController().signal,
+    files: [{ relativePath: 'src/App.jsx' }, { relativePath: 'tests/app.test.cjs' }],
+    contextText: 'package.json mit Testskript',
+    commands: ['npm test'],
+  });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(results.map(item => item.role).sort(), ['architecture', 'verification']);
+  assert.ok(results.every(item => item.relevantFiles.every(path => ['src/App.jsx', 'tests/app.test.cjs'].includes(path))));
+  assert.ok(calls.every(call => call.messages.length === 2));
+});
+
+test('specialist failures degrade gracefully without blocking the main planner', async () => {
+  const results = await runPlanningSpecialists({ completeJson: async () => { throw new Error('model busy'); } }, {
+    task: 'complex app', model: 'local', contextLength: 4096, maxTokens: 700,
+    signal: new AbortController().signal, files: [{ relativePath: 'src/App.jsx' }], contextText: '', commands: [],
+  });
+  assert.deepEqual(results, []);
+});
+
+test('specialist output is presented as hypotheses that the main agent must verify', () => {
+  const output = formatSpecialistFindings([{
+    title: 'Architektur-Scout',
+    summary: 'Prüfe Router und Datenfluss.',
+    relevantFiles: ['src/App.jsx'],
+    risks: ['Unvollständige Fehlerbehandlung.'],
+    questions: [],
+  }]);
+  assert.match(output, /unabhängige Hypothesen/);
+  assert.match(output, /vorheriges Lesen/);
+});
