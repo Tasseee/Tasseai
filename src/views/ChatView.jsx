@@ -792,18 +792,24 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     const next = [...messages, user, assistant].slice(-100); setMessages(next);
     try {
       const contextLength = inferenceSettings.contextLength;
-      const savedMemory = await window.tasse.listMemory('global').catch(() => memory);
+      const savedMemoryPromise = window.tasse.listMemory('global').catch(() => memory);
+      let savedMemory = memory;
       let savedProjectMemory = [];
       let projectMatches = [];
       if (chatWorkspace?.id) {
-        const [projectNotes, retrieval] = await Promise.all([
+        const [globalNotes, projectNotes, retrieval] = await Promise.all([
+          savedMemoryPromise,
           window.tasse.listMemory(chatWorkspace.id).catch(() => []),
           typeof window.tasse.searchWorkspace === 'function'
             ? window.tasse.searchWorkspace(chatWorkspace.id, prompt.slice(0, 240), { maxResults: 6, maxFiles: 350 }).catch(() => ({ matches: [] }))
             : Promise.resolve({ matches: [] }),
         ]);
+        savedMemory = Array.isArray(globalNotes) ? globalNotes : memory;
         savedProjectMemory = Array.isArray(projectNotes) ? projectNotes : [];
         projectMatches = Array.isArray(retrieval?.matches) ? retrieval.matches : [];
+      } else {
+        const globalNotes = await savedMemoryPromise;
+        savedMemory = Array.isArray(globalNotes) ? globalNotes : memory;
       }
       if (taskEpoch !== chatEpochRef.current) return;
       setResearchStatus(autoResearch ? 'Ich prüfe deine Frage im Internet …' : '');
