@@ -75,6 +75,7 @@ test('camera layout crops the detected source region, hides its original locatio
   assert.match(filter, /delogo=x=1382:y=734:w=384:h=258/);
   assert.match(filter, /crop=w=384:h=258:x=1382:y=734/);
   assert.match(filter, /overlay=80:1320/);
+  assert.ok(filter.includes('boxblur=luma_radius=20:luma_power=2:chroma_radius=20:chroma_power=2'));
   assert.match(filter, /eq=contrast=1\.08/);
 });
 
@@ -156,7 +157,7 @@ test('canvas layouts render crop, fit and blur modes at the exact requested dime
   assert.match(fit, /pad=1080:1080/);
 
   const blur = buildCanvasFilter(1920, 1080, 'blur');
-  assert.match(blur, /boxblur=22:12/);
+  assert.ok(blur.includes('boxblur=luma_radius=22:luma_power=2:chroma_radius=22:chroma_power=2'));
   assert.ok(blur.includes('overlay=(W-w)/2:(H-h)/2'));
   assert.match(blur, /setsar=1/);
 });
