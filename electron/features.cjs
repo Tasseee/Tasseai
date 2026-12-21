@@ -113,7 +113,7 @@ class MemoryStore {
       && metadata.file.length <= 1024 && !metadata.file.startsWith('/')
       && !metadata.file.includes('\\') && !metadata.file.split('/').some(part => part === '..' || part === '.')
       ? metadata.file : null;
-    const normalized = text.trim().replace(/\\s+/g, ' ').toLocaleLowerCase('de');
+    const normalized = text.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de');
     return this.store.mutate(data => {
       const entries = Array.isArray(data.entries) ? data.entries : [];
       const duplicate = entries.find(item => item.scope === scope
