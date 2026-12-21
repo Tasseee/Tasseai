@@ -49,6 +49,21 @@ export function buildChatIntentGuidance(message) {
 }
 
 const SMALL_TALK = /^(?:hi|hallo|hey|moin|servus|danke|vielen dank|thx|ok|okay|ja|nein|gut|super|passt|alles klar|tschüss|ciao)[.!?\s]*$/i;
+const INSTANT_GREETING = /^(?:hi|hallo|hey|moin|servus|guten morgen|guten tag|guten abend)(?:\s+tasse(?:\s+ai)?)?[.!?…]*$/i;
+
+/**
+ * Returns a tiny local reply for a standalone greeting. No model, prompt,
+ * project search or history retrieval is needed for these messages.
+ */
+export function getInstantChatReply(message) {
+  const text = String(message ?? '').trim().normalize('NFKC').replace(/\s+/g, ' ');
+  if (!text || !INSTANT_GREETING.test(text)) return null;
+  if (/^guten morgen/i.test(text)) return 'Guten Morgen! Was möchtest du machen?';
+  if (/^guten tag/i.test(text)) return 'Guten Tag! Was möchtest du machen?';
+  if (/^guten abend/i.test(text)) return 'Guten Abend! Was möchtest du machen?';
+  if (/^servus/i.test(text)) return 'Servus! Was möchtest du machen?';
+  return 'Hey! Was möchtest du machen?';
+}
 const CREATIVE_TASK = /^(?:schreib|schreibe|verfass|verfasse|übersetz|uebersetz|formuliere|dichte|erfinde|generier|generiere|erstelle|baue|mach|mache|programmier\w*|entwickl\w*|zeichne|gestalte)\b/i;
 const FACTUAL_LOOKUP = /\b(?:aktuell|neueste|neuesten|heute|gestern|morgen|preis|preise|kosten|version|veröffentlicht|release|update|nachrichten|news|ereignis|ereignisse|wer ist|was ist|was sind|was bedeutet|was heißt|was heisst|wie funktioniert|wie läuft|wie laeuft|wo finde|wann kommt|wann erscheint|warum|weshalb|wieso|quelle|quellen|definition|bedeutung|erkläre|erklaere|erklär|erklaer|beschreibe)\b/i;
 const HOW_TO_LOOKUP = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|deploy\w*|start\w*)\b/i;

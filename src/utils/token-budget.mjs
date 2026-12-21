@@ -60,6 +60,18 @@ export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximu
   if (asksForVisual) estimate += 500;
   if (asksForSteps) estimate += 450;
   if (shortAnswer) estimate = Math.min(estimate, 650);
+  // In fast mode, keep ordinary one-line questions concise. Explicit coding,
+  // multi-part and detailed requests retain their larger budgets.
+  const simpleFastRequest = mode === 'fast'
+    && words <= 18
+    && text.length <= 140
+    && !detailed
+    && !codingAction
+    && !complex
+    && !multiFeature
+    && !asksForVisual
+    && !asksForSteps;
+  if (simpleFastRequest) estimate = Math.min(estimate, 512);
 
   estimate = Math.ceil(estimate / 256) * 256;
   return Math.max(TOKEN_CEILING_MIN, Math.min(ceiling, estimate));

@@ -96,3 +96,16 @@ test('fixed intent regression set covers 20 everyday prompt shapes', async () =>
   assert.equal(shouldPreferPcTools('Wie starte ich den Editor?'), false);
   assert.equal(shouldAutoResearch('Hallo'), false);
 });
+
+
+test('standalone greetings receive an instant local response without invoking Ollama', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { getInstantChatReply } = await import(moduleUrl);
+  assert.equal(getInstantChatReply('Hi'), 'Hey! Was möchtest du machen?');
+  assert.equal(getInstantChatReply('Hallo Tasse'), 'Hey! Was möchtest du machen?');
+  assert.equal(getInstantChatReply('Guten Morgen!'), 'Guten Morgen! Was möchtest du machen?');
+  assert.equal(getInstantChatReply('Hi, kannst du mir bei Mathe helfen?'), null);
+  const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
+  assert.match(chat, /getInstantChatReply\(prompt\)/);
+  assert.match(chat, /saveConversation\(\{[\s\S]*messages: stripTransientMessages\(next\)/);
+});

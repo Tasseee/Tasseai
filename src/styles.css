@@ -2689,3 +2689,39 @@ button.sidebar-local-card:focus-visible{outline:2px solid var(--purple);outline-
 @media(max-width:1120px){.chat-history-sidebar{width:205px;flex-basis:205px}}
 @media(max-width:900px){.chat-history-sidebar{width:190px;flex-basis:190px}.chat-history-delete{opacity:1}}
 @media(max-width:720px){.chat-history-sidebar{display:none}.chat-composer-dock .composer{width:calc(100% - 24px)}.chat-composer-dock .inline-error,.chat-composer-dock .inline-notice,.chat-composer-dock .offline-banner{width:calc(100% - 24px)}}
+
+
+/* Keep the chat transcript scrollable while the composer stays anchored below it. */
+.chat-workspace { height: 100%; min-height: 0; }
+.chat-page {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.chat-history-sidebar {
+  height: 100%;
+  min-height: 0;
+  flex: 0 0 232px;
+}
+.chat-history-scroll {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.chat-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chat-composer-dock {
+  flex: 0 0 auto;
+  position: relative;
+  margin-top: auto;
+  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+}
