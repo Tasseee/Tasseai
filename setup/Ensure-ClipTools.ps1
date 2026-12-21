@@ -59,7 +59,8 @@ function Invoke-ClipDownload([string]$Url, [string]$Destination, [string]$Label,
         throw 'Der Server lieferte einen ungültigen Content-Range-Header.'
       }
       if ([long]$Matches[1] -ne $existingBytes) {
-        throw 'Der Clip-Download wurde an einer unerwarteten Byteposition fortgesetzt.'
+        Remove-Item -LiteralPath $partialDestination -Force -ErrorAction SilentlyContinue
+        throw 'Der Clip-Download wurde an einer unerwarteten Byteposition fortgesetzt; der Teil-Download wurde verworfen.'
       }
       $append = $true
       $downloaded = $existingBytes
