@@ -749,13 +749,14 @@ export default function CodingView({ health }) {
           <div><span className="beginner-step">JAVA · BUILD & EXPORT</span><h2 id="java-build-title">Java-Projekt als JAR erstellen</h2></div>
         </div>
         <p>Erkennt einfache JDK-Projekte sowie Maven- und Gradle-Builds. Die fertige Datei wird als <code>dist/TasseAI.jar</code> gespeichert.</p>
+        {!flatFiles.some(file => /\.java$/i.test(file.relativePath)) && <small className="java-build-note">Noch keine Java-Datei im Projekt. Erstelle eine <code>.java</code>-Datei oder übernimm zuerst die Vorlage „Java-App (JAR)“.</small>}
         <div className="java-build-controls">
           <label htmlFor="java-main-class">Hauptklasse (optional)</label>
           <input id="java-main-class" value={jarMainClass} onChange={event => {
             setJarMainClass(event.target.value);
             try { localStorage.setItem('tasse.javaMainClass', event.target.value.slice(0, 200)); } catch {}
           }} placeholder="Automatisch erkennen, z. B. de.tasseai.Main" maxLength={200} disabled={jarBusy}/>
-          <button className="primary-button" onClick={buildJar} disabled={jarBusy || busy || Boolean(activeRun)}>
+          <button className="primary-button" onClick={buildJar} disabled={!flatFiles.some(file => /\.java$/i.test(file.relativePath)) || jarBusy || busy || Boolean(activeRun)}>
             <Package size={14}/>{jarBusy ? 'JAR wird erstellt …' : 'JAR erstellen'}
           </button>
         </div>
