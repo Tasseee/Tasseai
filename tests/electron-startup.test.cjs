@@ -59,7 +59,7 @@ test('release metadata and Electron retry documentation stay aligned', () => {
   assert.match(readme, /Electron wird durch `scripts\/ensure-electron\.mjs` vor dem App-Start separat vorbereitet/);
   assert.match(changelog, /Vier auswählbare Modi/);
   assert.match(changelog, /Projektbezogene Gedächtnisnotizen/);
-  assert.match(setup, /\$SetupVersion = '0\.5\.1-alpha\.1'/);
+  assert.match(setup, /\$SetupVersion = '0\.5\.2-alpha\.1'/);
 });
 
 
