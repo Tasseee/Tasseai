@@ -125,7 +125,13 @@ export function buildImagePrompt(text, style = 'standard') {
   const suffixes = {
     standard: '',
     realistic: ', photorealistic, natural cinematic lighting, highly detailed',
+    cinematic: ', cinematic composition, dramatic yet natural lighting, rich atmosphere, professional color grading',
+    illustration: ', polished digital illustration, clear shapes, intentional composition, refined details',
     anime: ', polished anime illustration, expressive colors, clean line art',
+    watercolor: ', traditional watercolor painting, delicate paper texture, soft pigment transitions',
+    threeD: ', high quality 3D render, detailed materials, soft studio lighting, realistic shadows',
+    product: ', premium commercial product photography, clean studio background, softbox lighting, crisp focus',
+    logo: ', clean vector logo design, simple bold silhouette, balanced negative space, plain background',
     pixel: ', pixel art, 16-bit game art, crisp pixel clusters',
     blocky: ', voxel blocks, cubic game world, playful block-based style',
   };
