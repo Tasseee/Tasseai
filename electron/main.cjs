@@ -552,7 +552,7 @@ function registerIpc() {
       title: 'Projektbefehl ausführen?',
       message: proposal.command,
       detail: proposal.usesSandbox
-        ? `Temporäre Prüfkopie außerhalb des Originalprojekts. ${proposal.sandboxFileCount} Dateien kopiert.\nArbeitsordner in der Kopie: ${proposal.cwdRelativePath}\n${proposal.sandboxDependenciesExcluded ? 'node_modules wurde bewusst nicht kopiert; installierte Pakete können im Test fehlen.\n' : ''}\nDer Befehl startet weiterhin Projektcode mit deinen normalen Benutzerrechten. Er kann auf Dateien zugreifen, die deinem Benutzerkonto zugänglich sind. Nur die Quelldateien des geöffneten Projekts bleiben durch die Prüfkopie unverändert.`
+        ? `Temporäre Prüfkopie außerhalb des Originalprojekts. ${proposal.sandboxFileCount} Dateien kopiert.\nArbeitsordner in der Kopie: ${proposal.cwdRelativePath}\n${proposal.sandboxDependenciesExcluded ? 'node_modules wurde bewusst nicht kopiert; installierte Pakete können im Test fehlen.\n' : ''}\nDas ist keine vollständige Betriebssystem-Sandbox. Der Befehl startet Projektcode mit deinen normalen Benutzerrechten und kann prinzipiell auch andere Dateien ändern, auf die dein Konto Zugriff hat. Die Agenten-Änderungsvorschläge werden jedoch nur in die temporäre Kopie geschrieben.`
         : `Arbeitsordner: ${proposal.cwdRelativePath}\n\nProjekt-Testbefehle können Code aus dem geöffneten Projekt starten und auf Dateien zugreifen, die deinem Windows-Benutzerkonto zugänglich sind. Starte den Befehl nur, wenn du dem Projekt und dem Befehl vertraust.`,
       confirmLabel: 'Befehl ausführen',
     });

@@ -531,6 +531,7 @@ class ProposalService {
         if (!isInside(snapshotRoot, destination)) throw new Error('Ungültiger Dateipfad in der Prüfkopie.');
         await fs.mkdir(path.dirname(destination), { recursive: true });
         await fs.copyFile(source.absolutePath, destination);
+        await fs.chmod(destination, before.mode & 0o777);
         const after = await fs.lstat(source.absolutePath);
         if (!after.isFile() || after.isSymbolicLink()
           || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ino !== after.ino) {
