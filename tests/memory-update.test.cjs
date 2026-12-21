@@ -60,7 +60,7 @@ test('project memory stores explicitly approved review learnings with provenance
     const scope = '12345678-1234-1234-1234-123456789abc';
     const text = 'Bei Änderungen an src/auth.ts: Abbruchsignale bis zum Backend weiterreichen.';
     const saved = await store.add(scope, text, { kind: 'learning', source: 'review', file: 'src/auth.ts' });
-    const repeated = await store.add(scope, text, { kind: 'learning', source: 'review', file: 'src/auth.ts' });
+    const repeated = await store.add(scope, text.replace('an src/auth.ts:', 'an   src/auth.ts:'), { kind: 'learning', source: 'review', file: 'src/auth.ts' });
     assert.equal(saved.id, repeated.id);
     assert.equal(saved.kind, 'learning');
     assert.equal(saved.source, 'review');

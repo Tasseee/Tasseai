@@ -119,7 +119,7 @@ class MemoryStore {
       const duplicate = entries.find(item => item.scope === scope
         && (item.kind === 'learning' ? 'learning' : 'note') === kind
         && (item.source === 'review' ? 'review' : 'manual') === source
-        && String(item.text || '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('de') === normalized);
+        && String(item.text || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de') === normalized);
       if (duplicate) return { result: duplicate };
       const entry = { id: randomUUID(), scope, text: text.trim(), kind, source, ...(file ? { file } : {}), createdAt: Date.now() };
       return { document: { entries: [entry, ...entries].slice(0, 500) }, result: entry };

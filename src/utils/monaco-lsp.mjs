@@ -276,7 +276,7 @@ export class MonacoLspClient {
           if (!result?.contents) return null;
           const values = Array.isArray(result.contents) ? result.contents : [result.contents];
           const contents = values.map(item => typeof item === 'string' ? item
-            : item?.language && typeof item.value === 'string' ? '```' + item.language + '\\n' + item.value + '\\n```'
+            : item?.language && typeof item.value === 'string' ? '```' + item.language + '\n' + item.value + '\n```'
               : typeof item?.value === 'string' ? item.value
                 : '').filter(Boolean).map(value => ({ value }));
           return contents.length ? { contents, range: result.range ? toMonacoRange(result.range, monaco) : undefined } : null;

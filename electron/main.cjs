@@ -470,8 +470,8 @@ function registerIpc() {
     const approved = await confirmMainProcessAction({
       title: 'Language-Server starten?',
       message: server.name + ' für ' + language + ' starten?',
-      detail: 'Programm: ' + server.command + '\\nArbeitsordner: ' + server.cwd
-        + '\\n\\nEin Language-Server erhält Zugriff auf die Quelldateien des ausgewählten Projekts und läuft mit den normalen Rechten deines Benutzerkontos. Er kann abhängig von seiner Implementierung weitere Projektwerkzeuge aufrufen. Tasse AI übernimmt niemals automatisch Dateiänderungen des Servers. Starte nur Server, denen du vertraust.',
+      detail: 'Programm: ' + server.command + '\nArbeitsordner: ' + server.cwd
+        + '\n\nEin Language-Server erhält Zugriff auf die Quelldateien des ausgewählten Projekts und läuft mit den normalen Rechten deines Benutzerkontos. Er kann abhängig von seiner Implementierung weitere Projektwerkzeuge aufrufen. Tasse AI übernimmt niemals automatisch Dateiänderungen des Servers. Starte nur Server, denen du vertraust.',
       confirmLabel: 'Language-Server starten',
     });
     if (!approved) return { cancelled: true };
