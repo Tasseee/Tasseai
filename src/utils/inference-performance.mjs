@@ -67,7 +67,7 @@ function firstAvailable(models, priority) {
   return priority.find(name => models.includes(name)) || '';
 }
 
-function chooseWithinMemoryBudget(models, priority, hardware) {
+export function chooseWithinMemoryBudget(models, priority, hardware) {
   const available = Array.isArray(models) ? models : [];
   if (!available.length) return '';
   const budget = estimateAvailableModelMemoryGiB(hardware);
