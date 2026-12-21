@@ -105,7 +105,7 @@ test('normal ChatView requests automatic lookups and main process uses quickRese
   const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
   const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
   const services = fs.readFileSync(path.join(root, 'electron', 'services.cjs'), 'utf8');
-  assert.match(chat, /shouldAutoResearch\(prompt, messages\)/);
+  assert.match(chat, /shouldAutoResearch\(prompt\)/);
   assert.match(chat, /autoResearch, pcActionsRequested \}\);/);
   assert.match(chat, /setResearchSources\(\[\]\)/);
   assert.match(main, /ollama\.quickResearch\(messages, opts/);

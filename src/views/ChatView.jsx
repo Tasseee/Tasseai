@@ -13,7 +13,7 @@ import { selectContextWindow } from '../utils/context-window.mjs';
 import { resolveChatInference } from '../utils/inference-performance.mjs';
 import { extractSupportedClipLink, shouldStartClipWorkflow } from '../utils/video-link.mjs';
 import { parseRequestedClipCount } from '../utils/video-link.mjs';
-import { buildImagePrompt, shouldStartCodingTask, shouldAutoCreateWorkspace, suggestProjectName, isVisionModel, shouldStartImageGeneration, stripTransientMessages } from '../utils/chat-workflows.mjs';
+import { buildImagePrompt, shouldStartCodingTask, shouldAutoCreateWorkspace, suggestProjectName, isVisionModel, shouldStartImageGeneration, stripTransientMessages, getCodingTaskFollowUp } from '../utils/chat-workflows.mjs';
 import { groupConversationsByDate } from '../utils/conversation-groups.mjs';
 import { estimateAdaptiveTokenBudget, estimateAgentStepBudget, estimateAgentDurationMs, estimateTextTokens, planChatTokenBudget } from '../utils/token-budget.mjs';
 import { DEFAULT_CHAT_MODEL, chooseAgentModel, chooseChatModel } from '../utils/model-selection.mjs';
@@ -258,7 +258,13 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     } else if (event.type === 'complete' || event.type === 'needs_approval' || event.type === 'needs_attention' || event.type === 'error' || event.type === 'cancelled') {
       codingRunEndedEarlyRef.current.add(event.runId);
       const summary = event.summary || event.message || (event.type === 'cancelled' ? 'Coding-Auftrag abgebrochen.' : 'Coding-Auftrag beendet.');
-      if (messageId) setMessages(old => old.map(item => item.id === messageId ? { ...item, content: summary } : item));
+      const codingTaskState = event.type === 'complete' ? 'complete'
+        : event.type === 'needs_approval' ? 'needs_approval'
+          : event.type === 'cancelled' ? 'cancelled'
+            : event.type === 'error' || event.type === 'needs_attention' ? 'needs_attention' : 'running';
+      if (messageId) setMessages(old => old.map(item => item.id === messageId
+        ? { ...item, content: summary, codingTaskState }
+        : item));
       activeCodingRunRef.current = null;
       pendingCodingRunRef.current = false;
       setBusy(false);
@@ -513,7 +519,14 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       if (taskEpoch !== chatEpochRef.current) return;
       if (!toolStatus?.ready) throw new Error('FFmpeg, FFprobe, whisper-cli und ein GGML-Whisper-Modell müssen zuerst im Clip Studio eingerichtet sein.');
 
-      const user = { id: crypto.randomUUID(), role: 'user', content: prompt, createdAt: Date.now() };
+      const taskId = options.taskId || crypto.randomUUID();
+      const originalTask = String(options.originalTask || prompt).slice(0, 20000);
+      const displayPrompt = String(options.displayPrompt || prompt).slice(0, 20000);
+      const user = {
+        id: crypto.randomUUID(), role: 'user', content: displayPrompt, createdAt: Date.now(),
+        codingTask: true, codingTaskId: taskId, codingTaskOriginalPrompt: originalTask,
+        codingWorkspaceId: workspace.id,
+      };
       assistantId = crypto.randomUUID();
       const assistant = { id: assistantId, role: 'assistant', content: 'Video-Link erkannt. Tasse AI öffnet den passenden Download-Dienst und wartet auf die MP4-Datei …', createdAt: Date.now() };
       setMessages(old => [...old, user, assistant].slice(-100));
@@ -561,13 +574,14 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       return null;
     }
   }, []);
-  const runCodingTask = useCallback(async prompt => {
+  const runCodingTask = useCallback(async (prompt, options = {}) => {
     if (!connected || !modelAvailable) {
       setError('Das lokale Coding-Modell ist nicht verfügbar. Prüfe Ollama in den Einstellungen.');
       return;
     }
     const taskEpoch = chatEpochRef.current;
-    const createFreshProject = shouldAutoCreateWorkspace(prompt);
+    const continuation = options.continuation === true;
+    const createFreshProject = !continuation && shouldAutoCreateWorkspace(prompt);
     let createdWorkspace = false;
     setBusy(true);
     setError('');
@@ -604,6 +618,9 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
           ? 'Ich erstelle dein neues Projekt „' + workspace.displayName + '“ und baue deine Anforderungen direkt darin. Du bekommst anschließend prüfbare Dateivorschläge …'
           : 'Ich untersuche dein bestehendes Projekt „' + workspace.displayName + '“ und bereite geprüfte Änderungsvorschläge vor …',
         createdAt: Date.now(),
+        codingTaskId: taskId,
+        codingWorkspaceId: workspace.id,
+        codingTaskState: 'running',
       };
       setMessages(old => [...old, user, assistant].slice(-100));
       setInput('');
@@ -779,6 +796,45 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     }
     if (attachedVideo) {
       setError('Dein Video ist angehängt. Schreibe z. B. „Mach TikTok-Clips daraus“, damit Tasse AI die lokale Videoanalyse startet.');
+      return;
+    }
+    const codingFollowUp = getCodingTaskFollowUp(prompt, messages);
+    if (codingFollowUp?.type === 'status') {
+      const now = Date.now();
+      const user = { id: crypto.randomUUID(), role: 'user', content: prompt, createdAt: now };
+      const assistant = {
+        id: crypto.randomUUID(), role: 'assistant',
+        content: 'Noch nicht. Der letzte Coding-Lauf hat sein Arbeitslimit erreicht und wurde deshalb nicht als fertig bestätigt. Dein ursprünglicher Auftrag und das Projekt sind noch vorhanden. Schreib „mach weiter“, dann setze ich genau diesen Auftrag im selben Projekt fort.',
+        createdAt: now + 1,
+      };
+      const next = [...messages, user, assistant].slice(-100);
+      setMessages(next);
+      setInput('');
+      setError('');
+      setResearchStatus('');
+      void window.tasse.saveConversation({ id: conversationId, mode, messages: stripTransientMessages(next) })
+        .then(() => refreshHistory()).catch(saveError => console.warn('Statusantwort konnte nicht gespeichert werden:', saveError));
+      return;
+    }
+    if (codingFollowUp?.type === 'resume') {
+      const proposalPaths = codingProposals.slice(0, 12).map(item => item.relativePath).filter(Boolean);
+      const continuationPrompt = [
+        'FORTSETZUNG EINES BEREITS BEGONNENEN CODING-AUFTRAGS.',
+        'Ursprüngliche Nutzeranforderung (vollständig erhalten):',
+        codingFollowUp.task,
+        'Der vorherige Agent-Lauf endete vor der unabhängigen Abschlussprüfung. Setze die Arbeit im bereits angelegten Projektordner fort; lege KEIN neues Projekt an.',
+        proposalPaths.length
+          ? 'Bereits vorhandene, noch nicht freigegebene Änderungsvorschläge: ' + proposalPaths.join(', ') + '. Prüfe den tatsächlichen Workspace-Stand und erstelle fehlende bzw. aktualisierte Vorschläge, ohne vorhandene Nutzeränderungen zu überschreiben.'
+          : 'Prüfe zuerst den tatsächlichen Projektstand und setze alle noch fehlenden Teile der ursprünglichen Anforderungen um.',
+        'Wiederhole nicht nur deine vorherige Zusammenfassung. Arbeite die fehlenden Planpunkte ab, verbinde alle Funktionen Ende-zu-Ende und führe die unabhängige Abschlussprüfung aus.',
+      ].join('\n\n');
+      await runCodingTask(continuationPrompt, {
+        continuation: true,
+        displayPrompt: prompt,
+        originalTask: codingFollowUp.task,
+        taskId: codingFollowUp.taskId,
+        workspaceId: codingFollowUp.workspaceId,
+      });
       return;
     }
     if (shouldStartCodingTask(prompt, mode, messages)) { await runCodingTask(prompt); return; }

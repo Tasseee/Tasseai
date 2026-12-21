@@ -212,6 +212,7 @@ export function estimateAgentStepBudget(prompt = '') {
     /\b(multiplayer|online|server|lobby)\b/,
     /\b(login|konto|datenbank|backend|api)\b/,
     /\b(mehrere dateien|mehrere seiten|dashboard|einstellungen)\b/,
+    /\b(angeln|fischen|fische?|fischarten|fishing|minigame|minispiel|spielmechanik)\b/,
   ].filter(pattern => pattern.test(text)).length;
   const complex = /\b(komplex|vollständig|komplett|von grund auf|umfangreich|produktionsreif)\b/.test(text);
   const game = /\b(spiel|game|arcade|simulator)\b/.test(text);
@@ -221,5 +222,5 @@ export function estimateAgentStepBudget(prompt = '') {
 
 export function estimateAgentDurationMs(prompt = '') {
   const steps = estimateAgentStepBudget(prompt);
-  return Math.max(4 * 60 * 1000, Math.min(20 * 60 * 1000, steps * 18000));
+  return Math.max(6 * 60 * 1000, Math.min(30 * 60 * 1000, steps * 24000));
 }

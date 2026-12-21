@@ -8,7 +8,7 @@ let shouldStartImageGeneration;
 let buildImagePrompt;
 let shouldAutoCreateWorkspace;
 let suggestProjectName;
-let isVisionModel;
+let isVisionModel;\nlet findPendingCodingTask;\nlet getCodingTaskFollowUp;
 
 test.before(async () => {
   ({
@@ -65,4 +65,37 @@ test('erkennt lokale Vision-Modelle für importierte Bilder', () => {
   assert.equal(isVisionModel('qwen2.5vl:3b'), true);
   assert.equal(isVisionModel('llava:7b'), true);
   assert.equal(isVisionModel('qwen3:8b'), false);
+});
+
+
+test('erkennt Angelspiele korrekt und vergibt einen passenden Projektordnernamen', () => {
+  const prompt = 'mache ein httml game wo man angeln kann, verschiedene fische, ein kleines minigame und coole animationen';
+  assert.equal(shouldStartCodingTask(prompt, 'fast'), true);
+  assert.equal(shouldAutoCreateWorkspace(prompt), true);
+  assert.equal(suggestProjectName(prompt), 'TasseAI-Angelspiel');
+});
+
+test('offene Coding-Aufträge lassen sich nach Zeitbudget-Ende per kurzer Bestätigung fortsetzen', () => {
+  const original = 'mache ein httml game wo man angeln kann verschiedene fische und ein kleines minigame mit coolen animationen';
+  const history = [
+    { id: 'task-1', role: 'user', content: original },
+    { id: 'result-1', role: 'assistant', content: 'Das eingestellte Zeitbudget ist erreicht. Bereits erstellte Vorschläge bleiben erhalten; die Aufgabe wurde nicht als fertig bestätigt.' },
+    { id: 'status-1', role: 'user', content: 'bist du fertig?' },
+    { id: 'status-2', role: 'assistant', content: 'Nein, ich bin nicht fertig. Die Aufgabe ist noch nicht abgeschlossen.' },
+  ];
+  const pending = findPendingCodingTask(history);
+  assert.equal(pending.task, original);
+  assert.equal(getCodingTaskFollowUp('ja erstelle es jetzt', history).type, 'resume');
+  assert.equal(getCodingTaskFollowUp('warum machst du es nicht fertig', history).type, 'resume');
+  assert.equal(getCodingTaskFollowUp('bist du fertig?', history).type, 'status');
+});
+
+test('neue Coding-Aufträge werden mit Projekt- und Fortsetzungsmetadaten gespeichert', () => {
+  const history = [
+    { id: 'task-2', role: 'user', content: 'Erstelle eine Website mit einem Spiel', codingTask: true, codingTaskId: 'root-2', codingTaskOriginalPrompt: 'Erstelle eine Website mit einem Spiel', codingWorkspaceId: 'workspace-2' },
+    { id: 'result-2', role: 'assistant', content: 'Das Zeitbudget ist erreicht.', codingTaskId: 'root-2', codingWorkspaceId: 'workspace-2', codingTaskState: 'needs_attention' },
+  ];
+  const pending = findPendingCodingTask(history);
+  assert.equal(pending.taskId, 'root-2');
+  assert.equal(pending.workspaceId, 'workspace-2');
 });

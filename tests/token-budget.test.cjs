@@ -70,3 +70,11 @@ test('kurze Alltagsfragen im Schnellmodus bleiben bei höchstens 512 Antwort-Tok
   const detailed = estimateAdaptiveTokenBudget({ prompt: 'Erkläre ausführlich die Speicherverwaltung mit Beispielen und Schaubild', mode: 'fast', maximum: 32768 });
   assert.ok(detailed > 512);
 });
+
+
+test('Angel-Minigames mit Fischen und Animationen erhalten ein größeres Arbeitsbudget', () => {
+  const prompt = 'Erstelle ein HTML-Spiel zum Angeln mit verschiedenen Fischen, Minigame und coolen Animationen.';
+  assert.ok(estimateAgentStepBudget(prompt) > estimateAgentStepBudget('Erstelle eine einfache HTML-Datei'));
+  assert.ok(estimateAgentDurationMs(prompt) > estimateAgentDurationMs('Erstelle eine einfache HTML-Datei'));
+  assert.ok(estimateAgentDurationMs(prompt) <= 30 * 60 * 1000);
+});
