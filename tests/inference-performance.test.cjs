@@ -108,3 +108,111 @@ test('speed profile keeps the selected Q8 model for complex analysis requests', 
   assert.equal(result.switchedToQ4, false);
   assert.equal(result.contextLength, 8192);
 });
+
+
+test('hardware estimates can size common models and safely identify unknown custom tags', async () => {
+  const { estimateModelMemoryGiB, estimateAvailableModelMemoryGiB } = await inferencePromise;
+  assert.equal(estimateModelMemoryGiB('qwen3.8:27b-q8_0'), 30);
+  assert.equal(estimateModelMemoryGiB('qwen3.8:27b'), 18.5);
+  assert.equal(estimateModelMemoryGiB('qwen3:4b'), 2.8);
+  assert.equal(estimateModelMemoryGiB('custom-local:latest'), null);
+  assert.equal(estimateAvailableModelMemoryGiB(null), null);
+  assert.equal(estimateAvailableModelMemoryGiB({ ramFreeGiB: 20, gpus: [{ vramFreeGiB: 8 }] }), 20 * 0.72 + 8 * 0.82);
+  assert.equal(estimateAvailableModelMemoryGiB({ ramFreeGiB: 0, ramGiB: 64, gpus: [{ vramFreeGiB: 0, vramGiB: 24 }] }), 0);
+});
+
+test('automatic chat model selection fits smaller and medium hardware profiles', async () => {
+  const { chooseChatModel } = await import('../src/utils/model-selection.mjs');
+  const available = ['qwen3.8:27b-q8_0', 'qwen3.8:27b', 'qwen3:14b', 'qwen3:8b', 'qwen3:4b'];
+  assert.equal(chooseChatModel(available, '', { ramFreeGiB: 11, gpus: [] }), 'qwen3:8b');
+  assert.equal(chooseChatModel(['qwen3:8b', 'qwen3:4b'], '', { ramFreeGiB: 5.5, gpus: [] }), 'qwen3:4b');
+  assert.equal(
+    chooseChatModel(available, '', { ramFreeGiB: 24, gpus: [{ vramFreeGiB: 8 }] }),
+    'qwen3.8:27b',
+  );
+});
+
+test('automatic coding model selection avoids coder-next when system memory is limited', async () => {
+  const { chooseAgentModel } = await import('../src/utils/model-selection.mjs');
+  const result = chooseAgentModel('auto', [
+    'qwen3-coder-next:latest', 'qwen3-coder:30b', 'qwen2.5-coder:7b', 'qwen3:8b',
+  ], { ramFreeGiB: 11, gpus: [] });
+  assert.equal(result, 'qwen2.5-coder:7b');
+  assert.notEqual(result, 'qwen3-coder-next:latest');
+});
+
+test('manual chat and coding model choices are not silently replaced', async () => {
+  const { chooseChatModel, chooseAgentModel } = await import('../src/utils/model-selection.mjs');
+  const hardware = { ramFreeGiB: 5, gpus: [] };
+  assert.equal(chooseChatModel(['qwen3.8:27b-q8_0', 'qwen3:4b'], 'qwen3.8:27b-q8_0', hardware), 'qwen3.8:27b-q8_0');
+  assert.equal(chooseAgentModel('qwen3-coder-next:latest', ['qwen3-coder-next:latest', 'qwen2.5-coder:3b'], hardware), 'qwen3-coder-next:latest');
+});
+
+test('speed profile picks Q4 when it fits and discloses the model change', async () => {
+  const { resolveChatInference } = await inferencePromise;
+  const result = resolveChatInference({
+    profile: 'speed',
+    selectedModel: 'qwen3.8:27b-q8_0',
+    installedModels: ['qwen3.8:27b-q8_0', 'qwen3.8:27b'],
+    contextLength: 32768,
+    hardware: { ramFreeGiB: 24, gpus: [{ vramFreeGiB: 8 }], suggestedContext: 16384 },
+  });
+  assert.equal(result.model, 'qwen3.8:27b');
+  assert.equal(result.switchedToQ4, true);
+  assert.equal(result.contextLength, 8192);
+  assert.match(result.modelReason, /Q4/);
+});
+
+test('speed profile falls back to the smallest compatible installed model when selected model is too large', async () => {
+  const { resolveChatInference } = await inferencePromise;
+  const result = resolveChatInference({
+    profile: 'speed',
+    selectedModel: 'qwen3.8:27b-q8_0',
+    installedModels: ['qwen3.8:27b-q8_0', 'qwen3.8:27b', 'qwen3:8b', 'qwen3:4b'],
+    contextLength: 32768,
+    hardware: { ramFreeGiB: 5.5, gpus: [], suggestedContext: 4096 },
+  });
+  assert.equal(result.model, 'qwen3:4b');
+  assert.equal(result.contextLength, 4096);
+  assert.equal(result.contextLimited, true);
+  assert.match(result.modelReason, /kleineres installiertes Modell/);
+});
+
+test('balanced mode preserves the selected model and configured context on smaller hardware', async () => {
+  const { resolveChatInference } = await inferencePromise;
+  const result = resolveChatInference({
+    profile: 'balanced',
+    selectedModel: 'qwen3.8:27b-q8_0',
+    installedModels: ['qwen3.8:27b-q8_0', 'qwen3:4b'],
+    contextLength: 32768,
+    hardware: { ramFreeGiB: 5.5, gpus: [], suggestedContext: 4096 },
+  });
+  assert.equal(result.model, 'qwen3.8:27b-q8_0');
+  assert.equal(result.contextLength, 32768);
+  assert.equal(result.modelReason, '');
+});
+
+test('speed mode does not downgrade image requests or quality-focused reasoning', async () => {
+  const { resolveChatInference } = await inferencePromise;
+  const common = {
+    profile: 'speed',
+    selectedModel: 'qwen3.8:27b-q8_0',
+    installedModels: ['qwen3.8:27b-q8_0', 'qwen3.8:27b', 'qwen3:4b'],
+    contextLength: 16384,
+    hardware: { ramFreeGiB: 5, gpus: [], suggestedContext: 4096 },
+  };
+  assert.equal(resolveChatInference({ ...common, hasImages: true }).model, 'qwen3.8:27b-q8_0');
+  assert.equal(resolveChatInference({ ...common, preferQuality: true }).model, 'qwen3.8:27b-q8_0');
+});
+
+test('without hardware telemetry speed mode retains the Q8-to-Q4 behavior', async () => {
+  const { resolveChatInference } = await inferencePromise;
+  const result = resolveChatInference({
+    profile: 'speed',
+    selectedModel: 'qwen3.8:27b-q8_0',
+    installedModels: ['qwen3.8:27b-q8_0', 'qwen3.8:27b'],
+    contextLength: 16384,
+  });
+  assert.equal(result.model, 'qwen3.8:27b');
+  assert.equal(result.memoryBudgetGiB, null);
+});
