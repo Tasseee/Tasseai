@@ -175,9 +175,10 @@ export function buildCompactChatSystemPrompt(message) {
   const count = Number(text.match(/\b(\d{1,2})\s+(?:ideen|beispiele|alternativen|optionen|punkte|tipps)\b/i)?.[1] || 0);
   const wantsList = /\b(liste|ideen|beispiele|alternativen|optionen|vorschläge|vorschlaege|aufzählung|aufzaehlung|nenne|nenn mir|gib mir|top\s+\d+)\b/i.test(text);
   const wantsSteps = /\b(schritt(?:e)?|schritt für schritt|anleitung|vorgehen|how to|steps?)\b/i.test(text);
-  const formatRule = wantsList
-    ? 'Gib eine übersichtliche Liste aus' + (count ? ' mit genau ' + count + ' Punkten' : '') + '. Jeder Punkt soll eigenständig und konkret sein.'
-    : wantsSteps ? 'Gib die Schritte in der richtigen Reihenfolge als kurze nummerierte Liste aus.'
+  const formatRule = wantsSteps
+    ? 'Gib die Schritte in der richtigen Reihenfolge als kurze nummerierte Liste aus.'
+    : wantsList
+      ? 'Gib eine übersichtliche Liste aus' + (count ? ' mit genau ' + count + ' Punkten' : '') + '. Jeder Punkt soll eigenständig und konkret sein.'
       : 'Antworte normalerweise in 1–3 Sätzen.';
   return 'Du bist Tasse AI, ein freundlicher lokaler KI-Assistent. Antworte in der Sprache des Nutzers. '
     + intentRule + ' ' + formatRule
