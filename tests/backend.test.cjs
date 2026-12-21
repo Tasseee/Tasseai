@@ -343,7 +343,7 @@ test('Ollama coding agent sends a structured JSON schema to the local chat endpo
     assert.equal(requestBody.model, 'qwen3:4b');
     assert.equal(requestBody.think, false, 'structured agent calls must not force long reasoning');
     assert.equal(requestBody.options.num_ctx, 4096);
-    assert.equal(requestBody.options.num_predict, 4096);
+    assert.equal(requestBody.options.num_predict, 8192);
   } finally {
     global.fetch = originalFetch;
   }
@@ -397,7 +397,7 @@ test('Ollama chat defaults to fast mode for Qwen3 and returns only answer text t
     const chunks = [];
     await ollama.chat([{ role: 'user', content: 'hi' }], { model: 'qwen3:4b', contextLength: 4096 }, piece => chunks.push(piece));
     assert.equal(requestBody.think, false, 'simple chat must not automatically request extended reasoning');
-    assert.equal(requestBody.options.num_predict, 1536);
+    assert.equal(requestBody.options.num_predict, 2048);
     assert.equal(requestBody.options.num_ctx, 4096);
     assert.deepEqual(chunks, ['Hallo!']);
   } finally { global.fetch = originalFetch; }
@@ -418,7 +418,7 @@ test('Ollama chat enables deep thinking only when explicitly requested', async (
   try {
     await ollama.chat([{ role: 'user', content: 'Vergleiche zwei Architekturen.' }], { model: 'qwen3:4b', contextLength: 4096, thinking: true }, () => {});
     assert.equal(requestBody.think, true);
-    assert.equal(requestBody.options.num_predict, 4096);
+    assert.equal(requestBody.options.num_predict, 8192);
   } finally { global.fetch = originalFetch; }
 });
 

@@ -31,7 +31,7 @@ export function estimateMessagesTokens(messages) {
 }
 
 /** Per-request output cap, not target length. Models may stop earlier. */
-export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximum = 8192, workflow = 'chat' } = {}) {
+export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximum = 16384, workflow = 'chat' } = {}) {
   const ceiling = normalizeTokenCeiling(maximum);
   const text = String(prompt || '').trim();
   const normalized = text.toLocaleLowerCase('de');

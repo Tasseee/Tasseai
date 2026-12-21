@@ -42,7 +42,7 @@ function review(overrides = {}) {
 
 test('coding plan contains multiple concrete steps and completion schema checks every step', () => {
   assert.equal(PLAN_SCHEMA.properties.steps.minItems, 3);
-  assert.equal(PLAN_SCHEMA.properties.steps.maxItems, 8);
+  assert.equal(PLAN_SCHEMA.properties.steps.maxItems, 12);
   assert.equal(COMPLETION_SCHEMA.properties.planChecks.minItems, 3);
 });
 
@@ -191,7 +191,7 @@ test('coding agent clamps long-run limits, context and token budgets', async () 
   assert.equal(event.request.maxSteps, 1000);
   assert.equal(event.request.maxDurationMs, 7200000);
   assert.equal(event.request.contextLength, 262144);
-  assert.equal(event.request.maxTokens, 32768);
+  assert.equal(event.request.maxTokens, 65536);
 });
 
 test('multi-file batches reject duplicate paths, unsupported actions and oversized groups', () => {
