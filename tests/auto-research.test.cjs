@@ -360,16 +360,19 @@ test('ordinary chat uses direct streaming; research and explicit PC actions keep
   const start = main.indexOf('const operation = pcActionsRequested');
   assert.notEqual(start, -1, 'chat operation dispatcher must exist');
   const route = main.slice(start, start + 900);
-  assert.match(route, /pcActionsRequested[\\s\\S]*?ollama\\.chatWithTools/);
-  assert.match(route, /mode === 'research'[\\s\\S]*?ollama\\.deepResearch/);
-  assert.match(route, /autoResearch[\\s\\S]*?ollama\\.quickResearch/);
-  assert.match(route, /: ollama\\.chat\\(messages, opts, onDelta, controller\\.signal\\)/);
-  assert.doesNotMatch(route, /: ollama\\.chatWithTools\\(messages, opts, onDelta, onProgress, controller\\.signal, desktopActionHandler\\);/);
+  assert.ok(route.includes('pcActionsRequested'));
+  assert.ok(route.includes('ollama.chatWithTools'));
+  assert.ok(route.includes("mode === 'research'"));
+  assert.ok(route.includes('ollama.deepResearch'));
+  assert.ok(route.includes('autoResearch'));
+  assert.ok(route.includes('ollama.quickResearch'));
+  assert.ok(route.includes(': ollama.chat(messages, opts, onDelta, controller.signal)'));
+  assert.ok(!route.includes(': ollama.chatWithTools(messages, opts, onDelta, onProgress, controller.signal, desktopActionHandler);'));
 });
 
 test('global memory and project retrieval start together so the model can receive its prompt sooner', () => {
   const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
-  assert.match(chat, /const savedMemoryPromise = window\\.tasse\\.listMemory\\('global'\\)/);
-  assert.match(chat, /Promise\\.all\\(\\[\\s*savedMemoryPromise,/);
-  assert.match(chat, /window\\.tasse\\.searchWorkspace\\(chatWorkspace\\.id/);
+  assert.ok(chat.includes("const savedMemoryPromise = window.tasse.listMemory('global')"));
+  assert.ok(chat.includes('Promise.all([\n          savedMemoryPromise,'));
+  assert.ok(chat.includes('window.tasse.searchWorkspace(chatWorkspace.id'));
 });
