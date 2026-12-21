@@ -788,11 +788,13 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       return;
     }
     const selectedRequestModel = imageModel || model;
+    const needsDeepReasoning = shouldUseDeepThinking(prompt, mode);
     const inferenceSettings = resolveChatInference({
       profile: localStorage.getItem('tasse.performanceProfile') || 'balanced',
       selectedModel: selectedRequestModel,
       installedModels: installedModelNames,
       hasImages: imageAttachments.length > 0,
+      preferQuality: needsDeepReasoning,
       contextLength: Number(localStorage.getItem('tasse.context') || 4096),
     });
     const requestModel = inferenceSettings.model;
@@ -803,7 +805,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     const taskEpoch = chatEpochRef.current;
     const pcActionsRequested = pcMode || shouldPreferPcTools(prompt);
     const autoResearch = mode !== 'research' && shouldAutoResearch(prompt) && !pcActionsRequested;
-    const autoThinking = thinkingSupported && shouldUseDeepThinking(prompt, mode);
+    const autoThinking = thinkingSupported && needsDeepReasoning;
     const reasoningMode = autoThinking ? 'think' : mode;
     const reasoningStatus = autoResearch
       ? 'Ich prüfe deine Frage im Internet …'

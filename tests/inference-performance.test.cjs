@@ -93,3 +93,18 @@ test('runtime status calculates GPU share from Ollama memory reporting', async (
     global.fetch = originalFetch;
   }
 });
+
+
+test('speed profile keeps the selected Q8 model for complex analysis requests', async () => {
+  const { resolveChatInference } = await inferencePromise;
+  const result = resolveChatInference({
+    profile: 'speed',
+    selectedModel: 'qwen3.8:27b-q8_0',
+    installedModels: ['qwen3.8:27b-q8_0', 'qwen3.8:27b'],
+    preferQuality: true,
+    contextLength: 32768,
+  });
+  assert.equal(result.model, 'qwen3.8:27b-q8_0');
+  assert.equal(result.switchedToQ4, false);
+  assert.equal(result.contextLength, 8192);
+});

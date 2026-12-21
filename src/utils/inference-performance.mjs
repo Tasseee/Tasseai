@@ -6,12 +6,14 @@ export function resolveChatInference({
   selectedModel = '',
   installedModels = [],
   hasImages = false,
+  preferQuality = false,
   contextLength = 4096,
 } = {}) {
   const performanceProfile = profile === 'speed' ? 'speed' : 'balanced';
   const installed = new Set(Array.isArray(installedModels) ? installedModels : []);
   const switchedToQ4 = performanceProfile === 'speed'
     && !hasImages
+    && !preferQuality
     && selectedModel === QUALITY_CHAT_MODEL
     && installed.has(FAST_CHAT_MODEL);
   const configuredContext = Number(contextLength);
