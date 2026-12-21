@@ -113,3 +113,16 @@ test('einfache Fast-Mode-Nachrichten erhalten nur ein kleines Antwortlimit', () 
     maximum: 16384,
   }) > 256);
 });
+
+
+test('coding agent gets a larger per-run ceiling than ordinary short chat', () => {
+  const shortChat = estimateAdaptiveTokenBudget({ prompt: 'Was ist HTML?', mode: 'fast', maximum: 16384 });
+  const codingAgent = estimateAdaptiveTokenBudget({
+    prompt: 'Behebe den Fehler, refaktoriere die API und ergänze Integrationstests.',
+    mode: 'coding',
+    workflow: 'agent',
+    maximum: 16384,
+  });
+  assert.equal(shortChat, 256);
+  assert.ok(codingAgent > 8000);
+});
