@@ -4,7 +4,7 @@
 # Authenticode-verified before execution.
 
 $ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
+$ProgressPreference = 'Continue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -435,7 +435,7 @@ function Download-QwenGGUF {
           $lastPercent = $percent
         }
       } elseif (([DateTime]::UtcNow - $lastUpdate).TotalSeconds -ge 5) {
-        Write-Progress -Activity 'Lade Qwen3 4B' -Status ("{0:N0} MB empfangen" -f ($downloaded / 1MB)) -PercentComplete 0
+        Write-Progress -Id 2 -Activity 'TASSE AI  /  Qwen3 Local Model' -Status ("{0:N0} MB empfangen" -f ($downloaded / 1MB)) -PercentComplete 0
         $lastUpdate = [DateTime]::UtcNow
       }
     }
