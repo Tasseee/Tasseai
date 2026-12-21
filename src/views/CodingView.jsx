@@ -7,7 +7,7 @@ import { buildAgentTimeline } from '../utils/agent-timeline.mjs';
 import {
   Braces, Check, ChevronDown, ChevronRight, FileCode2, Folder, FolderOpen,
   FolderPlus, Play, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Sparkles, X,
-  GitBranch, Database, Monitor, AppWindow, Users, ExternalLink, Trash2, ScanSearch, CheckCheck,
+  GitBranch, Database, Monitor, AppWindow, Users, ExternalLink, Trash2, ScanSearch, CheckCheck, Package,
 } from 'lucide-react';
 
 const EXT_LANG = {
@@ -52,6 +52,40 @@ const PROJECT_TEMPLATES = [
     { path: 'index.html', content: ['<!doctype html>', '<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mein Dashboard</title><link rel="stylesheet" href="dashboard.css"></head>', '<body><main><h1>Mein Dashboard</h1><p>Eine einfache Übersicht für dein Projekt.</p><section class="cards"><article><span>Aufgaben</span><strong id="tasks">4</strong></article><article><span>Erledigt</span><strong id="done">2</strong></article><article><span>Fortschritt</span><strong id="progress">50%</strong></article></section><button id="complete">Eine Aufgabe erledigen</button></main><script src="dashboard.js"></script></body></html>'].join('\n') },
     { path: 'dashboard.css', content: ['body { margin: 0; padding: 32px; background: #101827; color: #eef2ff; font-family: system-ui, sans-serif; }', 'main { max-width: 900px; margin: 40px auto; }', '.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin: 28px 0; }', 'article { display: flex; flex-direction: column; gap: 12px; padding: 22px; border: 1px solid #39465f; border-radius: 14px; background: #1b2940; }', 'article span { color: #aab8cf; }', 'article strong { font-size: 2rem; }', 'button { padding: 12px 16px; border: 0; border-radius: 9px; background: #7c6cf0; color: white; cursor: pointer; }'].join('\n') },
     { path: 'dashboard.js', content: ["let done = 2;", "const output = document.querySelector('#done');", "const progress = document.querySelector('#progress');", "document.querySelector('#complete')?.addEventListener('click', () => { done = Math.min(4, done + 1); output.textContent = String(done); progress.textContent = Math.round(done / 4 * 100) + '%'; });"].join('\n') },
+  ] },
+  { id: 'java', title: 'Java-App (JAR)', description: 'Eine kleine Desktop-App, die du als JAR bauen kannst.', files: [
+    { path: 'src/main/java/de/tasseai/Main.java', content: [
+      'package de.tasseai;',
+      '',
+      'import javax.swing.*;',
+      'import java.awt.*;',
+      '',
+      'public final class Main {',
+      '  private Main() {}',
+      '',
+      '  public static void main(String[] args) {',
+      '    SwingUtilities.invokeLater(() -> {',
+      '      JFrame frame = new JFrame("Meine erste Java-App");',
+      '      JLabel label = new JLabel("Hallo! Deine Java-App läuft.", SwingConstants.CENTER);',
+      '      label.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));',
+      '      frame.add(label, BorderLayout.CENTER);',
+      '      frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);',
+      '      frame.setSize(520, 280);',
+      '      frame.setLocationRelativeTo(null);',
+      '      frame.setVisible(true);',
+      '    });',
+      '  }',
+      '}',
+    ].join('\n') },
+    { path: 'README.md', content: [
+      '# Meine Java-App',
+      '',
+      'Öffne dieses Projekt in Tasse AI und nutze JAR erstellen.',
+      'Dafür muss ein JDK mit javac und jar installiert sein.',
+      '',
+      'Nach dem Build liegt die Datei unter dist/TasseAI.jar.',
+      'Starten kannst du sie mit java -jar dist/TasseAI.jar.',
+    ].join('\n') },
   ] },
 ];
 
@@ -123,6 +157,9 @@ function loadCodingDraft(field, maxLength) {
 export default function CodingView({ health }) {
   const [workspace, setWorkspace] = useState(null);
   const [simpleMode, setSimpleMode] = useState(true);
+  const [jarMainClass, setJarMainClass] = useState(() => localStorage.getItem('tasse.javaMainClass') || '');
+  const [jarBusy, setJarBusy] = useState(false);
+  const [jarResult, setJarResult] = useState(null);
   const [tree, setTree] = useState([]);
   const [selected, setSelected] = useState(null);
   const [value, setValue] = useState('');
@@ -268,7 +305,7 @@ export default function CodingView({ health }) {
       const chosen = await window.tasse.pickWorkspace();
       if (!chosen) return;
       if (workspace && preview) await window.tasse.stopPreview(workspace.id).catch(() => {});
-      setWorkspace(chosen); setSelected(null); setValue(''); setUndo([]); setEvents([]); setTermResults([]); setPreview(false); setPreviewUrl(''); setTreeQuery(''); setProjectReport(null);
+      setWorkspace(chosen); setSelected(null); setValue(''); setUndo([]); setEvents([]); setTermResults([]); setPreview(false); setPreviewUrl(''); setTreeQuery(''); setProjectReport(null); setJarResult(null);
       setEditingMemoryId(''); setMemoryDraft('');
       await refresh(chosen.id);
       const [savedMemory, status] = await Promise.all([window.tasse.listMemory(chosen.id), window.tasse.gitStatus(chosen.id)]);
@@ -505,6 +542,34 @@ export default function CodingView({ health }) {
     finally { setBusy(false); }
   }, [activeRun, busy, flatFiles, proposals, recordProjectActivity, workspace]);
 
+  const buildJar = useCallback(async () => {
+    if (!workspace || jarBusy || busy || activeRun) return;
+    setJarBusy(true);
+    setJarResult(null);
+    setError('');
+    setNotice('');
+    try {
+      const result = await window.tasse.buildJavaJar(workspace.id, { mainClass: jarMainClass.trim() });
+      if (result?.cancelled) {
+        setNotice('JAR-Erstellung wurde abgebrochen.');
+        return;
+      }
+      setJarResult(result);
+      const runInfo = result.runnable
+        ? 'Startbar mit java -jar'
+        : 'Bibliotheks-JAR ohne festgelegte Hauptklasse';
+      setNotice('JAR erstellt: ' + result.outputPath + ' · ' + runInfo);
+      recordProjectActivity({
+        type: 'Java-JAR erstellt',
+        detail: result.outputPath + ' · ' + result.buildTool + ' · ' + result.sourceCount + ' Java-Dateien',
+      });
+    } catch (error) {
+      setError(error.message || 'Java-JAR konnte nicht erstellt werden.');
+    } finally {
+      setJarBusy(false);
+    }
+  }, [activeRun, busy, jarBusy, jarMainClass, recordProjectActivity, workspace]);
+
   const cancelAgent = useCallback(async () => {
     if (!activeRun) return;
     try { if (activeRunType === 'multi') await window.tasse.cancelMultiAgent(activeRun); else await window.tasse.cancelAgent(activeRun); }
@@ -680,6 +745,29 @@ export default function CodingView({ health }) {
         <details className="workspace-tool"><summary><Database size={14}/> Projektgedächtnis ({projectMemory.length})</summary><div className="workspace-tool-content"><textarea value={memoryDraft} onChange={event => setMemoryDraft(event.target.value)} placeholder="Projektregel, Architekturhinweis oder wichtige Entscheidung …" rows={2}/><div className="project-memory-editor-actions"><button onClick={saveProjectMemory} disabled={!memoryDraft.trim()}>{editingMemoryId ? 'Änderung speichern' : 'Notiz speichern'}</button>{editingMemoryId && <button className="quiet-button" onClick={cancelProjectMemoryEdit}>Abbrechen</button>}</div>{projectMemory.map(item => <article className="project-memory-item" key={item.id}><span>{item.kind === 'learning' && <b className="memory-kind">Lernregel · </b>}{item.text}</span><div className="project-memory-actions"><button onClick={() => editProjectMemory(item)} title="Notiz bearbeiten" aria-label="Notiz bearbeiten">✎</button><button onClick={() => deleteProjectMemory(item.id)} title="Notiz löschen" aria-label="Notiz löschen"><Trash2 size={12}/></button></div></article>)}</div></details>
         <details className="workspace-tool"><summary><Monitor size={14}/> PC-Agent</summary><div className="workspace-tool-content"><p>Nur fest erlaubte Aktionen. Jede Aktion wird vor dem Start bestätigt.</p><div className="tool-button-row"><button onClick={openProjectOnPc}><FolderOpen size={12}/> Projekt öffnen</button><button onClick={openSelectedOnPc} disabled={!selected}><ExternalLink size={12}/> Datei öffnen</button></div><div className="tool-button-row"><button onClick={() => launchAllowedApp('notepad')}>Editor</button><button onClick={() => launchAllowedApp('calculator')}>Rechner</button></div></div></details>
       </div>}
+      {workspace && <section className="java-build-card" aria-labelledby="java-build-title">
+        <div className="java-build-heading">
+          <div className="java-build-icon"><Package size={18}/></div>
+          <div><span className="beginner-step">JAVA · BUILD & EXPORT</span><h2 id="java-build-title">Java-Projekt als JAR erstellen</h2></div>
+        </div>
+        <p>Erkennt einfache JDK-Projekte sowie Maven- und Gradle-Builds. Die fertige Datei wird als <code>dist/TasseAI.jar</code> gespeichert.</p>
+        <div className="java-build-controls">
+          <label htmlFor="java-main-class">Hauptklasse (optional)</label>
+          <input id="java-main-class" value={jarMainClass} onChange={event => {
+            setJarMainClass(event.target.value);
+            try { localStorage.setItem('tasse.javaMainClass', event.target.value.slice(0, 200)); } catch {}
+          }} placeholder="Automatisch erkennen, z. B. de.tasseai.Main" maxLength={200} disabled={jarBusy}/>
+          <button className="primary-button" onClick={buildJar} disabled={jarBusy || busy || Boolean(activeRun)}>
+            <Package size={14}/>{jarBusy ? 'JAR wird erstellt …' : 'JAR erstellen'}
+          </button>
+        </div>
+        <small className="java-build-note">Benötigt ein installiertes JDK (javac + jar). Maven- und Gradle-Builds führen nach deiner Bestätigung Projekt-Build-Skripte aus. Abhängigkeiten werden nicht automatisch in ein einzelnes „Fat JAR“ eingebettet.</small>
+        {jarResult && <div className="java-build-result" role="status">
+          <strong><Package size={13}/> {jarResult.runnable ? 'Startbares JAR erstellt' : 'Bibliotheks-JAR erstellt'}</strong>
+          <span>{jarResult.outputPath} · {jarResult.sourceCount} Java-Dateien · {jarResult.buildTool}</span>
+          {jarResult.mainClass && <code>{jarResult.mainClass}</code>}
+        </div>}
+      </section>}
       {simpleMode && <section className="beginner-coding">
         <div className="beginner-coding-intro">
           <span className="beginner-step">SCHRITT 1 · DEIN VORHABEN</span>

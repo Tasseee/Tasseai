@@ -362,3 +362,22 @@ test('model manager supports search, re-pulling installed models and setting cha
   assert.match(settings, /tasse:chat-model-selected/);
   assert.match(chat, /tasse:chat-model-selected/);
 });
+
+
+test('coding studio exposes Java starter templates and an approval-gated JAR builder', () => {
+  const view = read('src/views/CodingView.jsx');
+  const main = read('electron/main.cjs');
+  const preload = read('electron/preload.cjs');
+  const builder = read('electron/java-build.cjs');
+  assert.match(view, /Java-App \(JAR\)/);
+  assert.match(view, /Hauptklasse \(optional\)/);
+  assert.match(view, /buildJavaJar\(workspace\.id/);
+  assert.match(view, /dist\/TasseAI\.jar/);
+  assert.match(main, /tasse:java:build-jar/);
+  assert.match(main, /confirmMainProcessAction/);
+  assert.match(preload, /buildJavaJar:/);
+  assert.match(builder, /javac/);
+  assert.match(builder, /--create/);
+  assert.match(builder, /mvn/);
+  assert.match(builder, /gradle/);
+});

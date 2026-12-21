@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   recentWorkspaces: () => ipcRenderer.invoke('tasse:workspace:recent'),
   getTree: (id) => ipcRenderer.invoke('tasse:workspace:tree', id),
   inspectWorkspace: (id) => ipcRenderer.invoke('tasse:workspace:inspect', id),
+  buildJavaJar: (workspaceId, options) => ipcRenderer.invoke('tasse:java:build-jar', workspaceId, options),
   searchWorkspace: (id, query, options) => ipcRenderer.invoke('tasse:workspace:search', id, query, options),
   startLanguageServer: (workspaceId, language) => ipcRenderer.invoke('tasse:lsp:start', workspaceId, language),
   sendLanguageServerMessage: (serverId, message) => ipcRenderer.invoke('tasse:lsp:message', serverId, message),

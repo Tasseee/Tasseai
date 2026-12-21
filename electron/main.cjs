@@ -8,6 +8,7 @@ const { LspService } = require('./lsp.cjs');
 const { ConversationStore, MemoryStore, GitService, PcActionService, PreviewService, MultiAgentService, HardwareService, ModelManagerService } = require('./features.cjs');
 const { ClipStudioService, VIDEO_EXT } = require('./clip-studio.cjs');
 const { ImageGenService } = require('./image-gen.cjs');
+const { inspectJavaProject, validateMainClass, buildJavaJar } = require('./java-build.cjs');
 const { ClipDownloadWatcher } = require('./download-watcher.cjs');
 const { YoutApiClient } = require('./yout-download.cjs');
 const { saveAssistantArtifact } = require('./artifacts.cjs');
@@ -339,7 +340,7 @@ function registerIpc() {
   // Events are pushed only to the single trusted main window.
   const channels = [
     'tasse:ollama:health', 'tasse:ollama:models', 'tasse:ollama:runtime', 'tasse:ollama:benchmark', 'tasse:chat:start', 'tasse:chat:cancel',
-    'tasse:workspace:pick', 'tasse:workspace:create-default', 'tasse:workspace:recent', 'tasse:workspace:tree', 'tasse:workspace:read', 'tasse:workspace:inspect', 'tasse:workspace:search',
+    'tasse:workspace:pick', 'tasse:workspace:create-default', 'tasse:workspace:recent', 'tasse:workspace:tree', 'tasse:workspace:read', 'tasse:workspace:inspect', 'tasse:workspace:search', 'tasse:java:build-jar',
     'tasse:lsp:start', 'tasse:lsp:message', 'tasse:lsp:stop',
     'tasse:proposal:list', 'tasse:proposal:create', 'tasse:proposal:apply', 'tasse:proposal:apply-many', 'tasse:proposal:discard', 'tasse:proposal:undo',
     'tasse:agent:start', 'tasse:agent:cancel', 'tasse:terminal:run', 'tasse:terminal:discard', 'tasse:open:ollama',
@@ -470,6 +471,30 @@ function registerIpc() {
   handle('tasse:workspace:tree', async id => workspaces.tree(requireText(id,'Workspace-ID',100)));
   handle('tasse:workspace:read', async (id, rel) => workspaces.read(requireText(id,'Workspace-ID',100),requireText(rel,'Dateipfad',1024)));
   handle('tasse:workspace:inspect', async id => workspaces.inspect(requireText(id, 'Workspace-ID', 100)));
+  handle('tasse:java:build-jar', async (rawWorkspaceId, options) => {
+    const workspaceId = requireText(rawWorkspaceId, 'Workspace-ID', 100);
+    const mainClass = validateMainClass(typeof options?.mainClass === 'string' ? options.mainClass : '');
+    const { absolutePath: projectRoot } = await workspaces.resolveDirectory(workspaceId, '.');
+    const inspection = await inspectJavaProject(projectRoot);
+    if (!inspection.sourceCount) throw new Error('In diesem Projekt wurden keine Java-Dateien gefunden.');
+    const toolLabel = inspection.buildTool === 'maven'
+      ? 'Maven: clean package (führt auch vorhandene Tests aus)'
+      : inspection.buildTool === 'gradle'
+        ? 'Gradle: clean build (führt vorhandene Tests aus)'
+        : 'JDK: javac + jar (kompiliert Java-Quelldateien)';
+    const approved = await confirmMainProcessAction({
+      title: 'Java-JAR erstellen?',
+      message: 'Ein JAR für „' + workspaces.get(workspaceId).displayName + '“ erstellen?',
+      detail: 'Erkannte Java-Dateien: ' + inspection.sourceCount
+        + '\nBuild-Verfahren: ' + toolLabel
+        + '\nAusgabe: dist/TasseAI.jar'
+        + '\nHauptklasse: ' + (mainClass || inspection.suggestedMainClass || 'keine · Bibliotheks-JAR')
+        + '\n\nBei Maven/Gradle werden Projekt-Build-Skripte und Tests mit deinen normalen Benutzerrechten ausgeführt. Das ist keine Sandbox. Prüfe nur Projekte, denen du vertraust. Vorhandene dist/TasseAI.jar wird nach erfolgreichem Build ersetzt.',
+      confirmLabel: 'JAR erstellen',
+    });
+    if (!approved) return { cancelled: true };
+    return buildJavaJar({ projectRoot, mainClass });
+  });
   handle('tasse:workspace:search', async (id, query, options) => ollama.searchWorkspace(
     workspaces,
     requireText(id, 'Workspace-ID', 100),

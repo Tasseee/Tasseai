@@ -3,7 +3,7 @@
 ## Aktueller Funktionsumfang 0.5.2
 
 - **Chat:** fünf Modi (Schnell, Nachdenken, Deep Research, Coding sowie Cyber & OPSEC), lokale Modellinferenz, automatische Webprüfung bei passenden Faktenfragen, lokaler Gesprächsverlauf und gespeichertes Gedächtnis.
-- **Code-Hilfe:** Projektdateibaum, semantische/lexikalische Suche, Monaco-Editor, Coding-Agent mit Plan, Diff-Vorschlägen, Self-Review, optionalen Tests/Builds und Undo. Änderungen bleiben bis zur Freigabe Vorschläge.
+- **Code-Hilfe:** Projektdateibaum, semantische/lexikalische Suche, Monaco-Editor, Coding-Agent mit Plan, Diff-Vorschlägen, Self-Review, optionalen Tests/Builds und Undo. Änderungen bleiben bis zur Freigabe Vorschläge. Java-Projekte lassen sich zusätzlich als JAR bauen (direkt mit JDK oder über Maven/Gradle); der Build braucht eine Bestätigung.
 - **Adaptives Agent-Reasoning:** Tasse AI wählt je nach Aufgabenkomplexität unterschiedliche Tokenbudgets für Planung, Implementierung, Review und Abschlussprüfung. Der Coding-Agent arbeitet mit bis zu zwölf überprüfbaren Planpunkten, hält den Plan während der Tool-Schleife präsent und nutzt unabhängige Architektur-, Test- sowie bei interaktiven Projekten zusätzliche Interaktions-Scouts. Intensive und kritische Aufgaben erhalten eine zweite, separat kontextualisierte Integrationsprüfung.
 - **Bestätigtes Projektlernen:** Review-Erkenntnisse werden erst nach deinem Klick als Lernregel gespeichert. Sie bleiben auf das jeweilige Projekt beschränkt, können bearbeitet oder gelöscht werden und werden späteren Coding-Agent-Läufen als überprüfbare Hinweise beigefügt.
 - **Echte LSP-Anbindung:** Das Coding Studio kann installierte TypeScript-, Python-, Rust-, Go-, C/C++- und Lua-Language-Server über JSON-RPC/stdio verbinden. Monaco erhält Completion, Hover, Definitionen und Diagnosen. Der Serverstart braucht deine Freigabe; automatische Workspace-Edits werden abgelehnt. Die Language-Server werden nicht automatisch mit Tasse AI installiert.
@@ -159,6 +159,16 @@ Das Setup installiert `qwen3:4b` als kleines Startmodell aus einer geprüften GG
 - Persistenz: lokale JSON-Stores für Chats und Gedächtnis (atomarisierte, serialisierte Schreibvorgänge).
 - Workspace: lokale Datei- und Proposal-Services, Backups, SHA-256-Revisionsprüfung.
 - Git/PC/Preview/Hardware/ModelManager/MultiAgent: Electron-Main-Services hinter einer schmalen Preload-Bridge.
+
+## Java-Projekte als JAR exportieren
+
+1. Öffne in **Code-Hilfe** den Java-Projektordner oder starte mit der Vorlage **Java-App (JAR)**.
+2. Installiere ein JDK, das **javac** und **jar** bereitstellt. Bei Maven-Projekten muss zusätzlich **mvn**, bei Gradle-Projekten **gradle** verfügbar sein.
+3. Trage bei Bedarf die vollständige Hauptklasse ein (zum Beispiel **de.tasseai.Main**). Wenn genau eine passende main-Methode gefunden wird, erkennt Tasse AI sie automatisch.
+4. Klicke auf **JAR erstellen** und bestätige den nativen Sicherheitsdialog. Bei Maven und Gradle werden die Projekt-Build-Skripte mit den normalen Rechten deines Benutzerkontos ausgeführt; führe nur Builds aus Projekten aus, denen du vertraust.
+5. Das Ergebnis wird im Projekt unter **dist/TasseAI.jar** gespeichert. Startbare JARs kannst du mit **java -jar dist/TasseAI.jar** starten.
+
+Für einfache Java-Projekte kompiliert Tasse AI die Quelldateien direkt mit javac und packt sie mit jar. Maven-Projekte verwenden **mvn -B clean package**, Gradle-Projekte **gradle --no-daemon clean build**. Lokale JAR-Abhängigkeiten aus **lib/** oder **libs/** werden beim direkten Kompilieren berücksichtigt, aber nicht automatisch in das Ergebnis eingebettet. Maven-/Gradle-Ergebnisse sind ebenfalls keine automatisch erzeugten Fat JARs; dafür muss das jeweilige Projekt eine passende Plugin-/Packaging-Konfiguration besitzen. JDK und Build-Werkzeuge werden nicht ungefragt installiert.
 
 ## Manuelle Entwicklung
 
