@@ -1,5 +1,13 @@
 # Tasse AI 0.5.2 Preview – Chat Workspace, Faster Streaming & Agent Improvements
 
+## Aktueller Funktionsumfang 0.5.2
+
+- **Chat:** fünf Modi (Schnell, Nachdenken, Deep Research, Coding sowie Cyber & OPSEC), lokale Modellinferenz, automatische Webprüfung bei passenden Faktenfragen, lokaler Gesprächsverlauf und gespeichertes Gedächtnis.
+- **Code-Hilfe:** Projektdateibaum, semantische/lexikalische Suche, Monaco-Editor, Coding-Agent mit Plan, Diff-Vorschlägen, Self-Review, optionalen Tests/Builds und Undo. Änderungen bleiben bis zur Freigabe Vorschläge.
+- **Clip Studio:** lokaler Videoimport, Transkript- und optionale Bildstichprobenanalyse, Highlight-Auswahl, Videovorschau mit IN-/OUT-Schnittpunkten, Untertitel-/Coverkontrolle und FFmpeg-Export. Es gibt keine automatische Veröffentlichung.
+- **Artefakte:** lokale Entwürfe und Chat-Antworten, Markdown-Bearbeitung/-Vorschau, CSV-/TSV-Import und DOCX/PDF/PPTX/XLSX-Export.
+- **Sicherheit:** Electron-Renderer ohne Node-Integration, isolierte Preload-Bridge, validierte IPC-Aufrufe, lokale Projektpfadprüfungen und explizite Freigaben für PC-Aktionen.
+
 ## Neu in 0.5.2
 
 - ChatGPT-ähnliche Chat-Seitenleiste links mit Suche, neuen Gesprächen und Datumsgruppen.
@@ -28,12 +36,13 @@ Das Setup verwendet keinen `ollama pull` für das Startmodell. Dadurch wird der 
 - Unter jeder Antwort zeigt ein Token-Plan den geschätzten Eingabeumfang, das geplante maximale Antwortbudget, den bisherigen Antwortumfang und den Grund der Auswahl. Diese Werte sind Schätzungen, keine exakte Ollama-Tokenizer-Messung.
 - Das Modell darf weniger Tokens erzeugen und kann früher stoppen; das eingestellte Antwortmaximum ist kein Zielwert.
 
-## Visuelle Antworten und Diagramme
+## Visuelle Antworten, Artefakte und Office-Export
 
-- Mermaid-Flowcharts werden im Chat als echte SVG-Grafik dargestellt (aktuell `flowchart TD` und `flowchart LR`, mit normalen, runden und Entscheidungs-Knoten sowie beschrifteten Kanten).
-- Zahlenbasierte Charts werden aus einem `chart`-Codeblock mit JSON-Daten als Balken-, Linien- oder Kreisdiagramm gerendert. Die Daten bleiben Teil der Antwort und werden nicht an einen externen Diagrammdienst gesendet.
-- Jede Visualisierung kann direkt als SVG-Datei gespeichert werden. Die Ausgabe basiert auf lokalen SVG-Elementen und führt keinen Diagramm- oder HTML-Code aus.
-- Noch nicht enthalten sind vollständige Mermaid-Unterstützung (z. B. Sequenz- und Gantt-Diagramme), ein frei editierbarer Artifacts-Arbeitsbereich und native DOCX-/PPTX-/XLSX-Dokumentgeneratoren.
+- Mermaid-Flowcharts, Sequenzdiagramme und Gantt-Zeitpläne werden als lokale SVG-Grafiken gerendert. Unterstützt wird eine klar begrenzte Mermaid-Teilmenge, keine vollständige Mermaid-Laufzeit.
+- `chart`-Codeblöcke unterstützen Balken-, Linien-, Kreis- und Streudiagramme. Zusätzlich gibt es strukturierte Dashboard- und Infografik-Ausgaben sowie durchsuchbare CSV-/TSV-Tabellen.
+- Visualisierungen können als SVG gespeichert werden. Diagramme und Tabellen werden lokal gerendert; sie werden nicht an einen externen Visualisierungsdienst gesendet.
+- Der Artefaktbereich speichert Chat-Antworten und eigene Entwürfe lokal. Inhalte lassen sich umbenennen, bearbeiten, als Markdown prüfen, löschen und aus CSV/TSV importieren.
+- DOCX-, PDF-, PPTX- und XLSX-Dateien werden lokal erzeugt. Die Exporte bilden Text und einfache Tabellen ab; eingebettete Bilder und komplexe Markdown-Formatierung werden nicht in jedem Format vollständig übernommen.
 
 Beispiel für einen Ablauf:
 
@@ -50,12 +59,13 @@ Beispiel für ein Diagramm:
 {"type":"bar","title":"Beispielwerte","labels":["A","B","C"],"datasets":[{"label":"Wert","data":[12,18,9]}]}
 ```
 
-## Die vier Chat-Modi
+## Die fünf Chat-Modi
 
 - **Schnell:** normale Unterhaltung ohne erzwungenes Reasoning. Bei Faktenfragen und kurzen Themenbegriffen prüft Tasse AI automatisch passende öffentliche Webquellen; Begrüßungen und kreative Schreibaufträge bleiben lokal.
 - **Nachdenken:** schaltet natives Modell-Reasoning ein, sofern das ausgewählte Modell es unterstützt (aktuell insbesondere Qwen3 und DeepSeek-R1). Die UI zeigt Fortschritt und die abschließende Antwort, keine verborgenen internen Gedankengänge.
 - **Deep Research:** führt mehrere öffentliche Websuchen aus, öffnet eine begrenzte Anzahl öffentlicher HTTPS-Quellen, extrahiert begrenzte Textauszüge und lässt das lokale Modell eine quellenbasierte Analyse erstellen. Die verwendeten Quellen werden anschließend angezeigt.
-- **Coding:** verwendet einen Coding-orientierten Systemprompt für HTML, CSS, JavaScript/TypeScript, React, Node.js, Python, Lua/Luau, Java, C#, C/C++, Go, Rust, PHP, Ruby, SQL, JSON, YAML, XML und PowerShell. Für dateiübergreifende Projektarbeit ist das Coding Studio vorgesehen.
+- **Coding:** verwendet einen Coding-orientierten Systemprompt für verbreitete Web-, App- und Programmiersprachen. Für dateiübergreifende Projektarbeit ist die kontextuelle Code-Hilfe mit Projektordner, Diffs und Freigabe vorgesehen.
+- **Cyber & OPSEC:** unterstützt defensive Sicherheit, Datenschutz, sichere Gerätekonfiguration und Prüfungen eigener Projekte. Es ist kein Modus für Angriffe auf fremde Systeme.
 
 Deep Research ist keine LLM-Cloud-API, benötigt jedoch normales Internet und sendet Suchbegriffe an DuckDuckGo sowie Seitenabrufe an die ausgewählten öffentlichen Websites. Private, lokale und reservierte Netzwerkziele werden blockiert. Inhalte der gefundenen Seiten werden als nicht vertrauenswürdige Quelldaten behandelt.
 
@@ -66,12 +76,14 @@ Deep Research ist keine LLM-Cloud-API, benötigt jedoch normales Internet und se
 - Nur die daraus abgeleiteten Suchbegriffe (nicht der vollständige Chatverlauf) werden an DuckDuckGo gesendet. Private Angaben wie Adressen, Kontaktdaten oder Zugangsdaten sollen nicht in Suchanfragen übernommen werden. Die lokale Ollama-KI erstellt die Suchanfragen und formuliert die Antwort; es wird keine externe LLM-API verwendet. Ausgewählte öffentliche Webseiten werden abgerufen und als nicht vertrauenswürdige Quelldaten behandelt.
 - Begrüßungen und erkennbare kreative Erstellungsaufträge lösen keine automatische Websuche aus.
 
-## Bestehende Funktionen aus 0.3.0 Alpha
+## Historischer Funktionsstand 0.3.0 Alpha
+
+Die folgenden Unterabschnitte dokumentieren den damaligen Entwicklungsstand. Sie sind keine vollständige oder aktuelle Feature-Liste für 0.5.2. Spätere Änderungen und die noch geltenden Grenzen stehen in den Abschnitten zu 0.5.1/0.5.2 weiter unten.
 
 ### Chat, Verlauf und Gedächtnis
 - Antworten mit einem Codeblock können über **Als Datei speichern** direkt als HTML, CSS, JS/TS, JSON, Markdown, Python, Lua/Luau und weitere unterstützte Formate über den Windows-Speicherdialog exportiert werden. Antworten ohne einzelnen erkennbaren Codeblock werden als Markdown gespeichert.
 - Streaming-Chat mit Markdown- und Codeblockdarstellung.
-- Vier Modusschalter: Schnell, Nachdenken, Deep Research und Coding.
+- Historisch: vier Modusschalter (Schnell, Nachdenken, Deep Research und Coding); der aktuelle Chat hat zusätzlich Cyber & OPSEC.
 - Lokaler Gesprächsverlauf mit Laden, Löschen und neuem Chat.
 - Globales Gedächtnis und projektbezogene Notizen. Einträge werden nur auf ausdrückliche Nutzeraktion gespeichert.
 - Gesprächs- und Notizdaten werden lokal im Electron-User-Data-Ordner gespeichert.
@@ -113,18 +125,19 @@ Deep Research ist keine LLM-Cloud-API, benötigt jedoch normales Internet und se
 - Auch der Coding-Agent führt vor „Fertig“ eine separate Anforderungsprüfung durch. Unvollständige Läufe bleiben als offen markiert; der Agent kann bis zu 48 Aktionsschritte nutzen.
 - Wenn der Multi-Agent-Reviewer wesentliche Lücken oder unsichere Integration findet, meldet auch er „noch nicht abgeschlossen“ statt erfolgreich abzuschließen.
 
-### Windows-PC-Agent
-- Kann den ausgewählten Projektordner im Explorer öffnen, ausgewählte Projektdateien mit der Windows-Standardanwendung öffnen und eine kleine feste Liste freigegebener Anwendungen (Editor, Rechner, Explorer) starten.
-- Jede Aktion wird separat bestätigt.
-- Dies ist bewusst **kein uneingeschränkter Desktop-Klickagent**. Beliebige Fenster bedienen, Tastatur-/Mausautomatisierung und Adminaktionen sind in 0.3.0 Alpha nicht enthalten.
+### Windows-PC-Agent (historischer Ausgangspunkt 0.3.0)
+- Der aktuelle Stand kann auf ausdrücklichen Auftrag sichtbare Windows-Fenster und zugängliche Steuerelemente über Windows UI Automation untersuchen und bedienen.
+- Die Auswahl wird über Prozess-ID, Fenstertitel und Elementkennung eingegrenzt. Nicht zugängliche App-Oberflächen werden nicht per Pixel- oder beliebiger Mausautomatisierung umgangen.
+- Passwortfelder werden nicht automatisch ausgefüllt; sensible und riskante Aktionen benötigen eine zusätzliche Bestätigung.
+- Shell-Befehle laufen mit den normalen Rechten des Windows-Benutzerkontos. Der ausgewählte Projektordner ist ein Arbeitsverzeichnis, keine Betriebssystem-Sandbox.
 
-### Sprache
-- Sprachausgabe verwendet die verfügbare Chromium-/Windows-Speech-Synthesis-Stimme.
-- Spracheingabe nutzt die verfügbare Web-Speech-Recognition-Implementierung, sofern sie in Electron/Windows bereitsteht. Je nach Windows-/Chromium-Konfiguration kann die Spracherkennung einen externen Sprachdienst verwenden. Vollständig lokale Whisper-/Piper-Sprachverarbeitung ist in dieser Alpha noch nicht enthalten.
+### Sprache (aktueller Stand)
+- Sprachausgabe verwendet die verfügbare lokale Chromium-/Windows-Speech-Synthesis-Stimme.
+- Spracheingabe und Freisprechen verwenden MediaRecorder und ein lokales Whisper.cpp-Modell. Die Audio-Transkription erfolgt lokal; benötigt werden FFmpeg, whisper-cli und ein GGML-Whisper-Modell.
 
 ## Modelle und Hardware
 
-Das Setup installiert `qwen3:4b` als Startmodell aus einer geprüften GGUF-Quelle. Weitere Modelle können im Modellmanager ausgewählt/importiert werden. Für den aktuellen Zielrechner (16 GB RAM, NVIDIA GTX 1660 SUPER mit 6 GB VRAM) ist 4K Kontext ein konservativer Startwert; 8K kann nach einem Leistungstest ausprobiert werden. Ein kleines lokales Modell ist nicht auf dem Leistungsniveau großer Cloud-Modelle. Qualität und Geschwindigkeit hängen von Modell, Quantisierung, RAM, VRAM und Kontextfenster ab.
+Das Setup installiert `qwen3:4b` als kleines Startmodell aus einer geprüften GGUF-Quelle. Als größeres optionales Modell bietet der Modellmanager `qwen3.8:27b-q8_0` (Q8, ca. 30 GB Download) sowie Q4 (ca. 18–19 GB) und Coding-Modelle an. Der Modellmanager kann Qwen3.8 vor dem Wechsel lokal testen; das bisherige Modell bleibt bei einem fehlgeschlagenen Test erhalten. Wähle Kontext und Quantisierung passend zu RAM/VRAM und prüfe die echte Geschwindigkeit mit dem eingebauten Benchmark. Ein lokales Modell ist nicht automatisch auf dem Leistungsniveau großer Cloud-Modelle.
 
 ## Technischer Aufbau
 
@@ -168,24 +181,21 @@ npm run package:win
 - Der Coding-Agent führt keinen Modellcode aus und wendet keine Änderung automatisch an.
 - Terminal-Vorschläge stammen aus einer festen Allowlist und benötigen eine ausdrückliche Bestätigung. Projekt-Testbefehle können selbst Code aus dem Projekt starten – nur in vertrauenswürdigen Projekten ausführen.
 - Die lokale HTML-Vorschau führt Projekt-JavaScript in einem sandboxed iframe aus; deshalb nur vertrauenswürdige Projektquellen öffnen.
-- Die PC-Aktionen sind auf eine feste Allowlist und bestätigte Datei-/Ordneröffnungen begrenzt.
-- Spracherkennung kann je nach Windows-/Chromium-Konfiguration Netzwerkdienste verwenden.
+- PC-Aktionen sind an explizite Aufträge, lokale Freigabeeinstellungen und zusätzliche Bestätigungen für sensible Aktionen gebunden. Windows UI Automation verwendet nur zugängliche Bedienelemente sichtbarer Fenster. Shell-Befehle haben die normalen Rechte des Benutzerkontos und laufen nicht in einer Betriebssystem-Sandbox.
+- Die Spracheingabe verwendet das lokale Whisper.cpp-Modell; temporäre Audiodateien werden nach der Transkription gelöscht.
 - Das Setup löscht, verschiebt oder erneuert keine privaten Ollama-Schlüssel.
 
 ## Tests und bekannte Grenzen
 
-Die aktuelle Branch-Version wurde durch GitHub Actions auf Ubuntu mit Node.js 22.24.0 geprüft:
+Der Testumfang und die Ergebnisse ändern sich mit jedem Commit. Die aktuellen GitHub-Actions-Prüfungen und ihr genauer Commit-Stand stehen im [Pull Request #3](https://github.com/Tasseee/Tasseai/pull/3). Ältere Testzahlen in historischen Release-Notizen sind keine Aussage über den heutigen Branch.
 
-- Automatisierte Tests: **48 bestanden, 0 fehlgeschlagen**.
-- Vite-Produktionsbuild: erfolgreich.
-- Node-Syntaxchecks für Electron-Dateien, Skripte und Tests: erfolgreich.
-- npm-Abhängigkeitsinstallation: erfolgreich.
+Die CI prüft die automatisierten Node-Tests, den Vite-Produktionsbuild und die Node-Syntax. Die Windows-Pipeline prüft zusätzlich den Windows-Build, PowerShell-Setupteile und einen zeitlich begrenzten Clip-Export-Smoke-Test. Ein CI-Erfolg ersetzt nicht den Test der konkreten Ollama-/GPU-Leistung auf dem späteren Ziel-PC.
 
-Der Renderer-Build meldet eine große gebündelte Monaco-/Editor-Datei. Der Build ist trotzdem erfolgreich; eine spätere Aufteilung in kleinere Bundles kann die Ladezeit verbessern.
+Der Renderer enthält Monaco und kann deshalb ein großes Bundle melden. Ein erfolgreicher Produktionsbuild bedeutet nicht automatisch, dass die App auf jeder Hardware gleich schnell startet.
 
-**Noch nicht auf dem Ziel-PC geprüft:** echter Electron-Desktopstart unter Windows 11, PowerShell-Setup, Ollama-Inferenz und GPU-Verhalten auf der GTX 1660 SUPER sowie die vollständige FFmpeg-/whisper.cpp-Videoverarbeitung. Diese Punkte benötigen einen Smoke-Test auf dem Windows-PC.
+**Noch auf dem tatsächlichen Ziel-PC zu prüfen:** Modellgeschwindigkeit und VRAM-Auslastung der installierten Hardware, Mikrofon-/Lautsprecherintegration, die Qualität der konkreten Videos und die Bedienbarkeit der Windows-Oberfläche unter der vorhandenen Desktopumgebung.
 
-Clip Studio bewertet Highlights in dieser Preview anhand von Transkript und Zeitstempeln. Visuelle Spielereignisse, Gesichtsausdrücke und Kamerabewegungen werden noch nicht erkannt. Untertitel werden als separate SRT-Dateien exportiert und noch nicht ins Video eingebrannt. TikTok-Upload ist nicht implementiert; Beiträge werden manuell geprüft und hochgeladen.
+Clip Studio analysiert Transkriptabschnitte und – falls ein lokales Vision-Modell aktiviert ist – bis zu 180 ausgewählte Videobilder. Es ist keine lückenlose Frame-by-frame-Erkennung; kurze Ereignisse zwischen Stichproben können übersehen werden. Die Streamer-Kamera-Erkennung ist ebenfalls stichprobenbasiert. Untertitel können als SRT exportiert und bei passendem FFmpeg-Build in die MP4 eingebrannt werden. TikTok wird nicht automatisch veröffentlicht; der Upload bleibt manuell.
 
 ## Offizielle Modell-/Runtime-Quellen
 
@@ -195,7 +205,9 @@ Clip Studio bewertet Highlights in dieser Preview anhand von Transkript und Zeit
 - Electron: https://www.electronjs.org/docs/latest/
 
 
-## Clip Studio – 0.4.0 Alpha Preview
+## Historische technische Notizen: Clip Studio 0.4.0 Alpha
+
+Dieser Abschnitt beschreibt den damaligen 0.4.0-Stand. Für die aktuelle automatische Einrichtung und den aktuellen Clip-Editor siehe die Abschnitte „Automatische Clip-Einrichtung“ und „Tasse AI 0.5.1 Alpha 1“ weiter unten.
 
 Clip Studio erkennt redaktionell interessante Stellen in langen Videos und bereitet kurze Clips vor. Die Verarbeitung ist lokal:
 
@@ -207,19 +219,15 @@ Clip Studio erkennt redaktionell interessante Stellen in langen Videos und berei
 
 Der Highlight-Score ist eine redaktionelle Einschätzung, keine Vorhersage von Aufrufen oder Viralität. Die visuelle Analyse arbeitet mit ausgewählten Einzelbildern (Standardabstand 5 Sekunden, maximal 180 Bilder pro Video). Sie erkennt erkennbare Bildinhalte und sichtbare Zustandsänderungen, analysiert aber keine lückenlose Bewegung. Sehr kurze Minecraft-Aktionen zwischen zwei Stichproben können übersehen werden; Kamera-/Gesichtserkennung oder kontinuierliches Action-Tracking sind nicht enthalten. Das 9:16-Layout nutzt einen weichgezeichneten Hintergrund und setzt das vollständige Ausgangsbild davor, damit beim Gameplay nicht einfach große Teile des Bildes abgeschnitten werden.
 
-### Clip-Werkzeuge einrichten
+### Clip-Werkzeuge und lokale Verarbeitung (historischer manueller Weg 0.4.0)
 
-- FFmpeg und FFprobe installieren und entweder in PATH aufnehmen oder im Clip Studio die jeweiligen EXE-Dateien auswählen.
-- Eine Windows-Version von whisper.cpp mit whisper-cli.exe bereitstellen und auswählen.
-- Ein passendes lokales GGML-Whisper-Modell (.bin) auswählen. Ein kleines oder mittleres Modell ist ein sinnvoller Startpunkt; die Transkriptionsgeschwindigkeit hängt stark von CPU und Build ab.
-- Sicherstellen, dass Ollama läuft und ein lokales Modell installiert ist (standardmäßig qwen3:4b).
-- Für die optionale Bildanalyse zusätzlich `qwen2.5vl:3b` installieren. Das Ollama-Modell benötigt mindestens Ollama 0.7.0 und hat eine Downloadgröße von rund 3,2 GB. Bei älteren oder inkompatiblen Installationen Ollama über die offiziellen Einstellungen aktualisieren.
+Der aktuelle Startassistent prüft FFmpeg, FFprobe, whisper.cpp und das Whisper-Modell und richtet fehlende Komponenten aus den dokumentierten Quellen ein. Details, Downloadprüfung und Speicherort stehen im Abschnitt „Automatische Clip-Einrichtung“ weiter unten. Die manuelle Pfadauswahl bleibt als Fehlerbehebung und Rückfallmöglichkeit verfügbar.
 
-Die ausgewählten Dateipfade werden lokal im Tasse-AI-User-Data-Ordner gespeichert. Videos, temporäre Audiodateien, Transkripte und fertige Clips werden nicht an einen Cloud-KI-Dienst gesendet. Vor der Transkription prüft Tasse AI den verfügbaren freien Speicher anhand einer konservativen WAV-Schätzung. Der erste Clip-Lauf kann je nach Videolänge und Whisper-Modell lange dauern.
+Videos, temporäre Audiodateien, Transkripte und fertige Clips werden lokal verarbeitet. Vor der Transkription prüft Tasse AI den verfügbaren freien Speicher anhand einer konservativen WAV-Schätzung. Der erste Clip-Lauf kann je nach Videolänge und Whisper-Modell lange dauern.
 
 ### TikTok
 
-Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-fertige Dateien und Metadaten, damit du jeden Clip prüfen und selbst hochladen kannst. Eine offizielle Direct-Post-Anbindung wird nicht als verfügbar dargestellt, solange TikTok App-Prüfung, Berechtigungen und die für den konkreten Anwendungsfall geltenden Richtlinien nicht erfüllt sind. Verwende nur Material, dessen Bearbeitung und Veröffentlichung dir erlaubt ist, und beachte die HugoSMP-Kampagnenregeln.
+Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-fertige Dateien und Metadaten, damit du jeden Clip prüfen und selbst hochladen kannst. Eine Direct-Post-Anbindung ist nicht Bestandteil dieser Version. Verwende nur Material, dessen Bearbeitung und Veröffentlichung dir erlaubt ist.
 
 ### Grenzen dieser Preview
 
@@ -282,9 +290,9 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 - Automatisierte Tests prüfen Logik und UI-Build; echter Windows-11-Start, echte Videoverarbeitung und GPU-Auslastung müssen auf dem Ziel-PC geprüft werden.
 
 
-## Einfacher Einstieg für Anfänger
+## Einfacher Einstieg und aktuelle Navigation
 
-Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ansicht. Du kannst jederzeit zurück in die Expertenansicht wechseln.
+Der Hauptbereich ist der Chat. Code-Hilfe und Clip Studio werden passend zum jeweiligen Auftrag aus dem Chat oder aus den zugehörigen Werkzeug-Einstiegspunkten geöffnet. Artefakte und Einstellungen bleiben eigene Hauptbereiche. Die internen Ansichten bleiben im Hintergrund gemountet, damit laufende Aufgaben bei einem Seitenwechsel nicht unnötig abgebrochen werden.
 
 ### Video-Clips
 - Der Standardablauf hat nur zwei Hauptschritte: Video auswählen und Highlights finden.
@@ -303,8 +311,8 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 - „Expertenansicht“ zeigt wieder Dateibaum, Editor, Git, Modellwahl und technische Details.
 
 ### Chat und Navigation
-- Navigation heißt jetzt „Code-Hilfe“ und „Video-Clips“ statt „Coding Studio“ und „Clip Studio“.
-- Die Startseite erklärt direkt, wie man ein Video importiert oder die Code-Hilfe öffnet.
+- Die Hauptnavigation gruppiert Chat, Artefakte und Einstellungen. Coding- und Clip-Werkzeuge sind kontextuelle Arbeitsansichten und keine zusätzlichen Hauptmenüpunkte.
+- Der Chat kann je nach Anfrage Code-Hilfe, Video-Workflow und Bildfunktionen starten.
 
 
 ## Aktueller Qualitätscheck 0.5.0 Alpha 1
@@ -345,7 +353,7 @@ Tasse AI öffnet die beiden Arbeitsbereiche jetzt zuerst in einer geführten Ans
 
 ### Grenzen
 - Der Einrichtungs-Assistent prüft Erreichbarkeit und Verfügbarkeit, installiert aber keine externen Programme automatisch.
-- Der Clip-Editor schneidet vorhandene Vorschläge; eine echte Vorschau mit frei bewegbarer Timeline und Frame-genauer Drag-and-drop-Steuerung ist noch nicht enthalten.
+- Der Clip-Editor bietet eine lokale Originalvideo-Vorschau mit Wiedergabe/Seeking, IN-/OUT-Punkten, Untertitel-Timeline und Covermarkierung. Es ist weiterhin kein vollwertiger Mehrspur-Editor mit frei verschiebbaren Clips, Keyframes oder frame-genauer Drag-and-drop-Timeline.
 - Projekt-Verlauf liegt lokal im Browser-Speicher der App und ist kein synchronisierter Cloud-Verlauf.
 - Windows-11-Desktopstart, echte FFmpeg-/Whisper-Verarbeitung und GPU-Auslastung müssen weiterhin auf dem Ziel-PC getestet werden.
 

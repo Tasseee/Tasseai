@@ -1,0 +1,41 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
+
+test('README matches the current chat modes and diagram capabilities', () => {
+  assert.match(readme, /Die fünf Chat-Modi/);
+  assert.match(readme, /Cyber & OPSEC/);
+  assert.match(readme, /Sequenzdiagramme und Gantt-Zeitpläne/);
+  assert.match(readme, /Streudiagramme/);
+});
+
+test('README describes the current local artefact and Office export workspace', () => {
+  assert.match(readme, /Artefaktbereich speichert Chat-Antworten/);
+  assert.match(readme, /DOCX-, PDF-, PPTX- und XLSX-Dateien werden lokal erzeugt/);
+  assert.doesNotMatch(readme, /Noch nicht enthalten sind vollständige Mermaid-Unterstützung/);
+});
+
+test('README documents the current desktop automation and offline voice model', () => {
+  assert.match(readme, /Windows UI Automation/);
+  assert.match(readme, /lokales Whisper\.cpp-Modell/);
+  assert.match(readme, /keine Betriebssystem-Sandbox/);
+  assert.doesNotMatch(readme, /Web-Speech-Recognition-Implementierung/);
+});
+
+test('README clearly separates historical alpha notes from the current product state', () => {
+  assert.match(readme, /Historischer Funktionsstand 0\.3\.0 Alpha/);
+  assert.match(readme, /Historische technische Notizen: Clip Studio 0\.4\.0 Alpha/);
+  assert.match(readme, /Tasse AI 0\.5\.1 Alpha 1/);
+  assert.match(readme, /Der aktuelle Startassistent prüft FFmpeg/);
+});
+
+test('README accurately describes the preview-based clip editor and manual publishing', () => {
+  assert.match(readme, /lokale Originalvideo-Vorschau mit Wiedergabe\/Seeking/);
+  assert.match(readme, /keine automatische Veröffentlichung/);
+  assert.match(readme, /Es gibt keine automatische Veröffentlichung/);
+});
