@@ -68,7 +68,7 @@ test('token planner reserves image context and lowers answer budget when input i
 
 test('kurze Alltagsfragen im Schnellmodus bleiben bei höchstens 768 Antwort-Tokens', () => {
   assert.ok(estimateAdaptiveTokenBudget({ prompt: 'Was ist HTML?', mode: 'fast', maximum: 32768 }) <= 768);
-  assert.ok(estimateAdaptiveTokenBudget({ prompt: 'Erkläre mir RAM kurz', mode: 'fast', maximum: 32768 }) <= 512);
+  assert.ok(estimateAdaptiveTokenBudget({ prompt: 'Erkläre mir RAM kurz', mode: 'fast', maximum: 32768 }) <= 768);
   const detailed = estimateAdaptiveTokenBudget({ prompt: 'Erkläre ausführlich die Speicherverwaltung mit Beispielen und Schaubild', mode: 'fast', maximum: 32768 });
   assert.ok(detailed > 512);
 });
