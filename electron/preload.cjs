@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('tasse', Object.freeze({
   startChat: (input) => ipcRenderer.invoke('tasse:chat:start', input),
   imageStatus: () => ipcRenderer.invoke('tasse:image:status'),
   generateImage: (request) => ipcRenderer.invoke('tasse:image:generate', request),
+  saveGeneratedImage: (input) => ipcRenderer.invoke('tasse:image:save', input),
   cancelImage: () => ipcRenderer.invoke('tasse:image:cancel'),
   cancelChat: (id) => ipcRenderer.invoke('tasse:chat:cancel', id),
   transcribeVoice: (input) => ipcRenderer.invoke('tasse:voice:transcribe', input),
