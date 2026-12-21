@@ -36,14 +36,14 @@ export function estimateAdaptiveTokenBudget({ prompt = '', mode = 'fast', maximu
   const text = String(prompt || '').trim();
   const normalized = text.toLocaleLowerCase('de');
   const words = text.split(/\s+/).filter(Boolean).length;
-  let estimate = ({ fast: 1536, think: 3072, research: 4096, coding: 4096, security: 2560 })[mode] || 1536;
-  if (workflow === 'agent') estimate = 6144;
+  let estimate = ({ fast: 1536, think: 3072, research: 4096, coding: 4608, security: 2560 })[mode] || 1536;
+  if (workflow === 'agent') estimate = 7168;
   if (workflow === 'video') estimate = 2048;
   if (workflow === 'image') estimate = 1024;
 
   const shortAnswer = /\b(kurz|knapp|stichpunkte|ein satz|one sentence|briefly|tl;dr|nur die antwort)\b/.test(normalized);
   const detailed = /\b(ausführlich|detailliert|vollständig|komplett|schritt für schritt|gründlich|umfassend|mit beispielen|erkläre genau)\b/.test(normalized);
-  const codingAction = /\b(erstelle|erstellen|baue|bauen|programmiere|implementiere|schreibe|schreib|mache|mach|fixe|repariere|debugge|create|build|develop)\b/.test(normalized);
+  const codingAction = /\b(erstelle|erstellen|baue|bauen|programmiere|implementiere|schreibe|schreib|mache|mach|fixe|fix|behebe|repariere|debugge|fehlersuche|refactor|refaktoriere|optimier\w*|teste|testen|create|build|develop|debug)\b/.test(normalized);
   const gameOrSite = /\b(spiel|game|website|webseite|html|ht+ml|webapp|anwendung|dashboard)\b/.test(normalized);
   const complex = /\b(komplex|vollständig|komplett|mehrere dateien|von grund auf|produktionsreif|mit menü|level|inventar|gegner|physik|speichern|highscore|animation|effekte|responsiv|architektur|refactor|migration|vergleich|gegenüberstellen)\b/.test(normalized);
   const multiFeature = /\b(mit|einschließlich|plus|sowie|und)\b/.test(normalized) && /[,;]|\b(und|sowie|plus)\b/.test(normalized);
