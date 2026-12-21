@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
+import { MonacoLspClient, languageForPath as lspLanguageForPath } from '../utils/monaco-lsp.mjs';
 import Generating from '../components/Generating.jsx';
 import { chooseAgentModel } from '../utils/model-selection.mjs';
 import { buildAgentTimeline } from '../utils/agent-timeline.mjs';
@@ -150,6 +151,11 @@ export default function CodingView({ health }) {
   const [projectMemory, setProjectMemory] = useState([]);
   const [memoryDraft, setMemoryDraft] = useState('');
   const [editingMemoryId, setEditingMemoryId] = useState('');
+  const [lspStatus, setLspStatus] = useState('Nicht verbunden');
+  const [lspBusy, setLspBusy] = useState(false);
+  const editorRef = useRef(null);
+  const monacoRef = useRef(null);
+  const lspBridgeRef = useRef(null);
   const [gitStatus, setGitStatus] = useState(null);
   const [gitDiff, setGitDiff] = useState('');
   const [gitLog, setGitLog] = useState('');
@@ -271,6 +277,72 @@ export default function CodingView({ health }) {
     } catch (e) { setError(e.message || 'Projektordner konnte nicht geöffnet werden.'); }
     finally { setBusy(false); }
   }, [dirty, preview, refresh, workspace]);
+
+  const handleEditorMount = useCallback((editor, monaco) => {
+    editorRef.current = editor;
+    monacoRef.current = monaco;
+  }, []);
+
+  const stopLanguageServer = useCallback(async () => {
+    const bridge = lspBridgeRef.current;
+    lspBridgeRef.current = null;
+    if (bridge) await bridge.stop().catch(() => {});
+    setLspStatus('Nicht verbunden');
+  }, []);
+
+  const startLanguageServer = useCallback(async () => {
+    const language = selected ? lspLanguageForPath(selected.relativePath) : 'plaintext';
+    if (!workspace || !selected || language === 'plaintext' || !editorRef.current || !monacoRef.current || lspBusy) return;
+    setLspBusy(true);
+    setError('');
+    try {
+      await stopLanguageServer();
+      const bridge = new MonacoLspClient(window.tasse, monacoRef.current, editorRef.current, {
+        onStatus: setLspStatus,
+        onError: message => setError(message),
+      });
+      lspBridgeRef.current = bridge;
+      const server = await bridge.start(workspace.id, language);
+      if (!server) {
+        await bridge.stop();
+        lspBridgeRef.current = null;
+        return;
+      }
+      await bridge.openDocument(selected.relativePath, value);
+      setNotice(server.name + ' ist verbunden. Diagnosen, Hover, Definitionen und Completion sind aktiv.');
+    } catch (e) {
+      const bridge = lspBridgeRef.current;
+      lspBridgeRef.current = null;
+      await bridge?.stop().catch(() => {});
+      setError(e.message || 'Language-Server konnte nicht verbunden werden.');
+    } finally {
+      setLspBusy(false);
+    }
+  }, [lspBusy, selected, stopLanguageServer, value, workspace]);
+
+  useEffect(() => {
+    const bridge = lspBridgeRef.current;
+    if (bridge && selected && workspace) {
+      const nextLanguage = lspLanguageForPath(selected.relativePath);
+      const sameServerFamily = ['javascript', 'typescript'].includes(nextLanguage)
+        ? ['javascript', 'typescript'].includes(bridge.language)
+        : ['c', 'cpp'].includes(nextLanguage)
+          ? ['c', 'cpp'].includes(bridge.language)
+          : nextLanguage === bridge.language;
+      if (!sameServerFamily) {
+        void stopLanguageServer();
+      } else {
+        void bridge.openDocument(selected.relativePath, selected.content)
+          .catch(error => setError(error.message || 'Datei konnte nicht an den Language-Server übergeben werden.'));
+      }
+    }
+  }, [selected?.relativePath, workspace?.id, stopLanguageServer]);
+
+  useEffect(() => () => {
+    const bridge = lspBridgeRef.current;
+    lspBridgeRef.current = null;
+    if (bridge) void bridge.stop();
+  }, [workspace?.id]);
 
   const openFile = useCallback(async (relativePath) => {
     if (!workspace) return;
@@ -497,6 +569,21 @@ export default function CodingView({ health }) {
       setEditingMemoryId('');
     } catch (e) { setError(e.message || 'Projektgedächtnis konnte nicht gespeichert werden.'); }
   }, [editingMemoryId, memoryDraft, workspace]);
+  const saveReviewLearning = useCallback(async (relativePath, issue) => {
+    if (!workspace || !issue || typeof issue.recommendation !== 'string') return;
+    const rule = `Bei Änderungen an ${relativePath}: ${issue.recommendation.trim()} (Erkenntnis aus Review: ${String(issue.description || '').trim()})`.slice(0, 1500);
+    try {
+      const entry = await window.tasse.addMemory(workspace.id, rule, {
+        kind: 'learning',
+        source: 'review',
+        file: relativePath,
+      });
+      setProjectMemory(current => [entry, ...current.filter(item => item.id !== entry.id)]);
+      setNotice('Lernregel wurde dauerhaft für dieses Projekt gespeichert und bei künftigen Coding-Agent-Läufen berücksichtigt.');
+    } catch (e) {
+      setError(e.message || 'Lernregel konnte nicht gespeichert werden.');
+    }
+  }, [workspace]);
   const editProjectMemory = useCallback(item => {
     setEditingMemoryId(item.id);
     setMemoryDraft(item.text);
@@ -590,7 +677,7 @@ export default function CodingView({ health }) {
       {workspace && !simpleMode && <div className="workspace-feature-bar">
         <button className='secondary-button' onClick={scanProject} disabled={scanBusy}><ScanSearch size={13}/>{scanBusy ? 'Scan läuft …' : 'Projekt-Scan'}</button>
         <details className="workspace-tool"><summary><GitBranch size={14}/> Git</summary><div className="workspace-tool-content"><div className="tool-button-row"><button onClick={refreshGit} disabled={toolBusy}>Status</button><button onClick={showGitDiff} disabled={toolBusy}>Diff</button><button onClick={showGitLog} disabled={toolBusy}>Verlauf</button></div>{gitStatus && <pre>{gitStatus.stdout || gitStatus.stderr || 'Git-Status leer.'}</pre>}{gitDiff && <pre>{gitDiff}</pre>}{gitLog && <pre>{gitLog}</pre>}<div className="git-commit-row"><input value={commitMessage} onChange={event => setCommitMessage(event.target.value)} placeholder="Commit-Nachricht" maxLength={120}/><button onClick={createCommit} disabled={toolBusy || !commitMessage.trim()}>Commit erstellen</button></div><small>Commit stagt alle Projektänderungen. Vorherige Bestätigung erforderlich.</small></div></details>
-        <details className="workspace-tool"><summary><Database size={14}/> Projektgedächtnis ({projectMemory.length})</summary><div className="workspace-tool-content"><textarea value={memoryDraft} onChange={event => setMemoryDraft(event.target.value)} placeholder="Projektregel, Architekturhinweis oder wichtige Entscheidung …" rows={2}/><div className="project-memory-editor-actions"><button onClick={saveProjectMemory} disabled={!memoryDraft.trim()}>{editingMemoryId ? 'Änderung speichern' : 'Notiz speichern'}</button>{editingMemoryId && <button className="quiet-button" onClick={cancelProjectMemoryEdit}>Abbrechen</button>}</div>{projectMemory.map(item => <article className="project-memory-item" key={item.id}><span>{item.text}</span><div className="project-memory-actions"><button onClick={() => editProjectMemory(item)} title="Notiz bearbeiten" aria-label="Notiz bearbeiten">✎</button><button onClick={() => deleteProjectMemory(item.id)} title="Notiz löschen" aria-label="Notiz löschen"><Trash2 size={12}/></button></div></article>)}</div></details>
+        <details className="workspace-tool"><summary><Database size={14}/> Projektgedächtnis ({projectMemory.length})</summary><div className="workspace-tool-content"><textarea value={memoryDraft} onChange={event => setMemoryDraft(event.target.value)} placeholder="Projektregel, Architekturhinweis oder wichtige Entscheidung …" rows={2}/><div className="project-memory-editor-actions"><button onClick={saveProjectMemory} disabled={!memoryDraft.trim()}>{editingMemoryId ? 'Änderung speichern' : 'Notiz speichern'}</button>{editingMemoryId && <button className="quiet-button" onClick={cancelProjectMemoryEdit}>Abbrechen</button>}</div>{projectMemory.map(item => <article className="project-memory-item" key={item.id}><span>{item.kind === 'learning' && <b className="memory-kind">Lernregel · </b>}{item.text}</span><div className="project-memory-actions"><button onClick={() => editProjectMemory(item)} title="Notiz bearbeiten" aria-label="Notiz bearbeiten">✎</button><button onClick={() => deleteProjectMemory(item.id)} title="Notiz löschen" aria-label="Notiz löschen"><Trash2 size={12}/></button></div></article>)}</div></details>
         <details className="workspace-tool"><summary><Monitor size={14}/> PC-Agent</summary><div className="workspace-tool-content"><p>Nur fest erlaubte Aktionen. Jede Aktion wird vor dem Start bestätigt.</p><div className="tool-button-row"><button onClick={openProjectOnPc}><FolderOpen size={12}/> Projekt öffnen</button><button onClick={openSelectedOnPc} disabled={!selected}><ExternalLink size={12}/> Datei öffnen</button></div><div className="tool-button-row"><button onClick={() => launchAllowedApp('notepad')}>Editor</button><button onClick={() => launchAllowedApp('calculator')}>Rechner</button></div></div></details>
       </div>}
       {simpleMode && <section className="beginner-coding">
@@ -683,11 +770,22 @@ export default function CodingView({ health }) {
               <div className="file-title"><FileCode2 size={14}/><span>{selected?.relativePath || 'Keine Datei geöffnet'}</span>{dirty && <i className="dirty-dot" title="Ungespeicherte Änderungen"/>}</div>
               <div className="editor-actions">
                 {selected && <span className="editor-language">{languageFor(selected).toUpperCase()}</span>}
+                {selected && lspLanguageForPath(selected.relativePath) !== 'plaintext' && <button className="tool-button" onClick={lspBridgeRef.current?.serverId ? stopLanguageServer : startLanguageServer} disabled={lspBusy}>
+                  <Braces size={12}/>{lspBusy ? 'LSP startet …' : lspBridgeRef.current?.serverId ? 'LSP stoppen' : 'LSP starten'}
+                </button>}
+                {selected && lspLanguageForPath(selected.relativePath) !== 'plaintext' && <span className="editor-language" title="Language-Server-Status">{lspStatus}</span>}
                 {selected && /\.html?$/i.test(selected.relativePath) && <button className="tool-button" onClick={togglePreview}>{preview ? 'Editor' : 'Live-Vorschau'}</button>}
                 <button className="tool-button primary-small" disabled={!dirty || busy} onClick={saveDraft}><Save size={13}/> Vorschlag speichern</button>
               </div>
             </div>
-            {selected ? <div className="monaco-wrap"><Editor height="100%" language={languageFor(selected)} value={value} onChange={next => setValue(next ?? '')} theme="vs-dark" options={{
+            {selected ? <div className="monaco-wrap"><Editor height="100%" language={languageFor(selected)} value={value} onChange={next => {
+              const updated = next ?? '';
+              setValue(updated);
+              const bridge = lspBridgeRef.current;
+              if (bridge?.document?.relativePath === selected.relativePath) {
+                void bridge.changeDocument(updated).catch(error => setError(error.message || 'LSP-Änderung konnte nicht synchronisiert werden.'));
+              }
+            }} onMount={handleEditorMount} theme="vs-dark" options={{
               fontSize: 13, minimap: { enabled: false }, automaticLayout: true, scrollBeyondLastLine: false,
               wordWrap: 'on', tabSize: 2, padding: { top: 16, bottom: 12 }, fontFamily: 'Cascadia Code, Consolas, monospace',
               fontLigatures: true, smoothScrolling: true, cursorSmoothCaretAnimation: 'on', renderLineHighlight: 'gutter',
@@ -763,7 +861,7 @@ export default function CodingView({ health }) {
                     : event.type === 'file_read' ? <div><strong>Datei gelesen</strong><small>{event.relativePath} · {event.bytes.toLocaleString()} Bytes{event.startLine ? ` · Zeilen ${event.startLine}–${event.endLine}/${event.totalLines}` : ''}{event.complete ? ' · vollständig' : ' · Ausschnitt'}</small></div>
                     : event.type === 'token_usage' ? <div><strong>{event.phase || 'Modellaufruf'} · echte Ollama-Messung</strong><small>Prompt: {Number(event.usage?.promptTokens || 0).toLocaleString('de-DE')} · Ausgabe: {Number(event.usage?.outputTokens || 0).toLocaleString('de-DE')} · Tempo: {event.usage?.outputTokensPerSecond == null ? '–' : Number(event.usage.outputTokensPerSecond).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Token/s'}</small></div>
                     : event.type === 'proposal' ? <div><strong>Änderung vorgeschlagen</strong><small>{event.proposal.relativePath}{event.review?.status ? ` · Review: ${event.review.status}` : ''}</small></div>
-                    : event.type === 'self_review' ? <div><strong>Unabhängiger Code-Review · {({ pass: 'bestanden', revise: 'Korrektur nötig', uncertain: 'unsicher', unavailable: 'nicht verfügbar', needs_manual_review: 'manuelle Prüfung nötig' })[event.status] || event.status}</strong><p>{event.relativePath}: {event.summary}</p>{event.issues?.map((issue, issueIndex) => <small key={issueIndex}>[{issue.severity}] {issue.description} – {issue.recommendation}</small>)}</div>
+                    : event.type === 'self_review' ? <div><strong>Unabhängiger Code-Review · {({ pass: 'bestanden', revise: 'Korrektur nötig', uncertain: 'unsicher', unavailable: 'nicht verfügbar', needs_manual_review: 'manuelle Prüfung nötig' })[event.status] || event.status}</strong><p>{event.relativePath}: {event.summary}</p>{event.issues?.map((issue, issueIndex) => <div className="review-learning-row" key={issueIndex}><small>[{issue.severity}] {issue.description} – {issue.recommendation}</small><button className="quiet-button" onClick={() => saveReviewLearning(event.relativePath, issue)} disabled={!workspace || busy}>Als Lernregel merken</button></div>)}</div>
                     : event.type === 'terminal_started' ? <div><strong>Automatischer Test-/Build-Lauf</strong><code>{event.command}</code><small>{event.cwdRelativePath} · feste Befehlsfreigabe · 5-Minuten-Zeitlimit</small></div>
                     : event.type === 'terminal_result' ? <div><strong>{event.command} · {event.exitCode === 0 ? 'bestanden' : 'Fehler'}</strong><small>Exit-Code: {event.exitCode ?? 'unbekannt'}{event.timedOut ? ' · Zeitlimit erreicht' : ''}</small><pre className="auto-terminal-output">{(String(event.stdout || '') + '\n' + String(event.stderr || '')).slice(-6000)}</pre></div>
                     : event.type === 'terminal_proposal' ? <div><strong>Terminal-Vorschlag</strong><code>{event.proposal.command}</code><div className="terminal-actions"><button onClick={() => runTerminal(event.proposal)} disabled={busy}><Play size={12}/> Einzeln bestätigen</button><button onClick={() => discardTerminal(event.proposal)} disabled={busy}>Verwerfen</button></div></div>

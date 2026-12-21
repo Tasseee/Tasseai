@@ -276,8 +276,8 @@ export class MonacoLspClient {
           if (!result?.contents) return null;
           const values = Array.isArray(result.contents) ? result.contents : [result.contents];
           const contents = values.map(item => typeof item === 'string' ? item
-            : typeof item?.value === 'string' ? item.value
-              : item?.language && typeof item.value === 'string' ? '\`\`\`' + item.language + '\\n' + item.value + '\\n\`\`\`'
+            : item?.language && typeof item.value === 'string' ? '```' + item.language + '\\n' + item.value + '\\n```'
+              : typeof item?.value === 'string' ? item.value
                 : '').filter(Boolean).map(value => ({ value }));
           return contents.length ? { contents, range: result.range ? toMonacoRange(result.range, monaco) : undefined } : null;
         } catch {
@@ -293,7 +293,7 @@ export class MonacoLspClient {
     const root = new URL(this.rootUri);
     if (parsed.protocol !== 'file:' || !parsed.pathname.startsWith(root.pathname)) return false;
     const relativePath = decodeURIComponent(parsed.pathname.slice(root.pathname.length)).replace(/\\/g, '/');
-    if (!relativePath || relativePath.includes('..')) return false;
+    if (!relativePath || relativePath.split('/').some(part => part === '..' || part === '.')) return false;
     let existing = this.monaco.editor.getModel(this.monaco.Uri.parse(uri));
     if (existing) return existing;
     try {
@@ -321,7 +321,7 @@ export class MonacoLspClient {
     await this.notify('textDocument/didOpen', {
       textDocument: {
         uri,
-        languageId: this.language,
+        languageId: languageForPath(relativePath),
         version: this.version,
         text: this.document.text,
       },

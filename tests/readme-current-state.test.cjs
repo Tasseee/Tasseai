@@ -21,6 +21,19 @@ test('README describes adaptive agent reasoning and isolated planning specialist
   assert.match(readme, /lokale Ollama-Modell/);
 });
 
+test('README documents confirmed project learning and the real optional LSP integration', () => {
+  assert.match(readme, /Bestätigtes Projektlernen/);
+  assert.match(readme, /erst nach deinem Klick/);
+  assert.match(readme, /Echte LSP-Anbindung/);
+  assert.match(readme, /JSON-RPC\/stdio/);
+  assert.match(readme, /automatische Workspace-Edits werden abgelehnt/);
+});
+
+test('README explains heuristic symbol navigation without claiming full LSP support', () => {
+  assert.match(readme, /Symboldefinitionen und Verwendungsstellen/);
+  assert.match(readme, /ersetzen keinen vollwertigen Sprachserver/);
+});
+
 test('README describes the current local artefact and Office export workspace', () => {
   assert.match(readme, /Artefaktbereich speichert Chat-Antworten/);
   assert.match(readme, /DOCX-, PDF-, PPTX- und XLSX-Dateien werden lokal erzeugt/);

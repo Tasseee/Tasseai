@@ -565,3 +565,20 @@ test('balanced tasks keep review overhead low and use one reviewer context', asy
   assert.equal(calls, 1);
   assert.equal(result.status, 'pass');
 });
+
+test('agent accepts only a plain identifier for symbol navigation', () => {
+  assert.deepEqual(parseAction(JSON.stringify({ tool: 'search_symbols', symbol: 'refreshSessionToken' })), {
+    tool: 'search_symbols', symbol: 'refreshSessionToken',
+  });
+  assert.throws(() => parseAction(JSON.stringify({ tool: 'search_symbols', symbol: 'refresh(); rm' })));
+  assert.throws(() => parseAction(JSON.stringify({ tool: 'search_symbols', symbol: 'x'.repeat(121) })));
+});
+
+test('Monaco LSP bridge is explicitly connectable from the Coding Studio', () => {
+  const fs = require('node:fs');
+  const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'src', 'views', 'CodingView.jsx'), 'utf8');
+  assert.match(source, /MonacoLspClient/);
+  assert.match(source, /startLanguageServer/);
+  assert.match(source, /stopLanguageServer/);
+  assert.match(source, /onMount={handleEditorMount}/);
+});
