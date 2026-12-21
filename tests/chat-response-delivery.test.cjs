@@ -78,7 +78,7 @@ test('tool-planning text stays hidden and only the final tool-assisted answer is
   assert.deepEqual(deltas, ['Das ist die fertige Antwort.']);
 });
 
-test('a failed or cancelled stream never reveals a partial response', async () => {
+test('a failed stream never reveals a partial response', async () => {
   const service = Object.create(OllamaService.prototype);
   service.request = async () => mockResponse([
     { message: { content: 'Unvollständig' }, done: false },
@@ -90,6 +90,34 @@ test('a failed or cancelled stream never reveals a partial response', async () =
     { model: 'qwen3:4b', mode: 'fast', thinking: false, contextLength: 8192, maxTokens: 512 },
     delta => deltas.push(delta),
   ), /Testfehler/);
+  assert.deepEqual(deltas, []);
+});
+
+
+test('cancelling while a response is buffered discards the partial text', async () => {
+  const service = Object.create(OllamaService.prototype);
+  const controller = new AbortController();
+  service.request = async (_endpoint, _body, signal) => ({
+    body: new ReadableStream({
+      start(streamController) {
+        streamController.enqueue(encoder.encode(JSON.stringify({
+          message: { content: 'Noch nicht vollständig' }, done: false,
+        }) + '\\n'));
+        signal.addEventListener('abort', () => {
+          streamController.error(new DOMException('Abgebrochen', 'AbortError'));
+        }, { once: true });
+      },
+    }),
+  });
+  const deltas = [];
+  const operation = service.chat(
+    [{ role: 'user', content: 'Test' }],
+    { model: 'qwen3:4b', mode: 'fast', thinking: false, contextLength: 8192, maxTokens: 512 },
+    delta => deltas.push(delta),
+    controller.signal,
+  );
+  setTimeout(() => controller.abort(), 20);
+  await assert.rejects(operation, /Abgebrochen|AbortError/);
   assert.deepEqual(deltas, []);
 });
 
