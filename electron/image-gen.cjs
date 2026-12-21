@@ -31,7 +31,6 @@ function validateImageRequest(raw) {
     width,
     height,
     steps: clampInteger(raw.steps, 1, 60, 25),
-    steps: clampInteger(raw.steps, 1, 60, 25),
     seed: clampInteger(raw.seed, -1, 2147483647, -1),
     cfgScale: clampInteger(raw.cfgScale, 1, 20, 7),
     negativePrompt: typeof raw.negativePrompt === 'string' ? raw.negativePrompt.trim().slice(0, 1000) : '',
