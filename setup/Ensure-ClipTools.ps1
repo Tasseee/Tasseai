@@ -1,7 +1,7 @@
 # Tasse AI – automatische lokale Clip-Werkzeuge
 # Hash-verified downloads from the official FFmpeg, whisper.cpp and Hugging Face releases.
 $ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
+$ProgressPreference = 'Continue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Automatische Clip-Einrichtung ist nur für Windows vorgesehen.' }
 if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Automatische Clip-Einrichtung benötigt Windows x64.' }
