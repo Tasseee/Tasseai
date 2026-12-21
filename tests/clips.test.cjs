@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const {
-  parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
+  ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
   visualSampleInterval, recommendVisualFrameBudget, createVisualCandidates, sampleTranscriptForContext, snapClipToSpeech, selectDiverseCandidates, applyRankingFactors, buildSubtitleFilter, buildVerticalFilter, wrapSubtitleBlocks, buildTikTokPostGuide,
   createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, clipSrtWithCuts, buildKaraokeAss, parseSceneChanges,
   scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave
