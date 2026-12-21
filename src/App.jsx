@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { markFirstRunComplete, normalizeHealthSnapshot, readLastPage, shouldShowFirstRun } from './utils/app-state.mjs';
-import { Activity, Coffee, Files, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
+import { Activity, Clapperboard, Code2, Coffee, Files, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
 import ChatView from './views/ChatView.jsx';
 import CodingView from './views/CodingView.jsx';
 import ClipStudioView from './views/ClipStudioView.jsx';
@@ -11,11 +11,29 @@ import CommandPalette from './components/CommandPalette.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import IntroSplash from './components/IntroSplash.jsx';
 
-const NAV_ITEMS = [
-  { id: 'chat', label: 'Chat', description: 'Alle Aufgaben in einem Chat', icon: MessageSquare },
-  { id: 'artifacts', label: 'Artefakte', description: 'Entwürfe & Exporte', icon: Files },
-  { id: 'settings', label: 'Einstellungen', description: 'Modelle & System', icon: Settings },
+const NAV_GROUPS = [
+  {
+    label: 'ARBEITEN',
+    items: [
+      { id: 'chat', label: 'Chat', description: 'Fragen, Recherche und Dateien', icon: MessageSquare },
+      { id: 'coding', label: 'Coding Studio', description: 'Projekte bearbeiten und testen', icon: Code2 },
+      { id: 'clips', label: 'Clip Studio', description: 'Videos analysieren und schneiden', icon: Clapperboard },
+    ],
+  },
+  {
+    label: 'DATEIEN',
+    items: [
+      { id: 'artifacts', label: 'Artefakte', description: 'Entwürfe, Dokumente und Exporte', icon: Files },
+    ],
+  },
+  {
+    label: 'SYSTEM',
+    items: [
+      { id: 'settings', label: 'Einstellungen', description: 'Modelle, Leistung und Hardware', icon: Settings },
+    ],
+  },
 ];
+const NAV_ITEMS = NAV_GROUPS.flatMap(group => group.items);
 
 function getBrowserStorage() {
   try { return window.localStorage; }
@@ -115,17 +133,31 @@ export default function App() {
         </div>
 
         <div className="sidebar-nav-heading"><div className="sidebar-label">DEIN ARBEITSBEREICH</div><button className="command-trigger" type="button" onClick={() => setCommandOpen(true)} title="Schnellnavigation · Strg+Umschalt+P" aria-label="Schnellnavigation öffnen"><Search size={14}/></button></div>
-        <nav className="main-nav" aria-label="Hauptnavigation">
-          {NAV_ITEMS.map(item => {
-            const Icon = item.icon;
-            return (
-              <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => setPage(item.id)} aria-current={page === item.id ? 'page' : undefined}>
-                <span className="nav-icon"><Icon size={17}/></span>
-                <span className="nav-copy"><strong>{item.label}</strong><small>{item.description}</small></span>
-                {page === item.id && <span className="nav-active-dot"/>}
-              </button>
-            );
-          })}
+        <nav className="sidebar-navigation" aria-label="Hauptnavigation">
+          {NAV_GROUPS.map(group => (
+            <section className="nav-section" key={group.label} aria-label={group.label}>
+              <div className="nav-section-label">{group.label}</div>
+              <div className="main-nav">
+                {group.items.map(item => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      title={item.description}
+                      className={page === item.id ? 'active' : ''}
+                      onClick={() => setPage(item.id)}
+                      aria-current={page === item.id ? 'page' : undefined}
+                    >
+                      <span className="nav-icon"><Icon size={17}/></span>
+                      <span className="nav-copy"><strong>{item.label}</strong><small>{item.description}</small></span>
+                      {page === item.id && <span className="nav-active-dot"/>}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </nav>
 
         <div className="sidebar-spacer"/>
@@ -147,14 +179,14 @@ export default function App() {
         </button>
         <div className="sidebar-footer">
           <div className="user-avatar">T</div>
-          <div><strong>Tasse AI</strong><small>Version 0.5.1 Alpha Preview · Local-first</small></div>
+          <div><strong>Tasse AI</strong><small>Version 0.5.2 · Lokal auf deinem PC</small></div>
           <span className="local-only-tag">LOCAL</span>
         </div>
       </aside>
 
       <main className="app-main">
         <div style={{ display: page === 'chat' ? 'contents' : 'none' }} aria-hidden={page !== 'chat'}>
-          <ErrorBoundary><ChatView health={health} onOpenSettings={() => setPage('settings')} onOpenClips={() => setPage('settings')}/></ErrorBoundary>
+          <ErrorBoundary><ChatView health={health} onOpenSettings={() => setPage('settings')} onOpenClips={() => setPage('clips')}/></ErrorBoundary>
         </div>
         <div style={{ display: page === 'coding' ? 'contents' : 'none' }} aria-hidden={page !== 'coding'}>
           <ErrorBoundary><CodingView health={health}/></ErrorBoundary>
