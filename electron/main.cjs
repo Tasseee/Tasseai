@@ -151,7 +151,7 @@ function registerIpc() {
   previewService = new PreviewService(workspaces);
   hardwareService = new HardwareService();
   modelManager = new ModelManagerService();
-  clipStudio = new ClipStudioService(app.getPath('userData'), ollama);
+  clipStudio = new ClipStudioService(app.getPath('userData'), ollama, hardwareService);
   imageGen = new ImageGenService();
   youtApi = new YoutApiClient({
     userData: app.getPath('userData'),
