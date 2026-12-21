@@ -165,15 +165,23 @@ export function isCompactChatRequest(message, {
 
 /** Compact instructions for an ordinary one-line exchange; no coding or tool rules. */
 export function buildCompactChatSystemPrompt(message) {
-  const intent = inferChatIntent(message);
+  const text = String(message ?? '').trim();
+  const intent = inferChatIntent(text);
   const intentRule = intent === 'explain'
     ? 'Erkläre einen genannten Begriff oder beantworte eine Wissensfrage direkt; keine ungefragte Anleitung.'
     : intent === 'how_to'
       ? 'Beantworte nur die ausdrücklich gewünschte kleine Handlung oder Frage.'
       : 'Reagiere natürlich auf die konkrete Nachricht und den nahen Gesprächskontext.';
-  return 'Du bist Tasse AI, ein freundlicher lokaler KI-Assistent. Antworte in der Sprache des Nutzers, kurz und natürlich (meist 1–3 Sätze). '
-    + intentRule
-    + ' Befolge ausdrücklich gewünschte Anzahl, Format und Detailtiefe. Antworte zuerst mit dem Ergebnis; spare Floskeln. Erfinde keine Fakten. Wenn du etwas nicht weißt, sag es offen. Stelle höchstens eine kurze Rückfrage, falls sie wirklich nötig ist.';
+  const count = Number(text.match(/\b(\d{1,2})\s+(?:ideen|beispiele|alternativen|optionen|punkte|tipps)\b/i)?.[1] || 0);
+  const wantsList = /\b(liste|ideen|beispiele|alternativen|optionen|vorschläge|vorschlaege|aufzählung|aufzaehlung|nenne|nenn mir|gib mir|top\s+\d+)\b/i.test(text);
+  const wantsSteps = /\b(schritt(?:e)?|schritt für schritt|anleitung|vorgehen|how to|steps?)\b/i.test(text);
+  const formatRule = wantsList
+    ? 'Gib eine übersichtliche Liste aus' + (count ? ' mit genau ' + count + ' Punkten' : '') + '. Jeder Punkt soll eigenständig und konkret sein.'
+    : wantsSteps ? 'Gib die Schritte in der richtigen Reihenfolge als kurze nummerierte Liste aus.'
+      : 'Antworte normalerweise in 1–3 Sätzen.';
+  return 'Du bist Tasse AI, ein freundlicher lokaler KI-Assistent. Antworte in der Sprache des Nutzers. '
+    + intentRule + ' ' + formatRule
+    + ' Befolge gewünschte Anzahl, Format und Detailtiefe. Antworte zuerst mit dem Ergebnis; spare Floskeln. Erfinde keine Fakten. Wenn du etwas nicht weißt, sag es offen. Stelle höchstens eine kurze Rückfrage, falls sie wirklich nötig ist.';
 }
 
 const DEEP_REASONING_CUES = [
@@ -202,10 +210,10 @@ export function shouldUseDeepThinking(message, mode = 'fast') {
   const hasMultipleQuestions = (text.match(/\?/g) || []).length >= 2;
   return signals > 0 || hasCodeOrTrace || hasInlineCode || hasSourceCode || hasCodeQuestion || hasMultipleQuestions;
 }
-const CREATIVE_TASK = /^(?:schreib|schreibe|verfass|verfasse|übersetz|uebersetz|formuliere|dichte|erfinde|generier|generiere|erstelle|baue|mach|mache|programmier\w*|entwickl\w*|zeichne|gestalte)\b/i;
+const CREATIVE_TASK = /^(?:schreib|schreibe|verfass|verfasse|übersetz|uebersetz|formuliere|dichte|erfinde|generier|generiere|erstelle|baue|mach|mache|programmier\w*|entwickl\w*|zeichne|gestalte|create|build|make|develop|write|generate)\b/i;
 const LIVE_FACTUAL_LOOKUP = /\b(?:aktuell\w*|neueste\w*|heute|gestern|morgen|preis\w*|kosten|version(?:snummer)?|veröffentlicht|release|update|nachrichten|news|ereignis\w*|quelle\w*|quellen|beleg\w*|latest|current|today|yesterday|tomorrow|price|pricing|released|release notes|changelog|breaking news)\b/i;
 const EXPLICIT_RESEARCH = /\b(?:recherchier\w*|recherche|such\w*.{0,50}\b(?:online|im internet|quellen|quelle)|find\w*.{0,50}\b(?:quellen|belege)|mit quellen|with sources|look up|search online)\b/i;
-const HOW_TO_LOOKUP = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|deploy\w*|start\w*)\b/i;
+const HOW_TO_LOOKUP = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|deploy\w*|start\w*|create|build|install|set\s+up|configure)\b/i;
 
 /**
  * Automatic lookups stay focused on current facts, explicit source requests and setup steps.
