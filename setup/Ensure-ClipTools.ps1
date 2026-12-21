@@ -1,4 +1,4 @@
-# Tasse AI – automatische lokale Clip-Werkzeuge
+﻿# Tasse AI – automatische lokale Clip-Werkzeuge
 # Hash-verified downloads from the official FFmpeg, whisper.cpp and Hugging Face releases.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'Continue'
