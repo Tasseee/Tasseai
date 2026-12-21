@@ -50,7 +50,9 @@ export function selectContextWindow(messages, contextLength = 4096) {
     const goal = sentenceSnippets(firstGoal.content, 'user', 360);
     if (goal.length) summaryLines.push('Ursprüngliches Nutzerziel: ' + goal[0]);
   }
-  for (const message of older) {
+  // Keep the most recent prior decisions and clarifications as well as the
+  // original goal. Older details are less useful once the active window moves on.
+  for (const message of older.slice(-12)) {
     if (message === firstGoal || !['user', 'assistant'].includes(message.role)) continue;
     const snippets = sentenceSnippets(message.content, message.role, 210);
     if (snippets.length) summaryLines.push((message.role === 'user' ? 'Nutzer' : 'Tasse AI') + ': ' + snippets[0]);

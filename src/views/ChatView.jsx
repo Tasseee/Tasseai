@@ -8,7 +8,7 @@ import {
 import Markdown from '../components/Markdown.jsx';
 import { createAssistantFilePayload, createCodeFilePayload } from '../utils/artifact-content.mjs';
 import { ARTIFACTS_CHANGED_EVENT, createArtifact } from '../utils/artifacts-store.mjs';
-import { buildChatIntentGuidance, getInstantChatReply, shouldAutoResearch, shouldPreferPcTools } from '../utils/chat-intent.mjs';
+import { buildChatIntentGuidance, getInstantChatReply, shouldAutoResearch, shouldPreferPcTools, shouldUseDeepThinking } from '../utils/chat-intent.mjs';
 import { selectContextWindow } from '../utils/context-window.mjs';
 import { resolveChatInference } from '../utils/inference-performance.mjs';
 import { extractSupportedClipLink, shouldStartClipWorkflow } from '../utils/video-link.mjs';
@@ -803,7 +803,12 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     const taskEpoch = chatEpochRef.current;
     const pcActionsRequested = pcMode || shouldPreferPcTools(prompt);
     const autoResearch = mode !== 'research' && shouldAutoResearch(prompt) && !pcActionsRequested;
-    setError(''); setResearchStatus(chatWorkspace?.id ? 'Durchsuche das geöffnete Projekt …' : autoResearch ? 'Ich prüfe deine Frage im Internet …' : ''); setResearchSources([]); setInput(''); setBusy(true); pending.current = true; activeId.current = null;
+    const autoThinking = shouldUseDeepThinking(prompt, mode);
+    const reasoningMode = autoThinking ? 'think' : mode;
+    const reasoningStatus = autoResearch
+      ? 'Ich prüfe deine Frage im Internet …'
+      : autoThinking ? 'Ich prüfe die Aufgabe gründlicher …' : '';
+    setError(''); setResearchStatus(chatWorkspace?.id ? 'Durchsuche das geöffnete Projekt …' : reasoningStatus); setResearchSources([]); setInput(''); setBusy(true); pending.current = true; activeId.current = null;
     const attachmentMetadata = chatAttachments.map(item => ({
       id: item.id, name: item.name, size: item.size, kind: item.kind, note: item.note || '',
     }));
@@ -836,7 +841,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         savedMemory = Array.isArray(globalNotes) ? globalNotes : memory;
       }
       if (taskEpoch !== chatEpochRef.current) return;
-      setResearchStatus(autoResearch ? 'Ich prüfe deine Frage im Internet …' : '');
+      setResearchStatus(reasoningStatus);
       const memoryLines = [
         ...savedMemory.map(item => 'Global: ' + String(item.text || '').slice(0, 1500)),
         ...savedProjectMemory.map(item => 'Projekt ' + chatWorkspace.displayName + ': ' + String(item.text || '').slice(0, 1500)),
@@ -872,7 +877,10 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
           ...(imageAttachments.length ? { images: imageAttachments.map(item => item.base64) } : {}),
         };
       }
-      const baseSystemPrompt = systemPrompt(mode, buildChatIntentGuidance(prompt));
+      const reasoningGuidance = autoThinking
+        ? '\n\nAUTOMATISCHER GRÜNDLICHER MODUS: Die Anfrage enthält mehrere Abhängigkeiten oder verlangt Analyse. Prüfe Annahmen, mögliche Gegenbeispiele und die Vollständigkeit sorgfältig. Gib nur eine knappe nachvollziehbare Begründung und das Ergebnis aus, keine internen Gedankenschritte.'
+        : '';
+      const baseSystemPrompt = systemPrompt(mode, buildChatIntentGuidance(prompt) + reasoningGuidance);
       const requestMessages = [
         {
           role: 'system',
@@ -892,7 +900,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       const maximumTokens = Number(localStorage.getItem('tasse.maxTokens') || 8192);
       const tokenPlan = planChatTokenBudget({
         prompt,
-        mode,
+        mode: reasoningMode,
         maximum: maximumTokens,
         contextLength,
         messages: requestMessages,
@@ -906,11 +914,11 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
         utilizationPercent: tokenPlan.utilizationPercent,
         trimmed: tokenPlan.trimmed,
         droppedMessages: tokenPlan.droppedMessages,
-        reason: tokenPlan.reason,
+        reason: tokenPlan.reason + (autoThinking ? ' · automatisch gründlicher Modus' : ''),
         estimated: true,
       };
       setMessages(old => old.map(message => message.id === assistant.id ? { ...message, tokenPlan: tokenPlanSummary } : message));
-      const result = await window.tasse.startChat({ model: requestModel, mode, contextLength, thinking: mode !== 'fast', maxTokens: tokenPlan.outputTokens, messages: tokenPlan.messages, autoResearch, pcActionsRequested });
+      const result = await window.tasse.startChat({ model: requestModel, mode, contextLength, thinking: mode !== 'fast' || autoThinking, maxTokens: tokenPlan.outputTokens, messages: tokenPlan.messages, autoResearch, pcActionsRequested });
       if (taskEpoch !== chatEpochRef.current) { void window.tasse.cancelChat(result.id).catch(() => {}); return; }
       if (doneEarly.current.has(result.id)) { doneEarly.current.delete(result.id); pending.current = false; activeId.current = null; }
       else { activeId.current = result.id; pending.current = false; }

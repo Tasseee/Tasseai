@@ -53,3 +53,22 @@ test('high context settings retain substantially more recent conversation conten
   const size = value => value.reduce((sum, item) => sum + item.content.length, 0);
   assert.ok(size(upgraded) > size(modest) * 2);
 });
+
+
+test('old-context summary keeps the latest decisions instead of only the oldest turns', async () => {
+  const { selectContextWindow } = await import('../src/utils/context-window.mjs');
+  const messages = [
+    { role: 'user', content: 'Ursprüngliches Ziel: Baue ein Dashboard mit Benutzerkonten.' },
+    ...Array.from({ length: 24 }, (_, index) => ({
+      role: index % 2 ? 'assistant' : 'user',
+      content: 'Früherer Abschnitt ' + index + '. ' + 'Hintergrunddetails und alte Diskussion. '.repeat(24),
+    })),
+    { role: 'user', content: 'Zuletzt vereinbart: Die bestehende REST-API muss kompatibel bleiben.' },
+    { role: 'assistant', content: 'Wir behalten die vorhandenen Endpunkte und ergänzen nur optionale Felder.' },
+    { role: 'user', content: 'Prüfe jetzt die Tests.' },
+  ];
+  const selected = selectContextWindow(messages, 4096);
+  assert.match(selected[0].content, /Ursprüngliches Ziel: Baue ein Dashboard/);
+  assert.match(selected[0].content, /REST-API muss kompatibel bleiben/);
+  assert.match(selected[0].content, /vorhandenen Endpunkte/);
+});

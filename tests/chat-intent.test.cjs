@@ -109,3 +109,18 @@ test('standalone greetings receive an instant local response without invoking Ol
   assert.match(chat, /getInstantChatReply\(prompt\)/);
   assert.match(chat, /saveConversation\(\{[\s\S]*messages: stripTransientMessages\(next\)/);
 });
+
+
+test('complex fast-mode prompts automatically request native reasoning while simple chats stay fast', async () => {
+  const moduleUrl = pathToFileURL(path.join(root, 'src', 'utils', 'chat-intent.mjs')).href;
+  const { shouldUseDeepThinking } = await import(moduleUrl);
+  assert.equal(shouldUseDeepThinking('Hi'), false);
+  assert.equal(shouldUseDeepThinking('Was ist HTML?'), false);
+  assert.equal(shouldUseDeepThinking('Vergleiche React und Vue mit Vor- und Nachteilen.'), true);
+  assert.equal(shouldUseDeepThinking('Warum funktioniert mein Code nicht?'), true);
+  assert.equal(shouldUseDeepThinking('Erkläre die Architektur Schritt für Schritt.'), true);
+  assert.equal(shouldUseDeepThinking('Vergleiche zwei Ansätze.', 'think'), false, 'explicit modes already control reasoning');
+  const chat = fs.readFileSync(path.join(root, 'src', 'views', 'ChatView.jsx'), 'utf8');
+  assert.match(chat, /thinking: mode !== 'fast' \|\| autoThinking/);
+  assert.match(chat, /mode: reasoningMode/);
+});

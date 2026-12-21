@@ -64,6 +64,29 @@ export function getInstantChatReply(message) {
   if (/^servus/i.test(text)) return 'Servus! Was möchtest du machen?';
   return 'Hey! Was möchtest du machen?';
 }
+
+const DEEP_REASONING_CUES = [
+  /\b(?:analysier\w*|vergleiche|gegenüberstell\w*|gegenueberstell\w*|bewert\w*|untersuch\w*|begründe\w*|begruende\w*|herleit\w*|berechne\w*|beweise\w*|debugg\w*|fehlersuche|code.?review|refactor\w*|architektur|trade.?offs?|vor.? und nachteile|risikoanalyse|strategie)\b/i,
+  /\b(?:schritt für schritt|schrittweise|mehrstufig|mehrere bedingungen|zuerst.{0,80}danach|erst.{0,80}anschließend|erst.{0,80}anschliessend)\b/i,
+  /\b(?:funktioniert|klappt|startet|lädt|laedt).{0,80}\b(?:nicht|fehler|bug|absturz|crash|langsam)\b|\b(?:fehler|bug|absturz|crash|performanceproblem)\b/i,
+  /\b(?:ausführlich|detailliert|gründlich|gruendlich|vollständig erklären|vollstaendig erklaeren|mit belegen|mit quellen vergleichen)\b/i,
+];
+
+/**
+ * Enables native model reasoning for demanding requests even when the user
+ * keeps the default fast mode. Simple messages stay on the low-latency path.
+ */
+export function shouldUseDeepThinking(message, mode = 'fast') {
+  if (mode !== 'fast') return false;
+  const text = String(message ?? '').trim();
+  if (!text) return false;
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (text.length >= 420 || words >= 65) return true;
+  const signals = DEEP_REASONING_CUES.filter(pattern => pattern.test(text)).length;
+  const hasCodeOrTrace = /\x60{3}|\b(?:stack trace|traceback|exception|err_[a-z0-9_]+| at [\w./\\-]+:\d+)\b/i.test(text);
+  const hasMultipleQuestions = (text.match(/\?/g) || []).length >= 2;
+  return signals > 0 || hasCodeOrTrace || hasMultipleQuestions;
+}
 const CREATIVE_TASK = /^(?:schreib|schreibe|verfass|verfasse|übersetz|uebersetz|formuliere|dichte|erfinde|generier|generiere|erstelle|baue|mach|mache|programmier\w*|entwickl\w*|zeichne|gestalte)\b/i;
 const FACTUAL_LOOKUP = /\b(?:aktuell|neueste|neuesten|heute|gestern|morgen|preis|preise|kosten|version|veröffentlicht|release|update|nachrichten|news|ereignis|ereignisse|wer ist|was ist|was sind|was bedeutet|was heißt|was heisst|wie funktioniert|wie läuft|wie laeuft|wo finde|wann kommt|wann erscheint|warum|weshalb|wieso|quelle|quellen|definition|bedeutung|erkläre|erklaere|erklär|erklaer|beschreibe)\b/i;
 const HOW_TO_LOOKUP = /\b(?:erstell\w*|bau\w*|installier\w*|einricht\w*|konfigurier\w*|host\w*|deploy\w*|start\w*)\b/i;
