@@ -51,3 +51,24 @@ test('Ollama setup compares numeric versions and selects the newest discovered b
   assert.match(setup, /\$latestVersionParsed -gt \$currentVersionParsed/);
   assert.doesNotMatch(setup, /\$currentVersion -ne \$latest\.Version/);
 });
+
+test('Windows setup presents a structured startup dashboard and live download progress', () => {
+  const launcher = fs.readFileSync(path.join(__dirname, '..', 'Start-TasseAI.cmd'), 'utf8');
+  assert.match(launcher, /LOCAL AI WORKSTATION/);
+  assert.match(launcher, /FIRST-RUN SETUP/);
+  assert.match(setup, /function Write-TasseHeader/);
+  assert.match(setup, /PHASE \{0:00\}/);
+  assert.match(setup, /function Invoke-TasseDownload/);
+  assert.match(setup, /Write-Progress -Id 2/);
+  assert.match(setup, /SHA-256-Prüfungen/);
+});
+
+test('all first-run runtime and clip downloads show transfer progress before hash verification', () => {
+  const clips = fs.readFileSync(path.join(__dirname, '..', 'setup', 'Ensure-ClipTools.ps1'), 'utf8');
+  assert.match(setup, /Invoke-TasseDownload -Uri \$NodeZipUrl/);
+  assert.match(setup, /Invoke-TasseDownload -Uri \$downloadUrl/);
+  assert.match(clips, /function Invoke-ClipDownload/);
+  assert.match(clips, /Write-Progress -Id 3/);
+  assert.match(clips, /Invoke-ClipDownload -Url \$Url/);
+  assert.match(clips, /Test-Hash \$Destination \$ExpectedSha/);
+});
