@@ -30,6 +30,11 @@ const FAST_FALLBACK_PRIORITY = [
   'qwen3:4b', 'llama3.2:3b', 'qwen3:1.7b', 'qwen2.5-coder:3b',
 ];
 
+function finiteNonNegative(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
 function finitePositive(value) {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : null;
@@ -52,11 +57,11 @@ export function estimateModelMemoryGiB(model) {
  */
 export function estimateAvailableModelMemoryGiB(hardware) {
   if (!hardware || typeof hardware !== 'object') return null;
-  const ramFree = finitePositive(hardware.ramFreeGiB)
+  const ramFree = finiteNonNegative(hardware.ramFreeGiB)
     ?? (finitePositive(hardware.ramGiB) ? hardware.ramGiB * 0.7 : null);
   const gpus = Array.isArray(hardware.gpus) ? hardware.gpus : [];
   const gpuFreeValues = gpus
-    .map(gpu => finitePositive(gpu?.vramFreeGiB) ?? (finitePositive(gpu?.vramGiB) ? gpu.vramGiB * 0.8 : null))
+    .map(gpu => finiteNonNegative(gpu?.vramFreeGiB) ?? (finitePositive(gpu?.vramGiB) ? gpu.vramGiB * 0.8 : null))
     .filter(value => value !== null);
   const gpuFree = gpuFreeValues.reduce((sum, value) => sum + value, 0);
   if (ramFree === null && gpuFreeValues.length === 0) return null;
