@@ -113,3 +113,12 @@ test('bug fixes and code improvements are routed to the existing coding workspac
   assert.equal(shouldAutoCreateWorkspace('Behebe den Fehler in meinem Code.'), false);
   assert.equal(shouldAutoCreateWorkspace('Verbessere den Code in meinem Projekt.'), false);
 });
+
+ 
+test('how-to questions do not start a file-changing coding agent', () => {
+  assert.equal(shouldStartCodingTask('How do I build a small website?', 'fast'), false);
+  assert.equal(shouldStartCodingTask('Wie erstelle ich eine Website?', 'fast'), false);
+  assert.equal(shouldStartCodingTask('How can I fix this bug?', 'coding'), false);
+  assert.equal(shouldStartCodingTask('Build a small website', 'fast'), true);
+  assert.equal(shouldStartCodingTask('Erstelle eine Website', 'fast'), true);
+});
