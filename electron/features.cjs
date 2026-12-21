@@ -311,6 +311,7 @@ class PcActionService {
   }
   launch(appId) {
     if (appId === 'norisk') return this.launchNoRisk();
+    if (appId === 'firefox') return this.launchFirefox();
     const entry = ALLOWED_APPS[appId];
     if (!entry) throw new Error('Diese Anwendung ist nicht freigegeben.');
     return new Promise((resolve, reject) => {
@@ -319,6 +320,36 @@ class PcActionService {
       child.once('spawn', () => {
         child.unref();
         resolve({ launched: true, app: appId });
+      });
+    });
+  }
+  async launchFirefox() {
+    const candidates = process.platform === 'win32'
+      ? [
+          process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, 'Mozilla Firefox', 'firefox.exe'),
+          process.env['PROGRAMFILES(X86)'] && path.join(process.env['PROGRAMFILES(X86)'], 'Mozilla Firefox', 'firefox.exe'),
+          process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Mozilla Firefox', 'firefox.exe'),
+          'C:\\Program Files\\Mozilla Firefox\\firefox.exe',
+          'C:\\Program Files (x86)\\Mozilla Firefox\\firefox.exe',
+        ].filter(Boolean)
+      : ['firefox'];
+    let executable = process.platform === 'win32' ? null : 'firefox';
+    for (const candidate of candidates) {
+      try {
+        const metadata = await fs.lstat(candidate);
+        if (metadata.isFile() && !metadata.isSymbolicLink()) {
+          executable = await fs.realpath(candidate);
+          break;
+        }
+      } catch {}
+    }
+    if (!executable) executable = 'firefox.exe';
+    return new Promise((resolve, reject) => {
+      const child = spawn(executable, [], { detached: true, stdio: 'ignore', windowsHide: false, shell: false });
+      child.once('error', error => reject(new Error(`Firefox konnte nicht gestartet werden. Prüfe, ob Firefox installiert ist: ${error.message}`)));
+      child.once('spawn', () => {
+        child.unref();
+        resolve({ launched: true, app: 'firefox' });
       });
     });
   }
