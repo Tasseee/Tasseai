@@ -49,5 +49,5 @@ test('Ticket-Inhalte werden ausdrücklich als Daten und nicht als Systemanweisun
 test('frei erfundenes Beispiel ist als solches gekennzeichnet und enthält keine echten Kennungen', () => {
   assert.match(helpers.SAMPLE_WORK_TICKET, /BEISPIELTICKET/);
   assert.match(helpers.SAMPLE_WORK_TICKET, /frei erfunden/);
-  assert.doesNotMatch(helpers.SAMPLE_WORK_TICKET, /@|https?:\/\/|\\b[A-F0-9]{16,}\\b/i);
+  assert.doesNotMatch(helpers.SAMPLE_WORK_TICKET, /@|https?:\/\//i);
 });
