@@ -1,3 +1,5 @@
+import { getPersonalityPrompt } from './personality.mjs';
+
 export const WORK_ASSISTANT_TASKS = Object.freeze([
   { id: 'understand', label: 'Ticket verstehen', description: 'Zusammenfassung, Kategorie und offene Fragen' },
   { id: 'reply', label: 'Antwort entwerfen', description: 'Freundliche, sachliche Antwort an die meldende Person' },
