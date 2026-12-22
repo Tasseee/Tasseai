@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Cpu, Download, FileUp, HardDrive, RefreshCw, RotateCcw, Save, ShieldCheck, SlidersHorizontal, Trash2, UserRound, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
 import { estimateAvailableModelMemoryGiB, estimateModelMemoryGiB, resolveChatInference } from '../utils/inference-performance.mjs';
-import { DEFAULT_PERSONALITY, PERSONALITY_CHANGED_EVENT, PERSONALITY_STYLES, normalizePersonality, readPersonality, savePersonality } from '../utils/personality.mjs';
+import { DEFAULT_PERSONALITY, PERSONALITY_CHANGED_EVENT, PERSONALITY_STYLES, readPersonality, savePersonality } from '../utils/personality.mjs';
 
 const UPGRADE_MODEL_NAME = 'qwen3.8:27b-q8_0';
 const LEGACY_MODEL_NAME = 'qwen3:4b';
@@ -376,6 +376,39 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
       </header>
       {(error || success) && <div className={error ? 'inline-error' : 'inline-notice'} role="status">{error || success}<button onClick={() => { setError(''); setSuccess(''); }} aria-label="Meldung schließen"><XCircle size={14}/></button></div>}
       <div className="settings-layout">
+        <section className="settings-card personality-settings-card">
+          <div className="settings-title">
+            <div className="settings-icon purple"><UserRound size={18}/></div>
+            <div><h2>KI-Persönlichkeit</h2><p>Lege fest, wie Tasse AI mit dir spricht. Die Einstellungen bleiben lokal auf diesem PC.</p></div>
+            <span className="connection online">Dein Stil</span>
+          </div>
+          <div className="personality-settings-grid">
+            <label className="personality-field">
+              <strong>Persönlicher Stil</strong>
+              <select value={personality.style} onChange={event => updatePersonality('style', event.target.value)}>
+                {PERSONALITY_STYLES.map(style => <option value={style.id} key={style.id}>{style.label}</option>)}
+              </select>
+              <small>{PERSONALITY_STYLES.find(style => style.id === personality.style)?.description || 'Eigene Antwortweise festlegen.'}</small>
+            </label>
+            <label className="personality-field">
+              <strong>Wie soll Tasse AI dich ansprechen?</strong>
+              <input value={personality.address} maxLength={40} onChange={event => updatePersonality('address', event.target.value)} placeholder="Zum Beispiel: Boss, Chef oder Vorname"/>
+              <small>Wird nur gelegentlich und passend verwendet.</small>
+            </label>
+          </div>
+          <label className="personality-field personality-custom-field">
+            <strong>Eigene Anweisungen für deinen Stil</strong>
+            <textarea value={personality.customInstructions} maxLength={1200} rows={4} onChange={event => updatePersonality('customInstructions', event.target.value)} placeholder="Zum Beispiel: Erkläre komplizierte Dinge mit Gaming-Beispielen. Sei locker, aber bei Code sehr genau. Schreibe auf Deutsch und nutze kurze Absätze."/>
+            <small>{personality.customInstructions.length.toLocaleString('de-DE')} / 1.200 Zeichen · Zum Beispiel Ton, Humor, Länge, Erklärstil und bevorzugte Formulierungen.</small>
+          </label>
+          {personality.style === 'tsundere' && <p className="personality-note">Tsundere-Modus: leicht frech und neckisch, aber respektvoll. Kein Flirten oder romantisches Rollenspiel. Bei ernsten Themen bleibt Tasse AI ruhig und unterstützend.</p>}
+          <div className="personality-actions">
+            <button type="button" className="quiet-button" onClick={resetPersonality}><RotateCcw size={12}/> Standard wiederherstellen</button>
+            <button type="button" className="approve-button" onClick={persistPersonality}><Save size={13}/> {personalityDirty ? 'Persönlichkeit speichern' : 'Einstellungen speichern'}</button>
+          </div>
+          <p className="settings-footnote">Die Persönlichkeit beeinflusst Chat und Arbeitsassistent ab der nächsten Antwort. Sicherheits- und Datenschutzregeln bleiben immer aktiv. Geschäftliche Antwortentwürfe bleiben professionell.</p>
+        </section>
+
         <section className="settings-card">
           <div className="settings-title">
             <div className="settings-icon purple"><Cpu size={18}/></div>
