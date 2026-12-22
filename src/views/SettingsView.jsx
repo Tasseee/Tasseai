@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Cpu, Download, FileUp, HardDrive, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
+import { CheckCircle2, Cpu, Download, FileUp, HardDrive, RefreshCw, RotateCcw, Save, ShieldCheck, SlidersHorizontal, Trash2, UserRound, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
 import { estimateAvailableModelMemoryGiB, estimateModelMemoryGiB, resolveChatInference } from '../utils/inference-performance.mjs';
+import { DEFAULT_PERSONALITY, PERSONALITY_CHANGED_EVENT, PERSONALITY_STYLES, normalizePersonality, readPersonality, savePersonality } from '../utils/personality.mjs';
 
 const UPGRADE_MODEL_NAME = 'qwen3.8:27b-q8_0';
 const LEGACY_MODEL_NAME = 'qwen3:4b';
@@ -20,6 +21,8 @@ const MODEL_CATALOG = [
 
 export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenClips }) {
   const [context, setContext] = useState(localStorage.getItem('tasse.context') || '8192');
+  const [personality, setPersonality] = useState(readPersonality);
+  const [personalityDirty, setPersonalityDirty] = useState(false);
   const [maxTokens, setMaxTokens] = useState(localStorage.getItem('tasse.maxTokens') || '16384');
   const [pulling, setPulling] = useState(null);
   const [pullStatus, setPullStatus] = useState('');
@@ -51,6 +54,35 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   const activePullId = useRef(null);
   const upgradeRequested = useRef(false);
   const bufferedPullEvents = useRef(new Map());
+
+  const updatePersonality = (field, value) => {
+    setPersonality(current => ({ ...current, [field]: value }));
+    setPersonalityDirty(true);
+  };
+  const persistPersonality = () => {
+    try {
+      const saved = savePersonality(personality);
+      setPersonality(saved);
+      setPersonalityDirty(false);
+      window.dispatchEvent(new Event(PERSONALITY_CHANGED_EVENT));
+      setSuccess('Deine KI-Persönlichkeit wurde lokal gespeichert und gilt ab der nächsten Antwort.');
+      setError('');
+    } catch (reason) {
+      setError(reason.message || 'Persönlichkeit konnte nicht gespeichert werden.');
+    }
+  };
+  const resetPersonality = () => {
+    setPersonality({ ...DEFAULT_PERSONALITY });
+    try {
+      savePersonality(DEFAULT_PERSONALITY);
+      setPersonalityDirty(false);
+      window.dispatchEvent(new Event(PERSONALITY_CHANGED_EVENT));
+      setSuccess('Persönlichkeit auf Tasse-AI-Standard zurückgesetzt.');
+      setError('');
+    } catch (reason) {
+      setError(reason.message || 'Persönlichkeit konnte nicht zurückgesetzt werden.');
+    }
+  };
 
   const setContextValue = value => {
     setContext(value);
