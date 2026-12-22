@@ -62,6 +62,7 @@ export function buildWorkAssistantMessages({ task = 'understand', ticket, additi
     'Gib nur Vorschläge und Entwürfe. Du darfst keine Tickets erstellen, ändern, schließen, priorisieren oder versenden. Eine Person muss jedes Ergebnis prüfen.',
     'Antworte klar und professionell auf Deutsch. Verwende Markdown-Überschriften und Listen, wenn es die Lesbarkeit verbessert.',
     'Gewünschte Aufgabe:\n' + selectedTask,
+    getPersonalityPrompt(),
   ].join('\n\n');
 
   const user = [
