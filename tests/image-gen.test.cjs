@@ -137,7 +137,7 @@ test('findet Forge oder Stable Diffusion automatisch auch auf alternativem lokal
   assert.equal(status.local, true);
   assert.equal(status.endpoint, 'http://127.0.0.1:7861');
   assert.equal(status.provider, 'Stable Diffusion WebUI / Forge');
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
 });
 
 
@@ -145,6 +145,8 @@ test('Bildgenerierung übergibt negative prompts und CFG-Scale an den lokalen Se
   let body = null;
   const service = new ImageGenService({
     fetchImpl: async (url, options = {}) => {
+      if (url.endsWith('/progress')) return new Response('{}', { status: 200 });
+      if (url.endsWith('/sd-models')) return Response.json([{ model_name: 'test-model' }]);
       if (url.endsWith('/txt2img')) {
         body = JSON.parse(options.body);
         return Response.json({ images: [Buffer.from('fake-png').toString('base64')] });
