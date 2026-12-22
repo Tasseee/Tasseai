@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { markFirstRunComplete, normalizeHealthSnapshot, readLastPage, shouldShowFirstRun } from './utils/app-state.mjs';
-import { Activity, Coffee, Files, ImagePlus, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
+import { Activity, ClipboardList, Coffee, Files, ImagePlus, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
 import ChatView from './views/ChatView.jsx';
 import CodingView from './views/CodingView.jsx';
 import ClipStudioView from './views/ClipStudioView.jsx';
 import SettingsView from './views/SettingsView.jsx';
 import ArtifactsView from './views/ArtifactsView.jsx';
 import ImageStudioView from './views/ImageStudioView.jsx';
+import WorkAssistantView from './views/WorkAssistantView.jsx';
 import FirstRunWizard from './components/FirstRunWizard.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
@@ -15,15 +16,16 @@ import ShowcaseIntro from './components/ShowcaseIntro.jsx';
 
 const NAV_ITEMS = [
   { id: 'chat', label: 'Chat', description: 'Fragen, Recherche und Dateien', icon: MessageSquare },
+  { id: 'work', label: 'Arbeitsassistent', description: 'Tickets, Antworten und Übergaben', icon: ClipboardList },
   { id: 'artifacts', label: 'Artefakte', description: 'Entwürfe, Dokumente und Exporte', icon: Files },
   { id: 'images', label: 'Bilder', description: 'Lokales Bildstudio und PNG-Erstellung', icon: ImagePlus },
   { id: 'settings', label: 'Einstellungen', description: 'Modelle, Leistung und Hardware', icon: Settings },
 ];
 const NAV_GROUPS = [
-  { label: 'ASSISTENT', items: [NAV_ITEMS[0]] },
-  { label: 'KREATIV', items: [NAV_ITEMS[2]] },
-  { label: 'DATEIEN', items: [NAV_ITEMS[1]] },
-  { label: 'SYSTEM', items: [NAV_ITEMS[3]] },
+  { label: 'ASSISTENT', items: [NAV_ITEMS[0], NAV_ITEMS[1]] },
+  { label: 'KREATIV', items: [NAV_ITEMS[3]] },
+  { label: 'DATEIEN', items: [NAV_ITEMS[2]] },
+  { label: 'SYSTEM', items: [NAV_ITEMS[4]] },
 ];
 
 function getBrowserStorage() {
@@ -182,6 +184,9 @@ export default function App() {
       <main className="app-main">
         <div style={{ display: page === 'chat' ? 'contents' : 'none' }} aria-hidden={page !== 'chat'}>
           <ErrorBoundary><ChatView health={health} onOpenSettings={() => setPage('settings')} onOpenClips={() => setPage('clips')}/></ErrorBoundary>
+        </div>
+        <div style={{ display: page === 'work' ? 'contents' : 'none' }} aria-hidden={page !== 'work'}>
+          <ErrorBoundary><WorkAssistantView health={health}/></ErrorBoundary>
         </div>
         <div style={{ display: page === 'coding' ? 'contents' : 'none' }} aria-hidden={page !== 'coding'}>
           <ErrorBoundary><CodingView health={health}/></ErrorBoundary>
