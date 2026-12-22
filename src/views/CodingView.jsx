@@ -4,6 +4,7 @@ import { MonacoLspClient, languageForPath as lspLanguageForPath } from '../utils
 import Generating from '../components/Generating.jsx';
 import { chooseAgentModel } from '../utils/model-selection.mjs';
 import { buildAgentTimeline } from '../utils/agent-timeline.mjs';
+import { buildCodingSelectionTask, CODING_SELECTION_ACTIONS } from '../utils/coding-selection.mjs';
 import {
   Braces, Check, ChevronDown, ChevronRight, FileCode2, Folder, FolderOpen,
   FolderPlus, Play, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Sparkles, X,
@@ -368,6 +369,7 @@ export default function CodingView({ health }) {
   const [jarResult, setJarResult] = useState(null);
   const [tree, setTree] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [hasEditorSelection, setHasEditorSelection] = useState(false);
   const [value, setValue] = useState('');
   const [proposals, setProposals] = useState([]);
   const [agentTask, setAgentTask] = useState(() => loadCodingDraft('task', 20000));
@@ -407,6 +409,8 @@ export default function CodingView({ health }) {
   const [lspStatus, setLspStatus] = useState('Nicht verbunden');
   const [lspBusy, setLspBusy] = useState(false);
   const editorRef = useRef(null);
+  const agentTaskInputRef = useRef(null);
+  const selectionListenerRef = useRef(null);
   const monacoRef = useRef(null);
   const lspBridgeRef = useRef(null);
   const [gitStatus, setGitStatus] = useState(null);
@@ -535,6 +539,14 @@ export default function CodingView({ health }) {
   const handleEditorMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
+    selectionListenerRef.current?.dispose();
+    const updateSelection = () => {
+      const selection = editor.getSelection();
+      const text = selection && editor.getModel()?.getValueInRange(selection);
+      setHasEditorSelection(Boolean(text?.trim()));
+    };
+    selectionListenerRef.current = editor.onDidChangeCursorSelection(updateSelection);
+    updateSelection();
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       if (saveDraftRef.current) void saveDraftRef.current();
     });
@@ -547,6 +559,34 @@ export default function CodingView({ health }) {
       requestAnimationFrame(() => projectSearchInputRef.current?.focus());
     });
   }, []);
+
+  const prepareSelectionAction = useCallback((action) => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    const selection = editor?.getSelection();
+    if (!editor || !model || !selection) {
+      setNotice('Öffne zuerst eine Datei und markiere einen Codeabschnitt.');
+      return;
+    }
+    const selectedText = model.getValueInRange(selection);
+    try {
+      const task = buildCodingSelectionTask({
+        action,
+        relativePath: selected?.relativePath,
+        startLineNumber: selection.startLineNumber,
+        endLineNumber: selection.endLineNumber,
+        selectedText,
+      });
+      const actionLabel = CODING_SELECTION_ACTIONS.find(item => item.id === action)?.label || 'Code-Aktion';
+      setAgentTask(task);
+      setSimpleMode(false);
+      setError('');
+      setNotice(actionLabel + ' vorbereitet. Prüfe den Auftrag und starte anschließend den Coding-Agenten.');
+      requestAnimationFrame(() => agentTaskInputRef.current?.focus());
+    } catch (reason) {
+      setError(reason.message || 'Die markierte Code-Auswahl konnte nicht übernommen werden.');
+    }
+  }, [selected]);
 
   const stopLanguageServer = useCallback(async () => {
     const bridge = lspBridgeRef.current;
@@ -609,13 +649,18 @@ export default function CodingView({ health }) {
     if (bridge) void bridge.stop();
   }, [workspace?.id]);
 
+  useEffect(() => () => {
+    selectionListenerRef.current?.dispose();
+    selectionListenerRef.current = null;
+  }, []);
+
   const openFile = useCallback(async (relativePath, lineNumber = null) => {
     if (!workspace) return;
     if (dirty && !window.confirm('Ungespeicherte Änderungen verwerfen?')) return;
     setBusy(true); setError('');
     try {
       const file = await window.tasse.readFile(workspace.id, relativePath);
-      setSelected(file); setValue(file.content);
+      setSelected(file); setValue(file.content); setHasEditorSelection(false);
       setPendingReveal(Number.isInteger(lineNumber) && lineNumber > 0
         ? { relativePath: file.relativePath, lineNumber }
         : null);
@@ -1196,6 +1241,18 @@ export default function CodingView({ health }) {
                 {selected && lspLanguageForPath(selected.relativePath) !== 'plaintext' && <span className="editor-language" title="Language-Server-Status">{lspStatus}</span>}
                 {selected && /\.html?$/i.test(selected.relativePath) && <button className="tool-button" onClick={togglePreview}>{preview ? 'Editor' : 'Live-Vorschau'}</button>}
                 <button className="tool-button" onClick={() => projectSearchInputRef.current?.focus()} title="Projektweite Suche · Strg+Umschalt+F"><Search size={12}/> Projekt-Suche</button>
+                {selected && <details className="editor-ai-actions-menu">
+                  <summary title="Markierten Code mit dem Coding-Agenten bearbeiten"><Sparkles size={12}/> Code-Aktionen</summary>
+                  <div className="editor-ai-actions-content">
+                    <small>{hasEditorSelection ? 'Markierter Code wird als Kontext eingefügt.' : 'Markiere zuerst einen Codeabschnitt im Editor.'}</small>
+                    {CODING_SELECTION_ACTIONS.map(action => <button
+                      type="button"
+                      key={action.id}
+                      onClick={() => prepareSelectionAction(action.id)}
+                      disabled={!hasEditorSelection || Boolean(activeRun) || busy}
+                    >{action.label}</button>)}
+                  </div>
+                </details>}
                 <button className="tool-button primary-small" disabled={!dirty || busy} onClick={saveDraft}><Save size={13}/> Vorschlag speichern · Strg+S</button>
               </div>
             </div>
@@ -1254,7 +1311,7 @@ export default function CodingView({ health }) {
               <label className="multi-agent-toggle auto-check-toggle"><input type="checkbox" checked={autoRunChecks} onChange={event => { setAutoRunChecks(event.target.checked); localStorage.setItem('tasse.autoRunChecks', String(event.target.checked)); }} disabled={Boolean(activeRun)}/> <ShieldCheck size={13}/> Tests und Builds automatisch ausführen</label>
               <small className="agent-batch-hint auto-check-hint">Nur die festen Befehle <code>npm test</code> und <code>npm run build</code> werden automatisch gestartet. Sie führen Projekt-Scripts mit deinen normalen Windows-Rechten aus und sind keine Sandbox. Alle anderen PC-/Terminal-Aktionen benötigen weiterhin deine Freigabe. Standardmäßig aus.</small>
               <small className="agent-batch-hint auto-check-hint">Wichtig: Dateiänderungen bleiben erst Vorschläge. Auto-Tests prüfen den aktuellen Projektordner, nicht unfreigegebene Vorschläge. Nach „Änderung übernehmen“ müssen Tests/Build erneut laufen.</small>
-              <textarea value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Was soll Tasse AI in deinem Projekt erledigen? Zum Beispiel: Analysiere den Fehler, finde alle betroffenen Stellen, repariere ihn und schlage passende Tests vor …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
+              <textarea ref={agentTaskInputRef} value={agentTask} onChange={event => setAgentTask(event.target.value)} placeholder="Was soll Tasse AI in deinem Projekt erledigen? Zum Beispiel: Analysiere den Fehler, finde alle betroffenen Stellen, repariere ihn und schlage passende Tests vor …" rows={4} disabled={!workspace || Boolean(activeRun)}/>
               <small className="agent-batch-hint">Größere Aufgaben dürfen mehrere Dateien enthalten. Jede Änderung bleibt ein eigener Vorschlag mit separater Prüfung.</small>
               <div className="agent-compose-footer"><span><ShieldCheck size={12}/> Änderungen werden erst nach deiner Freigabe übernommen.</span><button className="run-agent" disabled={!workspace || !agentTask.trim() || Boolean(activeRun) || busy || !health?.ok || !agentModelAvailable} onClick={runAgent}><Sparkles size={14}/>{activeRun ? 'Agent arbeitet …' : !agentModelAvailable ? 'Coding-Modell fehlt' : 'Aufgabe starten'}</button></div>
               {agentTokenUsage && <div className="agent-token-summary" aria-live="polite">

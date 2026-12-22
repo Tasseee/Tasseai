@@ -3075,3 +3075,16 @@ input,textarea,select{accent-color:var(--accent-strong)}.connection{font-size:9p
 .work-refine-actions button:hover:not(:disabled){border-color:#7569d7;background:#292541;color:#e3ddff}
 .work-refine-actions button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:700px){.work-result-tools{gap:4px}.work-result-tools .work-copy-button{padding:6px 7px}.work-refine-actions button{flex:1}}
+
+
+/* Coding Studio: context actions for selected source code */
+.editor-ai-actions-menu{position:relative;z-index:5}
+.editor-ai-actions-menu summary{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:6px 9px;border:1px solid #4a4275;border-radius:7px;background:#24213a;color:#d2caff;font-size:9px;font-weight:700;cursor:pointer;list-style:none;white-space:nowrap}
+.editor-ai-actions-menu summary::-webkit-details-marker{display:none}
+.editor-ai-actions-menu[open] summary{border-color:#8275de;background:#30294d}
+.editor-ai-actions-content{position:absolute;top:calc(100% + 7px);right:0;display:flex;flex-direction:column;gap:6px;width:230px;padding:10px;border:1px solid #3a3f54;border-radius:9px;background:#151a26;box-shadow:0 14px 35px #0008}
+.editor-ai-actions-content small{color:#939db1;font-size:8px;line-height:1.45;padding:0 2px 3px}
+.editor-ai-actions-content button{min-height:31px;padding:7px 9px;border:1px solid #343c50;border-radius:6px;background:#1b2230;color:#d3daea;text-align:left;font-size:9px;font-weight:650}
+.editor-ai-actions-content button:hover:not(:disabled){border-color:#776bd2;background:#292541;color:#e1dcff}
+.editor-ai-actions-content button:disabled{opacity:.38;cursor:not-allowed}
+@media(max-width:1180px){.editor-ai-actions-content{right:0;left:auto}}
