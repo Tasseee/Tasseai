@@ -290,7 +290,7 @@ export default function ClipStudioView({ health, onRefresh }) {
     });
     setJobId(result.jobId);
     return result;
-  }, [tools?.ready, modelReady, model, profile, clipCount, minDuration, maxDuration, visualEnabled, visionModel, visionModelReady, frameInterval, autoTikTok]);
+  }, [tools?.ready, modelReady, model, profile, clipCount, minDuration, maxDuration, visualEnabled, visionModel, visionModelReady, frameInterval, autoTikTok, onRefresh]);
 
   const chooseVideo = async () => {
     setError(''); setWarning(''); setExports([]); setCandidates([]); setCandidateStats(null); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setJobId(''); setFeedbackVotes({});

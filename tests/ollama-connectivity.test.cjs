@@ -29,9 +29,16 @@ test('Ollama model inspection distinguishes a missing model from an offline serv
 });
 
 test('Ollama request explains a disconnected endpoint and preserves cancellation', async () => {
-  global.fetch = async () => { throw Object.assign(new Error('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); };
+  global.fetch = async (_url, options = {}) => {
+    if (options.signal?.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+    throw Object.assign(new Error('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+  };
   const service = new OllamaService();
-  await assert.rejects(service.request('/api/chat', {}, new AbortController().signal), /127\\.0\\.0\\.1:11434.*ECONNREFUSED/);
-  const controller = new AbortController(); controller.abort();
+  await assert.rejects(
+    service.request('/api/chat', {}, new AbortController().signal),
+    error => error.message.includes('127.0.0.1:11434') && error.message.includes('ECONNREFUSED'),
+  );
+  const controller = new AbortController();
+  controller.abort();
   await assert.rejects(service.request('/api/chat', {}, controller.signal), error => error.name === 'AbortError');
 });
