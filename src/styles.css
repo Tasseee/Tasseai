@@ -2951,12 +2951,3 @@ input,textarea,select{accent-color:var(--accent-strong)}.connection{font-size:9p
 .project-search-result small{color:#9aa8be;font-size:8px}
 .project-search-result code{display:-webkit-box;max-width:100%;overflow:hidden;color:#aab8cf;font:8px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-line-clamp:4;-webkit-box-orient:vertical}
 @media(max-width:900px){.project-search-results{max-height:220px}}
-
-
-/* Keep every workspace destination reachable in short windows. */
-.sidebar-navigation {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}

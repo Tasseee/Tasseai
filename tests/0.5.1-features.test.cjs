@@ -145,19 +145,19 @@ test('hardware settings show safe recommendations and larger local coding models
   assert.match(hardware, /ramFreeGiB/);
 });
 
-test('coding and video clip studios are directly available in main and quick navigation', () => {
+test('unified chat gives clear entry actions for coding and clip workflows', () => {
   const app = read('src/App.jsx');
+  const chat = read('src/views/ChatView.jsx');
   const navStart = app.indexOf('const NAV_ITEMS = [');
   const navEnd = app.indexOf('];', navStart);
   const navigation = app.slice(navStart, navEnd);
-  for (const id of ['chat', 'coding', 'clips', 'images', 'artifacts', 'settings']) {
-    assert.match(navigation, new RegExp("id: '" + id + "'"));
-  }
-  assert.match(navigation, /label: 'Coding'/);
-  assert.match(navigation, /label: 'Video-Clips'/);
-  assert.ok(app.includes('<CommandPalette items={NAV_ITEMS}'));
-  assert.match(app, /page === 'coding'/);
-  assert.match(app, /page === 'clips'/);
+  assert.match(navigation, /id: 'chat'/);
+  assert.match(navigation, /id: 'settings'/);
+  assert.doesNotMatch(navigation, /id: 'coding'|id: 'clips'/);
+  assert.match(chat, /Coding-Modus aktivieren/);
+  assert.match(chat, /setMode\('coding'\)/);
+  assert.match(chat, /Clip-Editor öffnen/);
+  assert.match(chat, /onClick=\{onOpenClips\}/);
 });
 
 

@@ -75,6 +75,9 @@ test('Chat is the single user-facing workspace for clips and coding', () => {
   assert.doesNotMatch(app, /label: 'Code-Hilfe'/);
   assert.doesNotMatch(app, /label: 'Video-Clips'/);
   assert.match(chat, /onClick=\{onOpenClips\}/);
+  assert.match(chat, /Coding-Modus aktivieren/);
+  assert.match(chat, /setMode\('coding'\)/);
+  assert.match(chat, /Clip-Editor öffnen/);
 });
 
 
