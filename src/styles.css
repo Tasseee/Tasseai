@@ -3045,3 +3045,21 @@ input,textarea,select{accent-color:var(--accent-strong)}.connection{font-size:9p
 .work-assistant-footer svg{flex-shrink:0;color:#d0aa70}
 @media(max-width:1120px){.work-assistant-grid{grid-template-columns:minmax(0,1fr)}.work-result-panel{min-height:350px}.work-result-empty{padding:28px 15px}}
 @media(max-width:700px){.work-assistant-content{width:calc(100% - 28px);margin-top:13px}.work-assistant-topbar{padding:0 14px}.work-assistant-intro h2{font-size:14px}.work-task-options{grid-template-columns:1fr}.work-run-row{align-items:stretch;flex-direction:column}.work-model-field select{max-width:none}.work-run-actions{justify-content:flex-end}.work-ticket-panel,.work-result-panel{padding:11px}.work-ticket-input{min-height:145px}}
+
+
+
+/* Assistant personality settings */
+.personality-settings-card{border-color:#3a3554;background:linear-gradient(145deg,#191a29,#141822 52%)}
+.personality-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:6px 0 12px}
+.personality-field{display:flex;flex-direction:column;gap:7px;min-width:0}
+.personality-field strong{color:#cbd0dc;font-size:10px;font-weight:650}
+.personality-field select,.personality-field input,.personality-field textarea{width:100%;border:1px solid #33394b;border-radius:8px;outline:none;background:#10141e;color:#e5e7ee;padding:10px 11px;font:10px/1.6 'DM Sans',sans-serif}
+.personality-field select:focus,.personality-field input:focus,.personality-field textarea:focus{border-color:#796de0;box-shadow:0 0 0 3px #796de01a}
+.personality-field input::placeholder,.personality-field textarea::placeholder{color:#70798d}
+.personality-field small{color:#7f899e;font-size:8px;line-height:1.55}
+.personality-custom-field{margin-top:5px}
+.personality-custom-field textarea{min-height:84px;resize:vertical}
+.personality-note{margin:12px 0 0;padding:9px 11px;border:1px solid #5b4b37;border-radius:7px;background:#28231e;color:#dfc492;font-size:9px;line-height:1.55}
+.personality-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:13px;padding-top:12px;border-top:1px solid #2b3040}
+.personality-actions .approve-button,.personality-actions .quiet-button{font-size:9px}
+@media(max-width:700px){.personality-settings-grid{grid-template-columns:1fr}.personality-actions{flex-wrap:wrap}.personality-actions button{flex:1}}
