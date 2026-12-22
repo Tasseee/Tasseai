@@ -14,6 +14,7 @@ test('all main views stay mounted so navigation does not discard editor or media
   const app = read('src/App.jsx');
   const pages = [
     ['chat', 'ChatView'],
+    ['work', 'WorkAssistantView'],
     ['coding', 'CodingView'],
     ['clips', 'ClipStudioView'],
     ['settings', 'SettingsView'],
@@ -52,7 +53,7 @@ test('unsent chat and coding prompts are persisted locally and restored', () => 
 test('each main view has a recoverable render-error fallback', () => {
   const app = read('src/App.jsx');
   const boundary = read('src/components/ErrorBoundary.jsx');
-  assert.equal((app.match(/<ErrorBoundary>/g) || []).length, 6);
+  assert.equal((app.match(/<ErrorBoundary>/g) || []).length, 7);
   assert.match(app, /page === 'images'/);
   assert.match(app, /<ImageStudioView/);
   assert.match(boundary, /getDerivedStateFromError/);
