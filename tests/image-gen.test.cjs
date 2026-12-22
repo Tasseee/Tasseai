@@ -93,7 +93,7 @@ test('Bildgenerierung findet den API-Port selbstständig und benötigt keinen vo
     },
   });
   const result = await service.generate({ prompt: 'mountain at sunrise' });
-  assert.match(result, /^data:image\\/png;base64,/);
+  assert.match(result, /^data:image\/png;base64,/);
   assert.ok(calls.some(url => url === 'http://127.0.0.1:7861/sdapi/v1/txt2img'));
 });
 
