@@ -72,3 +72,42 @@ test('Personalisierung lässt sich lokal speichern und wieder laden', () => {
 test('nicht verfügbarem Speicher meldet savePersonality verständlich', () => {
   assert.throws(() => personality.savePersonality({ style: 'friendly' }, null), /Speicher ist nicht verfügbar/);
 });
+
+
+test('Chat-Befehl aktiviert Tsundere und speichert eine gewünschte Anrede', () => {
+  const result = personality.parsePersonalityCommand(
+    'Ab jetzt schreibe wie eine Tsundere und nenn mich Boss.',
+    { style: 'default', address: '', customInstructions: '' },
+  );
+  assert.deepEqual(result, {
+    style: 'tsundere',
+    address: 'Boss',
+    customInstructions: '',
+  });
+});
+
+test('Chat-Befehl ändert nur die Anrede, wenn nur eine Anrede gewünscht ist', () => {
+  const result = personality.parsePersonalityCommand(
+    'Ab jetzt nenn mich Chef.',
+    { style: 'friendly', address: '', customInstructions: 'Nutze Beispiele.' },
+  );
+  assert.deepEqual(result, {
+    style: 'friendly',
+    address: 'Chef',
+    customInstructions: 'Nutze Beispiele.',
+  });
+});
+
+test('unbekannte Stilbeschreibung wird als eigene lokale Präferenz übernommen', () => {
+  const result = personality.parsePersonalityCommand(
+    'Ab jetzt schreibe wie ein Pirat.',
+    { style: 'default', address: '', customInstructions: '' },
+  );
+  assert.equal(result.style, 'custom');
+  assert.match(result.customInstructions, /wie ein Pirat/);
+});
+
+test('normale Chat-Nachrichten werden nicht als Personalisierungsbefehl behandelt', () => {
+  assert.equal(personality.parsePersonalityCommand('Was ist eine Tsundere?'), null);
+  assert.equal(personality.parsePersonalityCommand('Bitte erkläre mir das.'), null);
+});
