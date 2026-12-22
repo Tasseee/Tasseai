@@ -48,13 +48,13 @@ export default function WorkAssistantView({ health }) {
       } else if (event.type === 'progress') {
         setStatus(event.progress?.message || 'Die lokale KI arbeitet …');
       } else if (event.type === 'complete' || event.type === 'cancelled') {
-        completedEarly.current.add(event.id);
+        if (pending.current) completedEarly.current.add(event.id);
         activeId.current = null;
         pending.current = false;
         setBusy(false);
         setStatus(event.type === 'cancelled' ? 'Analyse abgebrochen.' : 'Vorschlag fertig – bitte vor der Verwendung prüfen.');
       } else if (event.type === 'error') {
-        completedEarly.current.add(event.id);
+        if (pending.current) completedEarly.current.add(event.id);
         activeId.current = null;
         pending.current = false;
         setBusy(false);
@@ -123,9 +123,7 @@ export default function WorkAssistantView({ health }) {
   async function stopAssistant() {
     const id = activeId.current;
     if (!id) {
-      pending.current = false;
-      setBusy(false);
-      setStatus('Analyse abgebrochen.');
+      setStatus('Die Anfrage wird noch gestartet. Bitte gleich erneut stoppen.');
       return;
     }
     try {
