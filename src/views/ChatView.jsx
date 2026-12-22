@@ -993,7 +993,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       const baseSystemPrompt = (compactRequest
         ? buildCompactChatSystemPrompt(prompt)
         : systemPrompt(mode, buildChatIntentGuidance(prompt, messages) + reasoningGuidance))
-        + '\\n\\n' + getPersonalityPrompt();
+        + '\n\n' + getPersonalityPrompt();
       const requestMessages = [
         {
           role: 'system',
