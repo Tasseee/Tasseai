@@ -116,6 +116,33 @@ test('Clip Studio uses the hardware profile and safely falls back when telemetry
   assert.equal(await noTelemetryStudio.getVisualFrameBudget(), 360);
 });
 
+test('Clip analysis checks the selected local text model before inspecting or transcribing a video', async () => {
+  const calls = [];
+  const offline = new ClipStudioService(
+    path.join(os.tmpdir(), 'tasse-test-ollama-offline'),
+    { health: async () => ({ ok: false, models: [] }) },
+  );
+  offline.inspectVideo = async () => { calls.push('inspect'); return { name: 'clip.mp4', duration: 30 }; };
+  offline.status = async () => ({ ready: true });
+  await assert.rejects(
+    offline.startAnalysis({ videoPath: 'clip.mp4', model: 'qwen3:4b', visual: false }, () => {}),
+    /Ollama ist unter http:\/\/127\.0\.0\.1:11434 nicht erreichbar/,
+  );
+  assert.deepEqual(calls, []);
+
+  const missing = new ClipStudioService(
+    path.join(os.tmpdir(), 'tasse-test-ollama-model-missing'),
+    { health: async () => ({ ok: true, models: [{ name: 'llama3:8b' }] }) },
+  );
+  missing.inspectVideo = async () => { calls.push('inspect-missing'); return { name: 'clip.mp4', duration: 30 }; };
+  missing.status = async () => ({ ready: true });
+  await assert.rejects(
+    missing.startAnalysis({ videoPath: 'clip.mp4', model: 'qwen3:4b', visual: false }, () => {}),
+    /Text-Modell „qwen3:4b“ ist nicht installiert/,
+  );
+  assert.deepEqual(calls, []);
+});
+
 test('visual frame budget scales with the detected hardware tier', () => {
   assert.equal(recommendVisualFrameBudget('small'), 180);
   assert.equal(recommendVisualFrameBudget('balanced'), 240);

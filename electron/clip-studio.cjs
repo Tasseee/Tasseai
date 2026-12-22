@@ -1803,24 +1803,36 @@ class ClipStudioService {
       message,
     };
   }
+  async assertOllamaModel(model, kind = 'Text') {
+    if (typeof this.ollama?.inspectModel === 'function') {
+      const status = await this.ollama.inspectModel(model);
+      if (!status.reachable) throw new Error(status.message || 'Ollama ist lokal nicht erreichbar. Starte Ollama und prüfe die Verbindung erneut.');
+      if (!status.installed) throw new Error(status.message || 'Das ausgewählte lokale ' + kind + '-Modell „' + model + '“ ist nicht installiert. Öffne Einstellungen → Modellmanager.');
+      return status;
+    }
+    const health = await this.ollama.health().catch(() => ({ ok: false, models: [] }));
+    if (!health.ok) throw new Error('Ollama ist unter http://127.0.0.1:11434 nicht erreichbar. Starte Ollama und prüfe die Verbindung erneut.');
+    if (!(health.models || []).some(item => item.name === model)) {
+      throw new Error('Das ausgewählte lokale ' + kind + '-Modell „' + model + '“ ist nicht installiert. Öffne Einstellungen → Modellmanager.');
+    }
+    return { ok: true, reachable: true, installed: true, model };
+  }
   async startAnalysis(input, emit) {
     if (this.starting || this.active.size > 0) throw new Error('Es läuft bereits eine Clip-Analyse. Warte, bis sie fertig ist oder stoppe sie zuerst.');
     this.starting = true;
     try {
-    const video = await this.inspectVideo(input.videoPath);
-    const tools = await this.status();
-    if (!tools.ready) throw new Error('Bitte FFmpeg, FFprobe, whisper-cli und ein GGML-Whisper-Modell konfigurieren.');
     const model = String(input.model || 'qwen3:4b');
     if (!/^[a-zA-Z0-9._:-]{1,120}$/.test(model) || /cloud/i.test(model)) throw new Error('Nur lokale Ollama-Modelle sind erlaubt.');
     const visualEnabled = input.visual !== false;
     const visionModel = visualEnabled ? String(input.visionModel || 'qwen2.5vl:3b') : null;
+    await this.assertOllamaModel(model, 'Text');
     if (visualEnabled) {
       if (!/^[a-zA-Z0-9._:-]{1,120}$/.test(visionModel) || /cloud/i.test(visionModel)) throw new Error('Nur lokale Vision-Modelle sind erlaubt.');
-      const installed = await this.ollama.health();
-      if (!installed.ok || !installed.models.some(item => item.name === visionModel)) {
-        throw new Error('Das lokale Vision-Modell ' + visionModel + ' ist nicht installiert. Installiere qwen2.5vl:3b im Modellmanager oder schalte die visuelle Analyse aus.');
-      }
+      await this.assertOllamaModel(visionModel, 'Vision');
     }
+    const video = await this.inspectVideo(input.videoPath);
+    const tools = await this.status();
+    if (!tools.ready) throw new Error('Bitte FFmpeg, FFprobe, whisper-cli und ein GGML-Whisper-Modell konfigurieren.');
     while (this.jobs.size >= 3) {
       const oldest = [...this.jobs.values()].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))[0];
       if (!oldest) break;
@@ -2094,7 +2106,15 @@ class ClipStudioService {
       minimumScore: MIN_HIGHLIGHT_SCORE,
     };
     if (!job.candidates.length && failed === chunks.length && chunks.length) {
-      throw new Error('Alle ' + chunks.length + ' Transkript-Abschnitte konnten von der lokalen KI nicht ausgewertet werden. Erster Fehler: ' + firstChunkError + '. Prüfe, ob das ausgewählte Ollama-Modell installiert und erreichbar ist.');
+      let connectionDetail = '';
+      if (typeof this.ollama?.inspectModel === 'function') {
+        const status = await this.ollama.inspectModel(job.model).catch(() => null);
+        if (status && !status.reachable) connectionDetail = status.message;
+        else if (status && !status.installed) connectionDetail = status.message;
+      }
+      throw new Error('Alle ' + chunks.length + ' Transkript-Abschnitte konnten von der lokalen KI nicht ausgewertet werden. ' +
+        (connectionDetail ? connectionDetail + ' ' : 'Erster Fehler: ' + firstChunkError + '. ') +
+        'Das ausgewählte Textmodell war: ' + job.model + '. Prüfe die Ollama-Verbindung und starte die Analyse anschließend erneut.');
     }
     if (!job.candidates.length) throw new Error('Die KI hat ' + job.candidateStats.scored + ' mögliche Momente bewertet, aber kein eigenständiger Treffer erreichte mindestens ' + MIN_HIGHLIGHT_SCORE + '/100. Probiere ein anderes Profil oder prüfe die Untertitel.');
     await fs.writeFile(path.join(job.directory, 'analysis.json'), JSON.stringify({
