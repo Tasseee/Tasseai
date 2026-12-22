@@ -35,6 +35,9 @@ export default function ImageStudioView({ onOpenSettings }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const serverConnected = Boolean(status?.local);
+  const modelReady = status?.modelReady !== false;
+  const canGenerate = serverConnected && modelReady;
 
   const refreshStatus = useCallback(async () => {
     setChecking(true);
@@ -124,7 +127,7 @@ export default function ImageStudioView({ onOpenSettings }) {
       <header className="page-topbar">
         <div><div className="eyebrow">KREATIVSTUDIO</div><h1>Bilder erstellen</h1><p className="topbar-subtitle">Lokale Bildgenerierung mit Forge oder Stable Diffusion WebUI.</p></div>
         <div className="topbar-actions">
-          <span className={`connection ${status?.local ? 'online' : 'offline'}`}>{status?.local ? 'Bildserver bereit' : 'Bildserver offline'}</span>
+          <span className={`connection ${canGenerate ? 'online' : 'offline'}`}>{!serverConnected ? 'Bildserver offline' : status?.modelReady === false ? 'Bildmodell fehlt' : status?.modelReady === true ? 'Bildserver bereit' : 'API verbunden'}</span>
           <button className="secondary-button" onClick={() => void refreshStatus()} disabled={checking}><RefreshCw size={13}/>{checking ? 'Prüfe …' : 'Server prüfen'}</button>
         </div>
       </header>
@@ -174,12 +177,12 @@ export default function ImageStudioView({ onOpenSettings }) {
           {error && <div className="inline-error" role="alert">{error}</div>}
           {notice && <div className="inline-notice" role="status">{notice}</div>}
           <div className="image-studio-actions">
-            <button className="primary-button" onClick={() => void generate()} disabled={!status?.local || busy || !prompt.trim()}>
+            <button className="primary-button" onClick={() => void generate()} disabled={!canGenerate || busy || !prompt.trim()}>
               <Sparkles size={15}/>{busy ? 'Erstelle Bild …' : 'Bild erstellen'}
             </button>
             {busy && <button className="secondary-button" onClick={() => void cancel()}><Square size={13}/> Abbrechen</button>}
           </div>
-          <p className="settings-footnote">Die Bilder werden lokal über {status?.provider || 'Forge / Stable Diffusion WebUI'} erzeugt. Tasse AI sendet deinen Prompt nicht an einen Cloud-Bilddienst. Das Modell und der Bildserver werden separat installiert.</p>
+          <p className="settings-footnote">Die Bilder werden lokal über {status?.provider || 'Forge / Stable Diffusion WebUI'} erzeugt. Tasse AI sendet deinen Prompt nicht an einen Cloud-Bilddienst.{status?.modelCount > 0 ? ` ${status.modelCount} Bildmodell(e) erkannt.` : ''} Das Chatmodell Qwen erzeugt selbst keine Bilder; dafür wird ein separates Diffusionsmodell benötigt.</p>
         </section>
 
         <section className="settings-card image-studio-preview">
@@ -202,15 +205,26 @@ export default function ImageStudioView({ onOpenSettings }) {
             <a href={image} download="tasse-ai-bild.png" className="secondary-button">PNG herunterladen</a>
             <button type="button" className="secondary-button" onClick={() => void openImageFolder()}>Bilderordner öffnen</button>
           </div>}
-          {!status?.local && <div className="image-studio-offline">
-            <strong>Lokaler Bildserver nicht gefunden</strong>
+          {(!status?.local || status?.modelReady === false) && <div className="image-studio-offline">
+            <strong>{status?.local ? 'Bildmodell fehlt noch' : 'Lokaler Bildserver nicht gefunden'}</strong>
             <p>{status?.message || 'Starte Forge oder Stable Diffusion WebUI mit aktivierter API.'}</p>
-            <ol>
-              <li>Forge oder Stable Diffusion WebUI auf diesem PC installieren.</li>
-              <li>Mit aktivierter <code>--api</code>-Schnittstelle starten.</li>
-              <li>Port 7860, 7861 oder 7862 verwenden und oben „Server prüfen“ auswählen.</li>
-            </ol>
-            <button className="quiet-button" onClick={onOpenSettings}>Zu den Einstellungen</button>
+            {status?.local ? (
+              <ol>
+                <li>Eine kompatible SD-Checkpoint-Datei (<code>.safetensors</code> oder <code>.ckpt</code>) herunterladen.</li>
+                <li>Die Datei in <code>models/Stable-diffusion</code> im Forge-Ordner legen.</li>
+                <li>Forge neu starten und oben „Server prüfen“ auswählen.</li>
+              </ol>
+            ) : (
+              <ol>
+                <li>Forge auf diesem PC installieren und einmal starten.</li>
+                <li>Die WebUI mit aktivierter <code>--api</code>-Schnittstelle starten.</li>
+                <li>Port 7860, 7861 oder 7862 verwenden und oben „Server prüfen“ auswählen.</li>
+              </ol>
+            )}
+            <div className="image-studio-actions">
+              {!status?.local && <a className="secondary-button" href="https://github.com/lllyasviel/stable-diffusion-webui-forge" target="_blank" rel="noreferrer">Offizielle Forge-Installation öffnen</a>}
+              <button className="quiet-button" onClick={onOpenSettings}>Zu den Einstellungen</button>
+            </div>
           </div>}
         </section>
       </div>
