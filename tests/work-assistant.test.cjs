@@ -51,3 +51,10 @@ test('frei erfundenes Beispiel ist als solches gekennzeichnet und enthält keine
   assert.match(helpers.SAMPLE_WORK_TICKET, /frei erfunden/);
   assert.doesNotMatch(helpers.SAMPLE_WORK_TICKET, /@|https?:\/\//i);
 });
+
+
+test('Arbeitsassistent übernimmt die lokal gespeicherten Persönlichkeitsregeln', () => {
+  const messages = helpers.buildWorkAssistantMessages({ ticket: 'Fiktive Meldung.' });
+  assert.match(messages[0].content, /PERSÖNLICHKEIT UND ANREDE DES NUTZERS/);
+  assert.match(messages[0].content, /Stilpräferenzen des Nutzers/);
+});
