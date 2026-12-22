@@ -93,6 +93,59 @@ export function savePersonality(value, storage = globalThis.localStorage) {
   return normalized;
 }
 
+export function parsePersonalityCommand(input, current = readPersonality()) {
+  const text = safeText(input, 1400);
+  const trigger = text.match(/^(?:ab jetzt|ab sofort|von jetzt an|merk(?:e)? dir|bitte ab jetzt|bitte ab sofort)\b[\s,:-]*/iu);
+  if (!trigger) return null;
+
+  const body = text.slice(trigger[0].length).trim();
+  if (!body) return null;
+  const next = normalizePersonality(current);
+  let changed = false;
+  let remainder = body;
+
+  const styleRules = [
+    { id: 'tsundere', pattern: /\btsundere\b/iu, remove: /\b(?:schreib(?:e)?|antworte|verhalte dich)\s+(?:wie|als)\s+(?:eine?\s+)?tsundere\b/iu },
+    { id: 'friendly', pattern: /\b(?:freundlich|geduldig|warmherzig)\b/iu, remove: /\b(?:freundlich|geduldig|warmherzig)(?:\s+und\s+\w+)?\b/iu },
+    { id: 'professional', pattern: /\b(?:professionell|sachlich|seriös)\b/iu, remove: /\b(?:professionell|sachlich|seriös)\b/iu },
+    { id: 'energetic', pattern: /\b(?:energiegeladen|motivierend|enthusiastisch)\b/iu, remove: /\b(?:energiegeladen|motivierend|enthusiastisch)\b/iu },
+    { id: 'concise', pattern: /\b(?:kurz\s+und\s+direkt|knapp|kurz)\b/iu, remove: /\b(?:kurz\s+und\s+direkt|knapp|kurz)\b/iu },
+  ];
+  const matchedStyle = styleRules.find(rule => rule.pattern.test(body));
+  if (matchedStyle) {
+    next.style = matchedStyle.id;
+    changed = true;
+    remainder = remainder.replace(matchedStyle.remove, ' ');
+    if (matchedStyle.id === 'tsundere') {
+      remainder = remainder.replace(/\b(?:eine?\s+)?tsundere\b/iu, ' ');
+    }
+  }
+
+  const addressMatch = body.match(/\b(?:nenn(?:e)?|ruf)\s+mich(?:\s+mit)?\s+["'„]?([\p{L}\p{N}_-]+(?:\s+[\p{L}\p{N}_-]+)?)/iu);
+  if (addressMatch) {
+    const address = safeText(addressMatch[1].replace(/["'„”]+$/g, ''), 40);
+    if (address) {
+      next.address = address;
+      changed = true;
+      remainder = remainder.replace(addressMatch[0], ' ');
+    }
+  }
+
+  remainder = remainder
+    .replace(/\b(?:und|bitte|ab jetzt|ab sofort|von jetzt an)\b/giu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[,.;: -]+|[,.;: -]+$/g, '')
+    .trim();
+
+  if (remainder && /\b(?:schreib|schreibe|antworte|sei|erkläre|nutze|verhalte)\b/iu.test(remainder)) {
+    next.style = matchedStyle ? next.style : 'custom';
+    next.customInstructions = safeText(remainder, 1200);
+    changed = true;
+  }
+
+  return changed ? normalizePersonality(next) : null;
+}
+
 export function buildPersonalityPrompt(value = readPersonality()) {
   const settings = normalizePersonality(value);
   const style = PERSONALITY_STYLES.find(item => item.id === settings.style) || PERSONALITY_STYLES[0];
