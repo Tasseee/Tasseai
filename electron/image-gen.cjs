@@ -107,19 +107,51 @@ class ImageGenService {
 
   async status() {
     const checks = await Promise.allSettled(this.localCandidates.map(async endpoint => {
-      const response = await this.fetchWithTimeout(endpoint + '/sdapi/v1/progress', { method: 'GET' }, 900);
+      const response = await this.fetchWithTimeout(endpoint + '/sdapi/v1/progress', { method: 'GET' }, 1800);
       return response.ok ? endpoint : null;
     }));
     const available = checks.find(result => result.status === 'fulfilled' && result.value);
-    if (available) {
-      this.localBase = available.value;
-      return { local: true, endpoint: this.localBase, provider: 'Stable Diffusion WebUI / Forge' };
+    if (!available) {
+      return {
+        local: false,
+        modelReady: false,
+        endpoint: this.localCandidates[0] || LOCAL,
+        provider: 'Stable Diffusion WebUI / Forge',
+        message: 'Kein lokaler Bildserver gefunden. Installiere Forge oder Stable Diffusion WebUI, starte es mit aktivierter --api-Schnittstelle und prüfe Port 7860, 7861 oder 7862.',
+      };
     }
+
+    this.localBase = available.value;
+    let models = null;
+    try {
+      const response = await this.fetchWithTimeout(this.localBase + '/sdapi/v1/sd-models', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      }, 1800);
+      if (response.ok) {
+        const data = await response.json();
+        if (Array.isArray(data)) {
+          models = data
+            .map(item => item && (item.model_name || item.title || item.filename))
+            .filter(value => typeof value === 'string' && value.trim())
+            .slice(0, 20);
+        }
+      }
+    } catch {
+      // Some compatible servers expose progress but not the model-list endpoint.
+    }
+
+    const modelReady = models === null ? null : models.length > 0;
     return {
-      local: false,
-      endpoint: this.localCandidates[0] || LOCAL,
+      local: true,
+      modelReady,
+      modelCount: models === null ? null : models.length,
+      models: models || [],
+      endpoint: this.localBase,
       provider: 'Stable Diffusion WebUI / Forge',
-      message: 'Kein lokaler Bildserver gefunden. Starte Forge oder Stable Diffusion WebUI mit aktivierter --api auf Port 7860, 7861 oder 7862.',
+      message: modelReady === false
+        ? 'Der Bildserver läuft, aber es wurde kein Bildmodell (Checkpoint) gefunden. Lege eine kompatible .safetensors- oder .ckpt-Datei in den Ordner models/Stable-diffusion von Forge und starte den Bildserver neu.'
+        : '',
     };
   }
 
@@ -134,6 +166,9 @@ class ImageGenService {
       controller.abort();
     }, this.timeoutMs);
     try {
+      const status = await this.status();
+      if (!status.local) throw new Error(status.message);
+      if (status.modelReady === false) throw new Error(status.message);
       return await this.generateLocal(request, controller.signal);
     } catch (error) {
       if (controller.signal.aborted && active.timedOut) {
@@ -167,7 +202,26 @@ class ImageGenService {
       }),
     });
     if (!response.ok) {
-      throw new Error('Lokaler Bildserver antwortet mit Status ' + response.status + '. Prüfe, ob die WebUI-API aktiviert ist.');
+      let detail = '';
+      try {
+        const body = await readBodyLimited(response, 64 * 1024);
+        const text = body.toString('utf8');
+        try {
+          const parsed = JSON.parse(text);
+          detail = [parsed.error, parsed.detail, parsed.errors].filter(value => typeof value === 'string').join(' ');
+        } catch {
+          detail = text.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 220);
+        }
+      } catch {
+        // Keep the HTTP status when the server does not provide a readable error body.
+      }
+      if (/no checkpoints|checkpoint.*(not found|missing)|no model/i.test(detail)) {
+        throw new Error('Forge läuft, aber es ist kein Bildmodell installiert. Lege einen kompatiblen Checkpoint in models/Stable-diffusion und starte Forge neu.');
+      }
+      if (response.status === 404 || /api.*disabled|not found/i.test(detail)) {
+        throw new Error('Die Forge-API ist nicht aktiv. Starte Stable Diffusion WebUI oder Forge mit dem Startparameter --api.');
+      }
+      throw new Error('Lokaler Bildserver antwortet mit Status ' + response.status + (detail ? ': ' + detail : '. Prüfe die Forge-API.'));
     }
     const raw = await readBodyLimited(response, MAX_RESPONSE_BYTES);
     let data;
