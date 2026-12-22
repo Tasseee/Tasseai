@@ -755,7 +755,7 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     try {
       const status = await window.tasse.imageStatus();
       if (taskEpoch !== chatEpochRef.current) return;
-      if (!status?.local) throw new Error('Der lokale Bildserver ist nicht erreichbar. Starte Stable Diffusion WebUI oder Forge mit --api auf Port 7860.');
+      if (!status?.local || status?.modelReady === false) throw new Error(status?.message || 'Der lokale Bildserver oder ein installiertes Bildmodell fehlt.');
       setResearchStatus('Erzeuge das Bild lokal auf diesem PC …');
       const ratio = ({ square: [768, 768], landscape: [1024, 576], portrait: [576, 1024] })[imageRatio] || [768, 768];
       const output = await window.tasse.generateImage({
