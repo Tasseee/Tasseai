@@ -210,7 +210,7 @@ class ImageGenService {
           const parsed = JSON.parse(text);
           detail = [parsed.error, parsed.detail, parsed.errors].filter(value => typeof value === 'string').join(' ');
         } catch {
-          detail = text.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 220);
+          detail = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
         }
       } catch {
         // Keep the HTTP status when the server does not provide a readable error body.
