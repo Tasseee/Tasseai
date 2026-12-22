@@ -405,7 +405,7 @@ function registerIpc() {
       }
       return message;
     });
-    const mode = ['fast', 'think', 'research', 'coding', 'security'].includes(input.mode) ? input.mode : 'fast';
+    const mode = ['fast', 'work', 'think', 'research', 'coding', 'security'].includes(input.mode) ? input.mode : 'fast';
     const pcActionsRequested = input.pcActionsRequested === true;
     const autoResearch = !pcActionsRequested && mode !== 'research' && input.autoResearch === true;
     const id = cryptoId(); const controller = new AbortController(); activeChats.set(id, controller);
