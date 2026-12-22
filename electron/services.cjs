@@ -876,7 +876,11 @@ class OllamaService {
   async request(endpoint, body, signal) {
     let res;
     try { res = await fetch(`${this.base}${endpoint}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }); }
-    catch { throw new Error('Ollama ist lokal nicht erreichbar. Starte zuerst Ollama oder führe die Einrichtung aus.'); }
+    catch (error) {
+      if (signal?.aborted || error?.name === 'AbortError') throw error;
+      const code = error?.cause?.code ? ' (' + String(error.cause.code).slice(0, 40) + ')' : '';
+      throw new Error('Ollama ist unter ' + this.base + ' nicht erreichbar' + code + '. Starte Ollama und prüfe, ob der lokale Dienst läuft.');
+    }
     if (!res.ok) { const txt = await res.text(); throw new Error(`Ollama-Fehler ${res.status}: ${txt.slice(0, 500)}`); }
     return res;
   }
