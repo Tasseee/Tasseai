@@ -31,7 +31,7 @@ test('Tsundere-Stil bleibt frech, aber ohne romantisches Rollenspiel oder Beleid
     customInstructions: '',
   });
   assert.match(prompt, /Tsundere-Energie/);
-  assert.match(prompt, /keine Beleidigungen/);
+  assert.match(prompt, /Keine Beleidigungen/);
   assert.match(prompt, /keine romantische Bindungsrolle/);
   assert.match(prompt, /„Boss“/);
 });
@@ -43,7 +43,7 @@ test('eigene Anrede und benutzerdefinierte Stilhinweise werden in den Prompt üb
     customInstructions: 'Erkläre technische Begriffe mit einfachen Beispielen.',
   });
   assert.match(prompt, /„Chef“/);
-  assert.match(prompt, /einfache Beispiele/);
+  assert.match(prompt, /einfachen Beispielen/);
   assert.match(prompt, /überschreiben/);
 });
 
