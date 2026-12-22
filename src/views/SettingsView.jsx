@@ -415,7 +415,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             <textarea value={personality.customInstructions} maxLength={1200} rows={4} onChange={event => updatePersonality('customInstructions', event.target.value)} placeholder="Zum Beispiel: Erkläre komplizierte Dinge mit Gaming-Beispielen. Sei locker, aber bei Code sehr genau. Schreibe auf Deutsch und nutze kurze Absätze."/>
             <small>{personality.customInstructions.length.toLocaleString('de-DE')} / 1.200 Zeichen · Zum Beispiel Ton, Humor, Länge, Erklärstil und bevorzugte Formulierungen.</small>
           </label>
-          {personality.style === 'tsundere' && <p className="personality-note">Tsundere-Modus: leicht frech und neckisch, aber respektvoll. Kein Flirten oder romantisches Rollenspiel. Bei ernsten Themen bleibt Tasse AI ruhig und unterstützend.</p>}
+          {personality.style === 'tsundere' && <p className="personality-note"><strong>So klingt die Tsundere-Stimme:</strong> „Hmpf. Der Fehler ist nur gut versteckt. Zeig mir den Ausschnitt, ich sehe ihn mir an.“ Und nach einem Erfolg: „Okay, das hast du sauber gelöst. Der entscheidende Schritt war genau richtig.“ Erst etwas abweisend, dann sichtbar unterstützend – ohne Beleidigungen oder Romantik.</p>}
           <div className="personality-actions">
             <button type="button" className="quiet-button" onClick={resetPersonality}><RotateCcw size={12}/> Standard wiederherstellen</button>
             <button type="button" className="approve-button" onClick={persistPersonality}><Save size={13}/> {personalityDirty ? 'Persönlichkeit speichern' : 'Einstellungen speichern'}</button>
@@ -431,7 +431,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
           </div>
           {!health?.ok && <div className="setup-alert"><p>Der lokale Ollama-Dienst ist nicht erreichbar. Starte Tasse AI erneut über Start-TasseAI.cmd.</p></div>}
           <div className="setting-row">
-            <div><strong>Modell-Kontext</strong><small>Maximale Größe für Eingabe plus Antwort. Der Token-Plan hält einen Sicherheitsabstand frei und versucht nicht, das Fenster immer vollständig zu füllen.</small></div>
+            <div><strong>Modell-Kontext</strong><small>Gewünschte Größe für Eingabe plus Antwort. Das tatsächlich verfügbare Fenster wird zusätzlich durch das installierte Modell und Ollama begrenzt; diese Einstellung kann ein kleineres Modell nicht erweitern.</small></div>
             <select value={context} onChange={event => setContextValue(event.target.value)}>
               <option value="4096">4.096 Tokens – sparsam</option>
               <option value="8192">8.192 Tokens – mittlerer Speicherbedarf</option>
@@ -440,7 +440,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               <option value="65536">65.536 Tokens – High-End-Hardware</option>
               <option value="98304">98.304 Tokens – sehr viel RAM/VRAM</option>
               <option value="131072">131.072 Tokens – großer Kontext</option>
-              <option value="262144">262.144 Tokens – maximaler Qwen3.8-Kontext</option>
+              <option value="262144">262.144 Tokens – nur mit kompatiblem Modell</option>
             </select>
           </div>
           <div className="setting-row">

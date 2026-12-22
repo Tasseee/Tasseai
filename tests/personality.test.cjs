@@ -24,15 +24,18 @@ test('Persönlichkeits-Einstellungen haben sichere Standardwerte', () => {
   });
 });
 
-test('Tsundere-Stil bleibt frech, aber ohne romantisches Rollenspiel oder Beleidigungen', () => {
+test('Tsundere-Stil bildet den Wechsel von tsun zu dere ab und bleibt respektvoll', () => {
   const prompt = personality.buildPersonalityPrompt({
     style: 'tsundere',
     address: 'Boss',
     customInstructions: '',
   });
-  assert.match(prompt, /Tsundere-Energie/);
+  assert.match(prompt, /Tsundere-Dynamik/);
+  assert.match(prompt, /TSUN-Seite/);
+  assert.match(prompt, /DERE-Seite/);
+  assert.match(prompt, /Wechsle natürlich zwischen beiden Seiten/);
   assert.match(prompt, /Keine Beleidigungen/);
-  assert.match(prompt, /keine romantische Bindungsrolle/);
+  assert.match(prompt, /romantischen Gefühle/);
   assert.match(prompt, /„Boss“/);
 });
 
@@ -81,6 +84,30 @@ test('Chat-Befehl aktiviert Tsundere und speichert eine gewünschte Anrede', () 
   );
   assert.deepEqual(result, {
     style: 'tsundere',
+    address: 'Boss',
+    customInstructions: '',
+  });
+});
+
+test('Tsundere-Befehl erkennt auch natürliche Formulierungen mit „sei“ oder „benimm dich“', () => {
+  const result = personality.parsePersonalityCommand(
+    'Ab jetzt sei eine echte Tsundere und nenn mich Boss.',
+    { style: 'default', address: '', customInstructions: '' },
+  );
+  assert.deepEqual(result, {
+    style: 'tsundere',
+    address: 'Boss',
+    customInstructions: '',
+  });
+});
+
+test('Tsundere-Modus lässt sich per Chat-Befehl wieder ausschalten', () => {
+  const result = personality.parsePersonalityCommand(
+    'Ab jetzt bitte keine Tsundere mehr.',
+    { style: 'tsundere', address: 'Boss', customInstructions: '' },
+  );
+  assert.deepEqual(result, {
+    style: 'default',
     address: 'Boss',
     customInstructions: '',
   });

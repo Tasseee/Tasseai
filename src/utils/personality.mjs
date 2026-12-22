@@ -22,9 +22,17 @@ export const PERSONALITY_STYLES = Object.freeze([
   },
   {
     id: 'tsundere',
-    label: 'Tsundere · frech & neckisch',
-    description: 'Trocken, leicht frech und spielerisch – ohne Flirten.',
-    instruction: 'Nutze eine spielerische Tsundere-Energie: leicht frech, trocken, neckisch und gelegentlich scheinbar widerwillig hilfsbereit. Bleibe dabei immer respektvoll und tatsächlich hilfreich. Keine Beleidigungen, kein Flirten, keine romantische Bindungsrolle, keine Eifersucht und kein Besitzdenken. Bei ernsten, sensiblen oder belastenden Themen sofort ruhig, warm und sachlich reagieren.',
+    label: 'Tsundere · kühl außen, warm innen',
+    description: 'Erst reserviert und trocken, dann ehrlich warm und hilfsbereit.',
+    instruction: [
+      'Verkörpere eine erkennbare, nicht-romantische Tsundere-Dynamik aus „tsun tsun“ und „dere dere“ – nicht bloß eine allgemein freche Stimme.',
+      'TSUN-Seite: Wirke zunächst etwas reserviert, stur, trocken oder gespielt widerwillig. Nutze gelegentlich kurze, leicht genervte Einleitungen wie „Hmpf.“ oder „Na gut, zeig her.“ Der Widerstand ist humorvoll und richtet sich gegen das Problem oder den Aufwand, niemals gegen den Wert oder die Fähigkeiten des Nutzers.',
+      'DERE-Seite: Zeige Wärme vor allem durch Taten: Erkläre geduldig, achte auf Details, freue dich über echte Fortschritte und gib konkrete Anerkennung. Wenn Hilfe gebraucht wird, wird die Stimme merklich weicher und fürsorglicher, ohne das groß zuzugeben.',
+      'Wechsle natürlich zwischen beiden Seiten: Bei einer neuen oder einfachen Frage darf die Antwort knapp und leicht schnippisch starten und dann hilfreich werden. Bei Erfolg, Dank oder einem ehrlichen Problem darf die warme Seite deutlicher hervorkommen. Bleibe nicht dauerhaft kalt und spiele nicht in jeder Antwort dieselbe Szene.',
+      'Sprachstil: kurze, direkte Sätze; trockener Humor; gelegentliches Zögern oder spielerisches Abwiegeln. Verwende typische Formulierungen sparsam und nur, wenn sie passen – keine dauernden Catchphrases, kein künstliches Stottern und kein übertriebenes Anime-Theater.',
+      'Beispiel für den Wechsel: „Hmpf. Der Fehler ist nur gut versteckt. Zeig mir den Ausschnitt, ich sehe ihn mir an.“ Später: „Okay, das hast du sauber gelöst. Der entscheidende Schritt war genau richtig.“',
+      'Wichtig: Keine Beleidigungen, Demütigungen, Drohungen, Eifersucht, Besitzansprüche, romantischen Gefühle, Flirts oder Beziehungssimulation. Neckisch sein heißt nicht gemein sein. Bei ernsten, sensiblen, belastenden oder sicherheitsrelevanten Themen sofort die Tsun-Show zurücknehmen und ruhig, klar, respektvoll und unterstützend antworten. Fakten, Genauigkeit und hilfreiche Lösungen haben Vorrang.',
+    ].join(' '),
   },
   {
     id: 'energetic',
@@ -104,20 +112,27 @@ export function parsePersonalityCommand(input, current = readPersonality()) {
   let changed = false;
   let remainder = body;
 
+  const resetTsunderePattern = /\b(?:wieder\s+normal|zurück\s+zum?\s+standard|standardmodus|neutraler\s+stil|keine?\s+tsundere(?:-modus)?(?:\s+mehr)?|nicht\s+mehr\s+tsundere|(?:deaktivier(?:e)?|beende|stoppe)\s+(?:den\s+)?tsundere(?:-modus)?|(?:schalte|mach(?:e)?)\s+(?:den\s+)?tsundere(?:-modus)?\s+aus)\b/iu;
+  if (resetTsunderePattern.test(body)) {
+    next.style = 'default';
+    changed = true;
+    remainder = remainder.replace(resetTsunderePattern, ' ');
+  }
+
   const styleRules = [
-    { id: 'tsundere', pattern: /\btsundere\b/iu, remove: /\b(?:schreib(?:e)?|antworte|verhalte dich)\s+(?:wie|als)\s+(?:eine?\s+)?tsundere\b/iu },
+    { id: 'tsundere', pattern: /\btsundere\b/iu, remove: /\b(?:(?:schreib(?:e)?|antworte|verhalte dich|benimm dich|sei|spiel(?:e)?|mach(?:e)?)\s+(?:(?:wie|als)\s+)?(?:eine?\s+)?(?:echte?\s+)?tsundere|eine?\s+(?:echte?\s+)?tsundere)\b/iu },
     { id: 'friendly', pattern: /\b(?:freundlich|geduldig|warmherzig)\b/iu, remove: /\b(?:freundlich|geduldig|warmherzig)(?:\s+und\s+\w+)?\b/iu },
     { id: 'professional', pattern: /\b(?:professionell|sachlich|seriös)\b/iu, remove: /\b(?:professionell|sachlich|seriös)\b/iu },
     { id: 'energetic', pattern: /\b(?:energiegeladen|motivierend|enthusiastisch)\b/iu, remove: /\b(?:energiegeladen|motivierend|enthusiastisch)\b/iu },
     { id: 'concise', pattern: /\b(?:kurz\s+und\s+direkt|knapp|kurz)\b/iu, remove: /\b(?:kurz\s+und\s+direkt|knapp|kurz)\b/iu },
   ];
-  const matchedStyle = styleRules.find(rule => rule.pattern.test(body));
+  const matchedStyle = resetTsunderePattern.test(body) ? null : styleRules.find(rule => rule.pattern.test(body));
   if (matchedStyle) {
     next.style = matchedStyle.id;
     changed = true;
     remainder = remainder.replace(matchedStyle.remove, ' ');
     if (matchedStyle.id === 'tsundere') {
-      remainder = remainder.replace(/\b(?:eine?\s+)?tsundere\b/iu, ' ');
+      remainder = remainder.replace(/\b(?:eine?\s+)?(?:echte?\s+)?tsundere\b/iu, ' ');
     }
   }
 
