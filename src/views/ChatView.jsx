@@ -17,7 +17,7 @@ import { buildImagePrompt, shouldStartCodingTask, shouldAutoCreateWorkspace, sug
 import { groupConversationsByDate } from '../utils/conversation-groups.mjs';
 import { estimateAdaptiveTokenBudget, estimateAgentStepBudget, estimateAgentDurationMs, estimateTextTokens, planChatTokenBudget } from '../utils/token-budget.mjs';
 import { DEFAULT_CHAT_MODEL, chooseAgentModel, chooseChatModel } from '../utils/model-selection.mjs';
-import { getPersonalityPrompt } from '../utils/personality.mjs';
+import { getPersonalityPrompt, parsePersonalityCommand, savePersonality, PERSONALITY_STYLES } from '../utils/personality.mjs';
 import Generating from '../components/Generating.jsx';
 
 const CHAT_MODEL = DEFAULT_CHAT_MODEL;
@@ -796,6 +796,40 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
     const draft = String(text || '').trim();
     const prompt = draft || (chatAttachments.length ? 'Bitte analysiere die angehängten Dateien und erkläre mir ihren Inhalt.' : '');
     if (!prompt || busy) return;
+    const personalityCommand = !imageMode && !attachedVideo && chatAttachments.length === 0
+      ? parsePersonalityCommand(prompt)
+      : null;
+    if (personalityCommand) {
+      try {
+        const saved = savePersonality(personalityCommand);
+        const styleLabel = PERSONALITY_STYLES.find(item => item.id === saved.style)?.label || 'Eigener Stil';
+        const details = [
+          'Persönlichkeit gespeichert.',
+          'Stil: ' + styleLabel,
+          saved.address ? 'Anrede: ' + saved.address : '',
+          saved.customInstructions ? 'Eigene Vorgaben: übernommen' : '',
+        ].filter(Boolean).join('\n');
+        const now = Date.now();
+        const user = { id: crypto.randomUUID(), role: 'user', content: prompt, createdAt: now };
+        const assistant = { id: crypto.randomUUID(), role: 'assistant', content: details + '\n\nDas gilt ab meiner nächsten Antwort. Du kannst es jederzeit unter Einstellungen → KI-Persönlichkeit ändern.', createdAt: now + 1 };
+        const next = [...messages, user, assistant].slice(-100);
+        setMessages(next);
+        setInput('');
+        setError('');
+        setResearchStatus('');
+        setResearchSources([]);
+        void window.tasse.saveConversation({
+          id: conversationId,
+          mode,
+          messages: stripTransientMessages(next),
+        }).then(() => refreshHistory()).catch(saveError => {
+          console.warn('Personalisierungsbefehl konnte nicht gespeichert werden:', saveError);
+        });
+      } catch (reason) {
+        setError(reason.message || 'Die Persönlichkeit konnte nicht gespeichert werden.');
+      }
+      return;
+    }
     const instantReply = getInstantChatReply(prompt);
     if (instantReply && !imageMode && !attachedVideo && chatAttachments.length === 0) {
       const now = Date.now();
