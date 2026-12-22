@@ -155,7 +155,7 @@ test('coding and video clip studios are directly available in main and quick nav
   }
   assert.match(navigation, /label: 'Coding'/);
   assert.match(navigation, /label: 'Video-Clips'/);
-  assert.match(app, /<CommandPalette items=\\{NAV_ITEMS\\}/);
+  assert.ok(app.includes('<CommandPalette items={NAV_ITEMS}'));
   assert.match(app, /page === 'coding'/);
   assert.match(app, /page === 'clips'/);
 });
