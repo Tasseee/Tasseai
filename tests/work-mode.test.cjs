@@ -10,7 +10,7 @@ const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
 
 test('Arbeitsmodus ist auswählbar und fachlich auf Büroarbeit ausgerichtet', () => {
   assert.match(chat, /id: 'work', label: 'Arbeit'/);
-  assert.match(chat, /icon: BriefcaseBusiness/);
+  assert.match(chat, /icon: Briefcase/);
   assert.match(chat, /MODUS: ARBEIT UND BÜRO/);
   assert.match(chat, /professionelle E-Mails/);
   assert.match(chat, /Besprechungsprotokolle/);
