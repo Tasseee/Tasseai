@@ -880,6 +880,36 @@ class OllamaService {
     if (!res.ok) { const txt = await res.text(); throw new Error(`Ollama-Fehler ${res.status}: ${txt.slice(0, 500)}`); }
     return res;
   }
+  async inspectModel(model) {
+    const safe = safeModel(model);
+    let response;
+    try { response = await fetch(this.base + '/api/tags', { signal: AbortSignal.timeout(6000) }); }
+    catch (error) {
+      const code = error?.cause?.code ? ' (' + String(error.cause.code).slice(0, 40) + ')' : '';
+      return { ok: false, reachable: false, installed: false, model: safe, models: [],
+        message: 'Ollama ist unter ' + this.base + ' nicht erreichbar' + code + '. Öffne Ollama unter Windows und prüfe anschließend die Verbindung erneut.' };
+    }
+    if (!response.ok) return { ok: false, reachable: true, installed: false, model: safe, models: [],
+      message: 'Ollama antwortet, aber die Modellliste konnte nicht gelesen werden (HTTP ' + response.status + '). Starte Ollama neu und prüfe die Verbindung erneut.' };
+    let payload;
+    try { payload = await response.json(); } catch {
+      return { ok: false, reachable: true, installed: false, model: safe, models: [],
+        message: 'Ollama antwortet, liefert aber keine gültige Modellliste. Aktualisiere oder starte Ollama neu.' };
+    }
+    const models = (Array.isArray(payload?.models) ? payload.models : []).flatMap(item => {
+      try { return [{ name: safeModel(item?.name), size: Number(item?.size) || 0 }]; } catch { return []; }
+    });
+    const installed = models.some(item => item.name === safe);
+    if (!installed) {
+      const names = models.map(item => item.name);
+      return { ok: false, reachable: true, installed: false, model: safe, models,
+        message: 'Ollama ist erreichbar, aber das ausgewählte Modell „' + safe + '“ ist nicht installiert.' +
+          (names.length ? ' Installiert sind: ' + names.join(', ') + '.' : ' Es ist noch kein lokales Modell installiert.') +
+          ' Installiere das gewünschte Modell über Einstellungen → Modellmanager.' };
+    }
+    return { ok: true, reachable: true, installed: true, model: safe, models,
+      message: 'Ollama ist erreichbar; „' + safe + '“ ist installiert.' };
+  }
   async health() {
     try { const r = await fetch(`${this.base}/api/tags`, { signal: AbortSignal.timeout(3000) }); if (!r.ok) return { ok:false, models:[] }; const j=await r.json(); return { ok:true, models:(j.models||[]).filter(x=>{try{safeModel(x.name);return true;}catch{return false;}}).map(x=>({name:x.name,size:x.size||0})) }; }
     catch { return { ok:false, models:[] }; }

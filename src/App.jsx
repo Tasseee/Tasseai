@@ -187,7 +187,7 @@ export default function App() {
           <ErrorBoundary><CodingView health={health}/></ErrorBoundary>
         </div>
         <div style={{ display: page === 'clips' ? 'contents' : 'none' }} aria-hidden={page !== 'clips'}>
-          <ErrorBoundary><ClipStudioView health={health}/></ErrorBoundary>
+          <ErrorBoundary><ClipStudioView health={health} onRefresh={refresh}/></ErrorBoundary>
         </div>
         <div style={{ display: page === 'artifacts' ? 'contents' : 'none' }} aria-hidden={page !== 'artifacts'}>
           <ErrorBoundary><ArtifactsView/></ErrorBoundary>

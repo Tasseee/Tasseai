@@ -2951,3 +2951,31 @@ input,textarea,select{accent-color:var(--accent-strong)}.connection{font-size:9p
 .project-search-result small{color:#9aa8be;font-size:8px}
 .project-search-result code{display:-webkit-box;max-width:100%;overflow:hidden;color:#aab8cf;font:8px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-line-clamp:4;-webkit-box-orient:vertical}
 @media(max-width:900px){.project-search-results{max-height:220px}}
+
+
+/* Clear Ollama diagnostics and model selection in Clip Studio. */
+.clip-model-control {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) auto;
+  align-items: end;
+  gap: 9px;
+  margin: 12px 0 4px;
+  padding: 11px 12px;
+  border: 1px solid rgba(145,161,188,.18);
+  border-radius: 9px;
+  background: rgba(14,20,30,.55);
+}
+.clip-model-control label { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #aeb9ca; font-size: 10px; }
+.clip-model-control label span { font-weight: 700; }
+.clip-model-control select {
+  width: 100%; min-width: 0; height: 35px; padding: 7px 10px;
+  border: 1px solid #354057; border-radius: 7px; background: #111925; color: #e7ebf3; font: inherit;
+}
+.clip-model-control button { min-height: 35px; white-space: nowrap; }
+.clip-model-control small { grid-column: 1 / -1; color: #8d99ad; font-size: 9px; line-height: 1.5; }
+.clip-model-control small.is-ready { color: #83d6b1; }
+.clip-model-control small.is-offline { color: #e2b27b; }
+@media(max-width:620px) {
+  .clip-model-control { grid-template-columns: minmax(0,1fr); align-items: stretch; }
+  .clip-model-control button { justify-content: center; }
+}

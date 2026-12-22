@@ -43,8 +43,14 @@ function getPipelineStep(status) {
   return 0;
 }
 
-export default function ClipStudioView({ health }) {
-  const [tools, setTools] = useState(null);
+export default function ClipStudioView({ health, onRefresh }) {
+  const [tools, setTools] = useState(null);  const [ollamaSnapshot, setOllamaSnapshot] = useState(health || { ok: false, models: [] });
+  const [ollamaChecking, setOllamaChecking] = useState(false);
+  const [ollamaCheckStatus, setOllamaCheckStatus] = useState('');
+  const [clipTextModelChoice, setClipTextModelChoice] = useState(() => {
+    try { return localStorage.getItem('tasse.clipTextModel') || localStorage.getItem('tasse.chatModel') || 'qwen3:4b'; }
+    catch { return 'qwen3:4b'; }
+  });
   const [video, setVideo] = useState(null);
   const [profile, setProfile] = useState('universal');
   const [clipCount, setClipCount] = useState('5');
@@ -112,11 +118,35 @@ export default function ClipStudioView({ health }) {
   const autoExportRef = useRef(false);
   const visionModels = useMemo(() => knownModels.filter(name => /vision|qwen.*vl|\bvl\b|moondream|llava|gemma4/i.test(name)), [knownModels]);
   const visionModelReady = knownModels.includes(visionModel);
+  const textModels = Array.isArray(ollamaSnapshot?.models) ? ollamaSnapshot.models : (health?.models || []);
   const model = useMemo(() => {
-    const models = (health && health.models) || [];
-    return models.find(item => item.name === 'qwen3:4b')?.name || models[0]?.name || 'qwen3:4b';
-  }, [health]);
-  const modelReady = Boolean(health?.ok && health.models?.some(item => item.name === model));
+    const names = textModels.map(item => item.name);
+    if (names.includes(clipTextModelChoice)) return clipTextModelChoice;
+    const chatDefault = (() => { try { return localStorage.getItem('tasse.chatModel') || ''; } catch { return ''; } })();
+    if (names.includes(chatDefault)) return chatDefault;
+    return names.includes('qwen3:4b') ? 'qwen3:4b' : names[0] || clipTextModelChoice;
+  }, [textModels, clipTextModelChoice]);
+  const modelReady = Boolean(ollamaSnapshot?.ok && textModels.some(item => item.name === model));
+
+  const checkOllamaConnection = async () => {
+    if (ollamaChecking) return;
+    setOllamaChecking(true);
+    setOllamaCheckStatus('Prüfe Ollama und das ausgewählte Textmodell …');
+    try {
+      const snapshot = await window.tasse.health();
+      setOllamaSnapshot(snapshot || { ok: false, models: [] });
+      const names = (snapshot?.models || []).map(item => item.name);
+      setKnownModels(names);
+      if (!snapshot?.ok) setOllamaCheckStatus('Ollama antwortet unter http://127.0.0.1:11434 nicht. Starte Ollama unter Windows und prüfe erneut.');
+      else if (!names.includes(model)) setOllamaCheckStatus('Ollama läuft, aber das gewählte Textmodell „' + model + '“ ist nicht installiert. Öffne Einstellungen → Modellmanager.');
+      else setOllamaCheckStatus('Verbindung erfolgreich: ' + model + ' ist installiert und erreichbar.');
+      if (typeof onRefresh === 'function') await onRefresh();
+    } catch (error) {
+      setOllamaCheckStatus(error.message || 'Ollama konnte nicht geprüft werden.');
+    } finally {
+      setOllamaChecking(false);
+    }
+  };
 
   const refreshTools = useCallback(async () => {
     try {
@@ -126,7 +156,11 @@ export default function ClipStudioView({ health }) {
     } catch (e) { setError(e.message || 'Clip-Werkzeuge konnten nicht geprüft werden.'); }
   }, []);
 
-  useEffect(() => { refreshTools(); }, [refreshTools]);
+  useEffect(() => { refreshTools(); }, [refreshTools]);  useEffect(() => {
+    if (!health) return;
+    setOllamaSnapshot(health);
+    setKnownModels((health.models || []).map(item => item.name));
+  }, [health]);
   useEffect(() => {
     const names = (health?.models || []).map(item => item.name);
     const availableVisionModels = names.filter(name => /vision|qwen.*vl|\bvl\b|moondream|llava|gemma4/i.test(name));
@@ -222,7 +256,17 @@ export default function ClipStudioView({ health }) {
 
   const startAnalysisForVideo = useCallback(async (nextVideo, automatic = false, sourceUrlForCaptions = '') => {
     if (!nextVideo?.path || !tools?.ready) throw new Error('Das Video oder die Clip-Werkzeuge sind noch nicht bereit.');
-    if (!modelReady) throw new Error('Ollama oder das lokale Textmodell ist noch nicht bereit.');
+    const freshHealth = await window.tasse.health();
+    setOllamaSnapshot(freshHealth || { ok: false, models: [] });
+    setKnownModels((freshHealth?.models || []).map(item => item.name));
+    if (!freshHealth?.ok) throw new Error('Ollama ist unter http://127.0.0.1:11434 nicht erreichbar. Starte Ollama unter Windows und klicke danach auf „Ollama prüfen“.');
+    if (!(freshHealth.models || []).some(item => item.name === model)) {
+      throw new Error('Das ausgewählte Textmodell „' + model + '“ ist nicht installiert. Öffne Einstellungen → Modellmanager und installiere es oder wähle ein installiertes Modell aus.');
+    }
+    if (visualEnabled && !(freshHealth.models || []).some(item => item.name === visionModel)) {
+      throw new Error('Das ausgewählte Vision-Modell „' + visionModel + '“ ist nicht installiert. Installiere es oder schalte „Visuelle Highlights erkennen“ aus.');
+    }
+    if (typeof onRefresh === 'function') await onRefresh();
     setVideo(nextVideo);
     setError(''); setWarning(''); setCandidates([]); setCandidateStats(null); setCandidateEdits({}); setVideoAnalysis(null); setSelected([]); setExports([]); setFeedbackVotes({});
     setTranscriptionProgress(null);
@@ -868,6 +912,23 @@ export default function ClipStudioView({ health }) {
             {visionPullStatus && <small className="clip-vision-progress">{visionPullStatus}</small>}
           </div>}
         </div>}
+        <div className="clip-model-control">
+          <label htmlFor="clip-text-model"><span>Lokales Textmodell für die Videoanalyse</span>
+            <select id="clip-text-model" value={model} onChange={event => {
+              setClipTextModelChoice(event.target.value);
+              try { localStorage.setItem('tasse.clipTextModel', event.target.value); } catch {}
+              setOllamaCheckStatus('');
+            }} disabled={busy || !textModels.length}>
+              {textModels.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}
+              {!textModels.length && <option value={model}>{model} · Verbindung nicht verfügbar</option>}
+            </select>
+          </label>
+          <button type="button" className="secondary-button" onClick={checkOllamaConnection} disabled={ollamaChecking || busy}>
+            <RefreshCw size={13}/> {ollamaChecking ? 'Prüfe …' : 'Ollama prüfen'}
+          </button>
+          <small className={modelReady ? 'is-ready' : 'is-offline'}>{modelReady ? 'Ollama verbunden · Textmodell installiert' : 'Ollama oder Textmodell noch nicht bereit'}</small>
+          {ollamaCheckStatus && <small role="status" aria-live="polite">{ollamaCheckStatus}</small>}
+        </div>
         <div className="clip-action-row">
           <label className="clip-export-toggle"><input type="checkbox" checked={autoTikTok} onChange={event => setAutoTikTok(event.target.checked)} disabled={busy || analysisRunning}/><span><strong>Nach der Analyse automatisch TikToks schneiden</strong><small>Alle guten Treffer als 9:16-Clips exportieren. Du prüfst die Clips vor dem Posten selbst.</small></span></label>
           <span className="clip-model-note">{modelReady ? 'KI bereit' : 'Die lokale KI ist gerade nicht verbunden.'}{visualEnabled ? ' · Bildanalyse aktiv' : ' · Sprach- und Untertitelanalyse'}</span>{!modelReady && <span className="clip-model-note">Starte Ollama oder prüfe die Einstellungen.</span>}
