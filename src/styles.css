@@ -3063,3 +3063,15 @@ input,textarea,select{accent-color:var(--accent-strong)}.connection{font-size:9p
 .personality-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:13px;padding-top:12px;border-top:1px solid #2b3040}
 .personality-actions .approve-button,.personality-actions .quiet-button{font-size:9px}
 @media(max-width:700px){.personality-settings-grid{grid-template-columns:1fr}.personality-actions{flex-wrap:wrap}.personality-actions button{flex:1}}
+
+
+/* Work assistant: refinements and local Markdown export */
+.work-result-tools{display:flex;align-items:center;gap:6px}
+.work-result-tools .work-copy-button{white-space:nowrap}
+.work-refine-panel{margin-top:12px;padding:10px 11px;border:1px solid #30364a;border-radius:8px;background:#111722}
+.work-refine-heading{display:flex;align-items:center;gap:6px;margin-bottom:8px;color:#a99eff;font-size:8px;font-weight:750;letter-spacing:1.15px}
+.work-refine-actions{display:flex;flex-wrap:wrap;gap:6px}
+.work-refine-actions button{min-height:29px;padding:6px 9px;border:1px solid #394158;border-radius:6px;background:#1b2230;color:#c8d0e0;font-size:9px;font-weight:600}
+.work-refine-actions button:hover:not(:disabled){border-color:#7569d7;background:#292541;color:#e3ddff}
+.work-refine-actions button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:700px){.work-result-tools{gap:4px}.work-result-tools .work-copy-button{padding:6px 7px}.work-refine-actions button{flex:1}}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowRight, Check, ClipboardList, Copy, LoaderCircle, MessageSquareText, Play, RotateCcw, ShieldCheck, Sparkles, StopCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, ClipboardList, Copy, Download, LoaderCircle, MessageSquareText, Play, RotateCcw, ShieldCheck, Sparkles, StopCircle } from 'lucide-react';
 import Markdown from '../components/Markdown.jsx';
-import { buildWorkAssistantMessages, SAMPLE_WORK_TICKET, WORK_ASSISTANT_TASKS } from '../utils/work-assistant.mjs';
+import { buildWorkAssistantMessages, SAMPLE_WORK_TICKET, WORK_ASSISTANT_REFINEMENTS, WORK_ASSISTANT_TASKS } from '../utils/work-assistant.mjs';
 
 export default function WorkAssistantView({ health }) {
   const installedModels = useMemo(
@@ -19,6 +19,7 @@ export default function WorkAssistantView({ health }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [lastRequest, setLastRequest] = useState(null);
   const activeId = useRef(null);
   const pending = useRef(false);
   const completedEarly = useRef(new Set());
@@ -64,25 +65,11 @@ export default function WorkAssistantView({ health }) {
     });
   }, []);
 
-  async function runAssistant(event) {
-    event.preventDefault();
-    if (busy) return;
-    setError('');
-    setStatus('');
-    setCopied(false);
-
-    let requestMessages;
-    try {
-      requestMessages = buildWorkAssistantMessages({ task, ticket, additionalContext });
-    } catch (reason) {
-      setError(reason.message || 'Die Eingabe ist ungültig.');
-      return;
-    }
-
+  async function startMessages(requestMessages) {
     const selectedModel = installedModels.includes(model) ? model : installedModels[0];
     if (!health?.ok || !selectedModel) {
       setError('Ollama ist nicht bereit oder es ist kein lokales Modell installiert. Öffne die Einstellungen und prüfe Ollama.');
-      return;
+      return false;
     }
 
     outputRef.current = '';
@@ -98,7 +85,7 @@ export default function WorkAssistantView({ health }) {
         mode: 'work',
         contextLength: 8192,
         thinking: true,
-        maxTokens: 2600,
+        maxTokens: 3200,
         messages: requestMessages,
         autoResearch: false,
         pcActionsRequested: false,
@@ -111,13 +98,55 @@ export default function WorkAssistantView({ health }) {
         activeId.current = started.id;
         pending.current = false;
       }
+      return true;
     } catch (reason) {
       pending.current = false;
       activeId.current = null;
       setBusy(false);
       setStatus('');
       setError(reason.message || 'Die lokale KI konnte nicht gestartet werden.');
+      return false;
     }
+  }
+
+  async function runAssistant(event) {
+    event.preventDefault();
+    if (busy) return;
+    setError('');
+    setStatus('');
+    setCopied(false);
+
+    const request = { task, ticket, additionalContext };
+    let requestMessages;
+    try {
+      requestMessages = buildWorkAssistantMessages(request);
+    } catch (reason) {
+      setError(reason.message || 'Die Eingabe ist ungültig.');
+      return;
+    }
+
+    setLastRequest(request);
+    await startMessages(requestMessages);
+  }
+
+  async function refineAssistant(instruction) {
+    if (busy || !lastRequest || !result.trim()) return;
+    setError('');
+    setStatus('');
+    setCopied(false);
+
+    let requestMessages;
+    try {
+      requestMessages = buildWorkAssistantMessages({
+        ...lastRequest,
+        previousResult: result,
+        refinement: instruction,
+      });
+    } catch (reason) {
+      setError(reason.message || 'Der Entwurf konnte nicht vorbereitet werden.');
+      return;
+    }
+    await startMessages(requestMessages);
   }
 
   async function stopAssistant() {
@@ -144,12 +173,35 @@ export default function WorkAssistantView({ health }) {
     }
   }
 
+  function saveResult() {
+    if (!result.trim()) return;
+    try {
+      const date = new Date().toISOString().slice(0, 10);
+      const blob = new Blob([result.trim() + '\n'], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `tasse-ai-arbeitsentwurf-${date}.md`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus('Markdown-Datei wurde zum Speichern bereitgestellt.');
+    } catch {
+      setError('Der Markdown-Export war nicht möglich.');
+    }
+  }
+
   function loadSample() {
     if (busy) return;
     setTicket(SAMPLE_WORK_TICKET);
     setAdditionalContext('');
     setTask('understand');
+    setLastRequest(null);
+    setResult('');
+    outputRef.current = '';
     setError('');
+    setStatus('');
   }
 
   function clearForm() {
@@ -158,6 +210,7 @@ export default function WorkAssistantView({ health }) {
     setAdditionalContext('');
     setResult('');
     outputRef.current = '';
+    setLastRequest(null);
     setError('');
     setStatus('');
   }
@@ -180,7 +233,7 @@ export default function WorkAssistantView({ health }) {
         <div className="work-assistant-icon"><ClipboardList size={23}/></div>
         <div>
           <h2>Tickets und Arbeitsmeldungen schneller bearbeiten</h2>
-          <p>Text einfügen, gewünschte Hilfe auswählen und einen prüfbaren Entwurf von deiner lokalen KI erhalten.</p>
+          <p>{selectedTask ? `Aktuelle Aufgabe: ${selectedTask.label}. ` : ''}Text einfügen, analysieren lassen und den Entwurf bei Bedarf direkt nachbearbeiten.</p>
         </div>
       </div>
 
@@ -251,17 +304,28 @@ export default function WorkAssistantView({ health }) {
 
         <section className="work-result-panel" aria-live="polite">
           <div className="work-panel-heading"><span><MessageSquareText size={15}/> ERGEBNIS</span>
-            <button type="button" className="work-copy-button" onClick={() => void copyResult()} disabled={!result.trim()}>{copied ? <Check size={14}/> : <Copy size={14}/>} {copied ? 'Kopiert' : 'Kopieren'}</button>
+            <div className="work-result-tools">
+              <button type="button" className="work-copy-button" onClick={() => void copyResult()} disabled={!result.trim() || busy}>{copied ? <Check size={14}/> : <Copy size={14}/>} {copied ? 'Kopiert' : 'Kopieren'}</button>
+              <button type="button" className="work-copy-button" onClick={saveResult} disabled={!result.trim() || busy} title="Ergebnis als Markdown-Datei speichern"><Download size={14}/> .md</button>
+            </div>
           </div>
           {result.trim()
             ? <div className="work-result-content"><Markdown>{result}</Markdown></div>
             : <div className="work-result-empty">
                 <div className="work-result-orb"><Sparkles size={22}/></div>
                 <h3>Dein Ergebnis erscheint hier</h3>
-                <p>Wähle links eine Aufgabe und starte die Analyse. Tasse AI erstellt nur einen Vorschlag – prüfen und freigeben musst du ihn selbst.</p>
+                <p>Wähle links eine Aufgabe und starte die Analyse. Du kannst den Entwurf danach kürzen, vereinfachen oder in eine Checkliste umwandeln.</p>
                 <div className="work-result-hint"><ArrowRight size={14}/> Beginne am besten mit „Ticket verstehen“.</div>
               </div>}
-          {result.trim() && !busy && <div className="work-result-disclaimer"><ShieldCheck size={14}/> KI-Entwurf: Fakten, Zuständigkeit und Richtlinien bitte selbst prüfen.</div>}
+          {result.trim() && !busy && <>
+            <div className="work-refine-panel">
+              <div className="work-refine-heading"><Sparkles size={13}/> ENTWURF NACHBEARBEITEN</div>
+              <div className="work-refine-actions">
+                {WORK_ASSISTANT_REFINEMENTS.map(item => <button type="button" key={item.id} onClick={() => void refineAssistant(item.instruction)} disabled={busy || !health?.ok}>{item.label}</button>)}
+              </div>
+            </div>
+            <div className="work-result-disclaimer"><ShieldCheck size={14}/> KI-Entwurf: Fakten, Zuständigkeit und Richtlinien bitte selbst prüfen.</div>
+          </>}
         </section>
       </div>
 
