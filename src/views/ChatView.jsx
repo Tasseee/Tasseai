@@ -17,6 +17,7 @@ import { buildImagePrompt, shouldStartCodingTask, shouldAutoCreateWorkspace, sug
 import { groupConversationsByDate } from '../utils/conversation-groups.mjs';
 import { estimateAdaptiveTokenBudget, estimateAgentStepBudget, estimateAgentDurationMs, estimateTextTokens, planChatTokenBudget } from '../utils/token-budget.mjs';
 import { DEFAULT_CHAT_MODEL, chooseAgentModel, chooseChatModel } from '../utils/model-selection.mjs';
+import { getPersonalityPrompt } from '../utils/personality.mjs';
 import Generating from '../components/Generating.jsx';
 
 const CHAT_MODEL = DEFAULT_CHAT_MODEL;
@@ -989,9 +990,10 @@ export default function ChatView({ health, onOpenSettings, onOpenClips }) {
       const reasoningGuidance = autoThinking
         ? '\n\nAUTOMATISCHER GRÜNDLICHER MODUS: Die Anfrage enthält mehrere Abhängigkeiten oder verlangt Analyse. Prüfe Annahmen, mögliche Gegenbeispiele und die Vollständigkeit sorgfältig. Gib nur eine knappe nachvollziehbare Begründung und das Ergebnis aus, keine internen Gedankenschritte.'
         : '';
-      const baseSystemPrompt = compactRequest
+      const baseSystemPrompt = (compactRequest
         ? buildCompactChatSystemPrompt(prompt)
-        : systemPrompt(mode, buildChatIntentGuidance(prompt, messages) + reasoningGuidance);
+        : systemPrompt(mode, buildChatIntentGuidance(prompt, messages) + reasoningGuidance))
+        + '\\n\\n' + getPersonalityPrompt();
       const requestMessages = [
         {
           role: 'system',
