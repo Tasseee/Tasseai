@@ -859,7 +859,7 @@ class AgentService {
   }
 
   async inspectProposalImpact(workspaceId, proposal) {
-    const symbols = extractChangedSymbols(proposal?.diff, 6);
+    const symbols = extractChangedSymbols(proposal?.diff, 12);
     const findings = [];
     for (const symbol of symbols) {
       try {
@@ -982,21 +982,69 @@ class AgentService {
   }
 }
 
-function extractChangedSymbols(diff, maxSymbols = 6) {
+function extractChangedSymbols(diff, maxSymbols = 12) {
   const found = new Set();
-  const patterns = [
-    /\bexport\s+(?:(?:default|declare|abstract|async)\s+)*(?:function|class|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)/,
-    /\bexport\s*\{\s*([A-Za-z_$][\w$]*)/,
-  ];  for (const item of Array.isArray(diff) ? diff : []) {
-    if (!item || !['insert', 'delete'].includes(item.kind)) continue;
-    const line = String(item.line || '');
-    for (const pattern of patterns) {
-      const match = line.match(pattern);
-      if (match?.[1] && !['default'].includes(match[1])) found.add(match[1]);
-      if (found.size >= maxSymbols) return [...found];
+  const limit = Math.max(1, Math.min(Number(maxSymbols) || 12, 24));
+  let insideNamedExport = false;
+
+  const add = value => {
+    const name = typeof value === 'string' ? value.trim() : '';
+    if (!/^[A-Za-z_$][\w$]*$/.test(name) || name === 'default') return;
+    found.add(name);
+  };
+  const parseExportSpecifiers = value => {
+    const body = String(value || '').split('}')[0]
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/.*$/, '');
+    for (const specifier of body.split(',')) {
+      const match = specifier.trim().match(/^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+      if (!match) continue;
+      add(match[1]);
+      if (match[2]) add(match[2]);
+      if (found.size >= limit) return;
     }
+  };
+
+  for (const item of Array.isArray(diff) ? diff : []) {
+    if (!item || !['insert', 'delete', 'equal'].includes(item.kind)) continue;
+    const line = String(item.line || '');
+
+    // Keep track of unchanged braces so changed members of multi-line exports
+    // are still included in the impact analysis.
+    if (insideNamedExport) {
+      const closing = line.indexOf('}');
+      const segment = closing >= 0 ? line.slice(0, closing) : line;
+      if (item.kind !== 'equal') parseExportSpecifiers(segment);
+      if (closing >= 0) insideNamedExport = false;
+      if (found.size >= limit) break;
+      continue;
+    }
+
+    const namedExport = line.match(/\bexport\s+(?:type\s+)?\{([^}]*)/);
+    if (namedExport) {
+      const open = line.indexOf('{', namedExport.index);
+      const closing = line.indexOf('}', open + 1);
+      const hasClosingBrace = closing >= 0;
+      if (item.kind !== 'equal') parseExportSpecifiers(hasClosingBrace
+        ? line.slice(open + 1, closing)
+        : namedExport[1]);
+      insideNamedExport = !hasClosingBrace;
+      if (found.size >= limit) break;
+      continue;
+    }
+
+    if (item.kind === 'equal') continue;
+
+    const declaration = line.match(/\bexport\s+(?:(?:default|declare|abstract|async)\s+)*(?:function|class|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)/);
+    if (declaration) add(declaration[1]);
+
+    // CommonJS modules do not use ESM export declarations.
+    const commonJsProperty = line.match(/\b(?:module\s*\.\s*)?exports\s*\.\s*([A-Za-z_$][\w$]*)\s*=/);
+    if (commonJsProperty) add(commonJsProperty[1]);
+
+    if (found.size >= limit) break;
   }
-  return [...found];
+  return [...found].slice(0, limit);
 }
 
 function buildReviewDiff(diff, maxLines = 240, maxChars = 14000) {
