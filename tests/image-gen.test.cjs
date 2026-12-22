@@ -62,7 +62,39 @@ test('weist fehlerhafte Antworten und fehlenden Bildserver zurück', async () =>
   });
   await assert.rejects(invalid.generate({ prompt: 'test' }), /ungültige|Größe/i);
   const offline = new ImageGenService({ fetchImpl: async () => { throw new TypeError('offline'); } });
-  await assert.rejects(offline.generate({ prompt: 'test' }), /nicht erreichbar/i);
+  await assert.rejects(offline.generate({ prompt: 'test' }), /nicht erreichbar|kein lokaler Bildserver/i);
+});
+
+
+test('meldet einen laufenden Forge-Server ohne installiertes Checkpoint-Modell getrennt', async () => {
+  const service = new ImageGenService({
+    fetchImpl: async url => {
+      if (url.endsWith('/progress')) return new Response('{}', { status: 200 });
+      if (url.endsWith('/sd-models')) return Response.json([]);
+      throw new Error('Unexpected request: ' + url);
+    },
+  });
+  const status = await service.status();
+  assert.equal(status.local, true);
+  assert.equal(status.modelReady, false);
+  assert.match(status.message, /kein Bildmodell/i);
+  await assert.rejects(service.generate({ prompt: 'test' }), /kein Bildmodell/i);
+});
+
+test('Bildgenerierung findet den API-Port selbstständig und benötigt keinen vorherigen Status-Aufruf', async () => {
+  const calls = [];
+  const service = new ImageGenService({
+    fetchImpl: async (url, options = {}) => {
+      calls.push(url);
+      if (url.startsWith('http://127.0.0.1:7861/') && url.endsWith('/progress')) return new Response('{}', { status: 200 });
+      if (url.startsWith('http://127.0.0.1:7861/') && url.endsWith('/sd-models')) return Response.json([{ model_name: 'test-model' }]);
+      if (url.startsWith('http://127.0.0.1:7861/') && url.endsWith('/txt2img')) return Response.json({ images: [Buffer.from('fake-png').toString('base64')] });
+      throw new TypeError('offline');
+    },
+  });
+  const result = await service.generate({ prompt: 'mountain at sunrise' });
+  assert.match(result, /^data:image\\/png;base64,/);
+  assert.ok(calls.some(url => url === 'http://127.0.0.1:7861/sdapi/v1/txt2img'));
 });
 
 test('Abbrechen beendet den aktiven Auftrag', async () => {
