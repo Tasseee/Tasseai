@@ -145,13 +145,19 @@ test('hardware settings show safe recommendations and larger local coding models
   assert.match(hardware, /ramFreeGiB/);
 });
 
-test('the hidden clip tools are opened from settings, not exposed as a main navigation item', () => {
+test('coding and video clip studios are directly available in main and quick navigation', () => {
   const app = read('src/App.jsx');
-  const settings = read('src/views/SettingsView.jsx');
-  assert.match(app, /label: 'Chat'/);
-  assert.match(app, /label: 'Einstellungen'/);
-  assert.match(settings, /onClick=\{onOpenClips\}/);
-  assert.doesNotMatch(app.slice(app.indexOf('const NAV_ITEMS = ['), app.indexOf('];', app.indexOf('const NAV_ITEMS = ['))), /clips|coding/);
+  const navStart = app.indexOf('const NAV_ITEMS = [');
+  const navEnd = app.indexOf('];', navStart);
+  const navigation = app.slice(navStart, navEnd);
+  for (const id of ['chat', 'coding', 'clips', 'images', 'artifacts', 'settings']) {
+    assert.match(navigation, new RegExp("id: '" + id + "'"));
+  }
+  assert.match(navigation, /label: 'Coding'/);
+  assert.match(navigation, /label: 'Video-Clips'/);
+  assert.match(app, /<CommandPalette items=\\{NAV_ITEMS\\}/);
+  assert.match(app, /page === 'coding'/);
+  assert.match(app, /page === 'clips'/);
 });
 
 

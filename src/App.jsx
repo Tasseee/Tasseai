@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { markFirstRunComplete, normalizeHealthSnapshot, readLastPage, shouldShowFirstRun } from './utils/app-state.mjs';
-import { Activity, Coffee, Files, ImagePlus, MessageSquare, Search, Settings, Sparkles } from 'lucide-react';
+import { Activity, Code2, Coffee, Files, ImagePlus, MessageSquare, Search, Settings, Sparkles, Video } from 'lucide-react';
 import ChatView from './views/ChatView.jsx';
 import CodingView from './views/CodingView.jsx';
 import ClipStudioView from './views/ClipStudioView.jsx';
@@ -15,15 +15,17 @@ import ShowcaseIntro from './components/ShowcaseIntro.jsx';
 
 const NAV_ITEMS = [
   { id: 'chat', label: 'Chat', description: 'Fragen, Recherche und Dateien', icon: MessageSquare },
-  { id: 'artifacts', label: 'Artefakte', description: 'Entwürfe, Dokumente und Exporte', icon: Files },
+  { id: 'coding', label: 'Coding', description: 'Projekte öffnen, Code bearbeiten und Änderungen prüfen', icon: Code2 },
+  { id: 'clips', label: 'Video-Clips', description: 'Videos analysieren, schneiden und exportieren', icon: Video },
   { id: 'images', label: 'Bilder', description: 'Lokales Bildstudio und PNG-Erstellung', icon: ImagePlus },
+  { id: 'artifacts', label: 'Artefakte', description: 'Entwürfe, Dokumente und Exporte', icon: Files },
   { id: 'settings', label: 'Einstellungen', description: 'Modelle, Leistung und Hardware', icon: Settings },
 ];
 const NAV_GROUPS = [
-  { label: 'ASSISTENT', items: [NAV_ITEMS[0]] },
-  { label: 'KREATIV', items: [NAV_ITEMS[2]] },
-  { label: 'DATEIEN', items: [NAV_ITEMS[1]] },
-  { label: 'SYSTEM', items: [NAV_ITEMS[3]] },
+  { label: 'ARBEITEN', items: [NAV_ITEMS[0], NAV_ITEMS[1], NAV_ITEMS[2]] },
+  { label: 'KREATIV', items: [NAV_ITEMS[3]] },
+  { label: 'DATEIEN', items: [NAV_ITEMS[4]] },
+  { label: 'SYSTEM', items: [NAV_ITEMS[5]] },
 ];
 
 function getBrowserStorage() {
