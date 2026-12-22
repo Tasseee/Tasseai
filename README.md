@@ -10,7 +10,7 @@
 - **Code-Navigation:** Der Coding-Agent kann Symboldefinitionen und Verwendungsstellen in unterstützten Quellsprachen finden. Die Treffer sind heuristische Navigationshinweise und ersetzen keinen vollwertigen Sprachserver.
 - Bei umfangreichen Aufgaben können Architektur- und Test-Scouts parallel mit getrennten Kontexten recherchieren. Ihre Dateihinweise werden gegen den tatsächlichen Workspace geprüft; der Hauptagent muss die empfohlenen Quellen selbst lesen. Beide Scouts verwenden das ausgewählte lokale Ollama-Modell.
 - **Clip Studio:** lokaler Videoimport, Transkript- und optionale Bildstichprobenanalyse, Highlight-Auswahl, Videovorschau mit IN-/OUT-Schnittpunkten, Untertitel-/Coverkontrolle und FFmpeg-Export. Es gibt keine automatische Veröffentlichung.
-- **Bildstudio:** eigener Menüpunkt zum lokalen Erstellen von Bildern mit Forge oder Stable Diffusion WebUI. Es bietet Stile, Formate, Negative Prompt, Qualitätsschritte, Vorschau, Abbrechen und Speichern unter `Bilder/Tasse AI`. Der lokale Bildserver muss separat installiert und mit aktivierter `--api`-Schnittstelle gestartet werden; Tasse AI sendet keine Prompts an einen Cloud-Bilddienst.
+- **Bildstudio:** eigener Menüpunkt zum lokalen Erstellen von Bildern mit Forge oder Stable Diffusion WebUI. Es bietet Stile, Formate, Negative Prompt, Qualitätsschritte, Vorschau, Abbrechen und Speichern unter `Bilder/Tasse AI`. Dafür werden ein laufender lokaler Forge-/WebUI-Server mit aktivierter `--api`-Schnittstelle UND ein installiertes Diffusions-Checkpoint-Modell benötigt. Qwen3.8 ist ein Chat-/Vision-Modell und ersetzt dieses Bildmodell nicht. Tasse AI prüft Server und Modell getrennt und zeigt an, was fehlt; Prompts werden nicht an einen Cloud-Bilddienst gesendet.
 - **Artefakte:** lokale Entwürfe und Chat-Antworten, Markdown-Bearbeitung/-Vorschau, CSV-/TSV-Import und DOCX/PDF/PPTX/XLSX-Export.
 - **Sicherheit:** Electron-Renderer ohne Node-Integration, isolierte Preload-Bridge, validierte IPC-Aufrufe, lokale Projektpfadprüfungen und explizite Freigaben für PC-Aktionen.
 
@@ -35,6 +35,14 @@ Tasse AI ist eine Windows-Desktop-Anwendung auf Basis von **Node.js, Electron, R
 4. Nach erfolgreichem Setup wird Tasse AI gestartet.
 
 Das Setup verwendet keinen `ollama pull` für das Startmodell. Dadurch wird der zuvor beobachtete Registry-401-Pfad vermieden. Der GGUF-Download benötigt beim ersten Start Internet; danach läuft die lokale LLM-Inferenz auf dem PC. Die Anwendung benötigt normalerweise keine dauerhaften Administratorrechte.
+
+## Lokale Bildgenerierung einrichten
+
+Das Bildstudio verwendet eine lokale Stable-Diffusion-kompatible API. Forge ist nicht im Tasse-AI-Installationspaket enthalten und wird nicht automatisch im Hintergrund installiert. Für Windows: Installiere Forge über das [offizielle Forge-Projekt](https://github.com/lllyasviel/stable-diffusion-webui-forge), entpacke das Paket und führe `update.bat` und anschließend `run.bat` aus. Die offizielle Anleitung beschreibt dieses Verfahren.
+
+Lege danach ein kompatibles Diffusions-Checkpoint-Modell (`.safetensors` oder `.ckpt`) in `models/Stable-diffusion` im Forge-Ordner. Starte Forge mit aktivierter API-Schnittstelle (`--api`). Tasse AI sucht den lokalen Server auf `127.0.0.1` an den Ports `7860`, `7861` und `7862`. Öffne anschließend **Bilder erstellen** und klicke auf **Server prüfen**. Der Status unterscheidet zwischen nicht erreichbarem Server und fehlendem Checkpoint. Erst wenn Server und Modell verfügbar sind, ist die Bildgenerierung bereit.
+
+Hinweis: Der Download des Forge-Backends und des Checkpoint-Modells erfolgt separat. Die Größe des Modell-Downloads und die Generierungsgeschwindigkeit hängen vom ausgewählten Modell und der Hardware ab.
 
 **Hinweis:** Dieser Quellcode wurde in einer Linux-Entwicklungsumgebung statisch geprüft und getestet. Der Windows-PowerShell-Setupablauf, der Electron-Installer, der sichtbare Windows-Desktopstart und die GPU-Inferenz müssen auf deinem Windows-PC ausgeführt werden. Es wird nicht behauptet, dass diese Umgebungsprüfungen bereits hier erfolgt sind.
 
