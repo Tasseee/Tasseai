@@ -23,6 +23,20 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   const [context, setContext] = useState(localStorage.getItem('tasse.context') || '8192');
   const [personality, setPersonality] = useState(readPersonality);
   const [personalityDirty, setPersonalityDirty] = useState(false);
+
+  useEffect(() => {
+    const syncPersonality = () => {
+      setPersonality(readPersonality());
+      setPersonalityDirty(false);
+    };
+    window.addEventListener(PERSONALITY_CHANGED_EVENT, syncPersonality);
+    window.addEventListener('storage', syncPersonality);
+    return () => {
+      window.removeEventListener(PERSONALITY_CHANGED_EVENT, syncPersonality);
+      window.removeEventListener('storage', syncPersonality);
+    };
+  }, []);
+
   const [maxTokens, setMaxTokens] = useState(localStorage.getItem('tasse.maxTokens') || '16384');
   const [pulling, setPulling] = useState(null);
   const [pullStatus, setPullStatus] = useState('');
