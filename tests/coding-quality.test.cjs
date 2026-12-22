@@ -697,5 +697,25 @@ test('automatic impact scan identifies only changed exported declarations', () =
     { kind: 'insert', line: 'const localOnly = true;' },
     { kind: 'insert', line: 'export { buildIndex, removeIndex };' },
   ]);
-  assert.deepEqual(symbols, ['saveProfile', 'OldService', 'buildIndex']);
+  assert.deepEqual(symbols, ['saveProfile', 'OldService', 'buildIndex', 'removeIndex']);
+});
+
+test('impact scan follows changed members of multi-line and aliased TypeScript exports', () => {
+  const symbols = extractChangedSymbols([
+    { kind: 'equal', line: 'export type {' },
+    { kind: 'insert', line: '  UserPayload,' },
+    { kind: 'insert', line: '  InternalError as PublicApiError,' },
+    { kind: 'equal', line: '  UnchangedType,' },
+    { kind: 'equal', line: '};' },
+  ]);
+  assert.deepEqual(symbols, ['UserPayload', 'InternalError', 'PublicApiError']);
+});
+
+test('impact scan follows CommonJS named exports and respects its symbol limit', () => {
+  const symbols = extractChangedSymbols([
+    { kind: 'insert', line: 'exports.createSession = createSession;' },
+    { kind: 'insert', line: 'module.exports.refreshSession = refreshSession;' },
+    { kind: 'insert', line: 'export { buildOne, buildTwo, buildThree };' },
+  ], 3);
+  assert.deepEqual(symbols, ['createSession', 'refreshSession', 'buildOne']);
 });
