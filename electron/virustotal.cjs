@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const API_BASE = 'https://www.virustotal.com/api/v3';
 const MAX_UPLOAD_BYTES = 32 * 1024 * 1024;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
-const ANALYSIS_PATTERN = /^[a-zA-Z0-9._:=+-]{8,180}$/;
+const ANALYSIS_PATTERN = /^[a-zA-Z0-9._/:=+-]{8,180}$/;
 
 class VirusTotalService {
   constructor({ userDataPath, safeStorage, fetchImpl = global.fetch } = {}) {
