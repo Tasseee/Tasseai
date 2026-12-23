@@ -99,7 +99,7 @@ test('uploads only a provided small byte buffer and returns the analysis id', as
     await service.setApiKey('example-virus-total-community-key-123456');
     const result = await service.uploadFile({ fileName: '../demo.exe', mimeType: 'application/x-msdownload', bytes: new Uint8Array(bytes) });
     assert.equal(result.sha256, expectedHash);
-    assert.equal(result.analysisId, 'analysis-id-123456789');
+    assert.equal(result.analysisId, 'analysis-id:123456789');
     assert.equal(uploadedName, 'demo.exe');
     await assert.rejects(() => service.uploadFile({ fileName: 'huge.bin', bytes: new Uint8Array(MAX_UPLOAD_BYTES + 1) }), /32 MB/);
   } finally {
