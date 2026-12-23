@@ -3,15 +3,25 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const {
-  INTEGRATION_PROVIDERS,
-  DEFAULT_ENABLED_INTEGRATIONS,
-  readEnabledIntegrations,
-  writeEnabledIntegrations,
-  readAutoCheckIntegrations,
-  writeAutoCheckIntegrations,
-  getIntegrationConnectionState,
-} = await import('../src/utils/integration-preferences.mjs');
+let INTEGRATION_PROVIDERS;
+let DEFAULT_ENABLED_INTEGRATIONS;
+let readEnabledIntegrations;
+let writeEnabledIntegrations;
+let readAutoCheckIntegrations;
+let writeAutoCheckIntegrations;
+let getIntegrationConnectionState;
+
+test.before(async () => {
+  ({
+    INTEGRATION_PROVIDERS,
+    DEFAULT_ENABLED_INTEGRATIONS,
+    readEnabledIntegrations,
+    writeEnabledIntegrations,
+    readAutoCheckIntegrations,
+    writeAutoCheckIntegrations,
+    getIntegrationConnectionState,
+  } = await import('../src/utils/integration-preferences.mjs'));
+});
 
 function memoryStorage(initial = {}) {
   const values = new Map(Object.entries(initial));
