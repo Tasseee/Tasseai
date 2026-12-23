@@ -2902,6 +2902,7 @@ input,textarea,select{accent-color:var(--accent-strong)}.connection{font-size:9p
 .virus-total-card{border-color:#344b43}
 .virus-total-key-row{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
 .virus-total-key-row input{flex:1;min-width:220px;padding:9px 10px;border:1px solid #30384a;border-radius:7px;background:#101620;color:#e8eaf2;font-size:10px}
+.virus-total-key-link{align-self:center;color:#b8adff;font-size:9px;text-decoration:none}.virus-total-key-link:hover{text-decoration:underline}
 .security-dropzone{position:relative;display:flex;min-height:138px;flex-direction:column;align-items:center;justify-content:center;gap:8px;margin:10px 0;padding:17px;border:1px dashed #526078;border-radius:10px;background:#111823;color:#aab8cd;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
 .security-dropzone:hover,.security-dropzone.is-dragging{border-color:#8e83ec;background:#201e32}
 .security-dropzone input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}

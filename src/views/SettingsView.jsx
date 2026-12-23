@@ -769,6 +769,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
           <div className="virus-total-key-row">
             <input type="password" autoComplete="off" value={virusTotalKey} onChange={event => setVirusTotalKey(event.target.value)} placeholder="VirusTotal-API-Key einfügen" aria-label="VirusTotal API Key"/>
             <button type="button" className="secondary-button" onClick={saveVirusTotalKey} disabled={!virusTotalKey.trim() || !virusTotalStatus.secureStorageAvailable}>Key sicher speichern</button>
+            <a className="virus-total-key-link" href="https://www.virustotal.com/gui/my-apikey" target="_blank" rel="noreferrer">API-Key bei VirusTotal anzeigen</a>
             {virusTotalStatus.keyConfigured && <button type="button" className="quiet-button" onClick={removeVirusTotalKey}>Key entfernen</button>}
           </div>
           {!virusTotalStatus.secureStorageAvailable && <p className="virus-total-warning"><AlertTriangle size={13}/> Sichere Schlüsselverschlüsselung ist nicht verfügbar. Der API-Key wird deshalb nicht gespeichert.</p>}
@@ -824,7 +825,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             <a href={securityReport.permalink} target="_blank" rel="noreferrer">Vollständigen Bericht öffnen <ExternalLink size={11}/></a>
           </div>}
           {securityError && <p className="virus-total-warning"><AlertTriangle size={13}/>{securityError}</p>}
-          <p className="settings-footnote">Datenschutz: Nur der Hash wird bei der ersten Abfrage übertragen. Der Dateiinhalt verlässt deinen PC ausschließlich nach einem separaten Klick und deiner zweiten Freigabe. Ein negatives Ergebnis ist keine Garantie für Sicherheit. Die öffentliche VirusTotal-API ist auf 4 Anfragen pro Minute und 500 pro Tag begrenzt und kein Ersatz für Windows Defender.</p>
+          <p className="settings-footnote">Datenschutz: Nur der Hash wird bei der ersten Abfrage übertragen. Der Dateiinhalt verlässt deinen PC ausschließlich nach einem separaten Klick und deiner zweiten Freigabe. Ein negatives Ergebnis ist keine Garantie für Sicherheit. Die kostenlose VirusTotal-Community-API ist auf 4 Anfragen pro Minute und 500 pro Tag begrenzt, laut Nutzungsbedingungen nicht für kommerzielle Produkte zugelassen und kein Ersatz für Windows Defender.</p>
         </section>
 
         <section className="settings-card">

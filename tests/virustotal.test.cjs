@@ -93,7 +93,7 @@ test('uploads only a provided small byte buffer and returns the analysis id', as
     const form = options.body;
     const file = form.get('file');
     uploadedName = file.name;
-    return { ok: true, status: 200, json: async () => ({ data: { id: 'analysis-id-123456789' } }) };
+    return { ok: true, status: 200, json: async () => ({ data: { id: 'analysis-id:123456789' } }) };
   });
   try {
     await service.setApiKey('example-virus-total-community-key-123456');
