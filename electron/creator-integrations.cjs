@@ -152,11 +152,12 @@ class CreatorIntegrationsService {
 
   async _requestJson(url, options = {}, provider = 'API') {
     let response;
+    const { timeoutMs = 30000, ...requestOptions } = options;
     try {
       response = await this.fetchImpl(url, {
-        ...options,
+        ...requestOptions,
         headers: { accept: 'application/json', ...(options.headers || {}) },
-        signal: AbortSignal.timeout(options.timeoutMs || 30000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
       if (error?.name === 'TimeoutError' || error?.name === 'AbortError') throw new Error(provider + ' hat nicht rechtzeitig geantwortet.');
@@ -416,7 +417,6 @@ class CreatorIntegrationsService {
       method: 'PUT',
       headers: {
         'Content-Type': mimeType,
-        'Content-Length': String(bytes.length),
         'Content-Range': 'bytes 0-' + (bytes.length - 1) + '/' + bytes.length,
       },
       body: bytes,
@@ -439,6 +439,9 @@ class CreatorIntegrationsService {
 
   async generateFalMedia(input = {}) {
     const key = await this._getKey('fal');
+    if (input.confirmCostAndPrivacy !== true) {
+      throw new Error('Bitte bestätige vor dem Cloud-Auftrag die möglichen Kosten und die externe Verarbeitung deiner Eingabe.');
+    }
     const mode = input.mode === 'video' ? 'video' : 'image';
     const prompt = cleanString(input.prompt, 'Prompt', MAX_PROMPT);
     const model = cleanString(input.model || (mode === 'video' ? 'fal-ai/veo3.1/fast' : 'fal-ai/flux/schnell'), 'Modell', 120);
