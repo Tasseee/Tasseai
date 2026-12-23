@@ -179,8 +179,8 @@ class CreatorIntegrationsService {
   }
 
   async searchPexels(query, type = 'photos') {
-    const key = await this._getKey('pexels');
     const search = cleanString(query, 'Suchbegriff', 160);
+    const key = await this._getKey('pexels');
     if (!['photos', 'videos'].includes(type)) throw new Error('Pexels-Medientyp ist ungültig.');
     const endpoint = type === 'photos' ? 'https://api.pexels.com/v1/search' : 'https://api.pexels.com/v1/videos/search';
     const url = new URL(endpoint);
@@ -438,7 +438,6 @@ class CreatorIntegrationsService {
   }
 
   async generateFalMedia(input = {}) {
-    const key = await this._getKey('fal');
     if (input.confirmCostAndPrivacy !== true) {
       throw new Error('Bitte bestätige vor dem Cloud-Auftrag die möglichen Kosten und die externe Verarbeitung deiner Eingabe.');
     }
@@ -447,6 +446,7 @@ class CreatorIntegrationsService {
     const model = cleanString(input.model || (mode === 'video' ? 'fal-ai/veo3.1/fast' : 'fal-ai/flux/schnell'), 'Modell', 120);
     if (mode === 'image' && !IMAGE_MODELS.has(model)) throw new Error('Dieses Bildmodell ist nicht freigegeben.');
     if (mode === 'video' && !VIDEO_MODELS.has(model)) throw new Error('Dieses Videomodell ist nicht freigegeben.');
+    const key = await this._getKey('fal');
     const submitted = await this._falJson('https://queue.fal.run/' + model, {
       method: 'POST',
       headers: { Authorization: 'Key ' + key, 'content-type': 'application/json' },
