@@ -923,11 +923,12 @@ function applyRankingFactors(candidate, factors) {
     scoreNote: String(factors && factors.note || '').replace(/[\u0000-\u001F]/g, ' ').trim().slice(0, 180),
   };
 }
-function selectDiverseCandidates(rows, limit, duration) {
+function selectDiverseCandidates(rows, limit, duration, options = {}) {
   const maxItems = Math.floor(clamp(limit, 1, 30, 5));
   const safeDuration = clamp(duration, 1, 60 * 60 * 24, 1);
+  const minimumScore = clamp(options?.minimumScore, 0, 100, MIN_HIGHLIGHT_SCORE);
   const remaining = removeOverlaps(Array.isArray(rows) ? [...rows] : [])
-    .filter(candidate => clamp(candidate.score, 0, 100, 0) >= MIN_HIGHLIGHT_SCORE);
+    .filter(candidate => clamp(candidate.score, 0, 100, 0) >= minimumScore);
   const selected = [];
   const targetSpacing = safeDuration / Math.max(2, maxItems * 1.35);
 
@@ -2139,7 +2140,8 @@ class ClipStudioService {
   }
   async refineCandidateRanking(candidates, segments, requestedCount, job, emit) {
     const poolLimit = Math.min(60, Math.max(12, Math.floor(requestedCount * 4)));
-    const pool = selectDiverseCandidates(candidates, poolLimit, job.video.duration);
+    // Let the second editorial pass rescue under-scored candidates before applying the final quality threshold.
+    const pool = selectDiverseCandidates(candidates, poolLimit, job.video.duration, { minimumScore: 40 });
     if (!pool.length) return { candidates, reranked: 0, warning: null };
 
     const allowed = new Map(pool.map(candidate => [candidate.id, candidate]));

@@ -234,6 +234,17 @@ test('candidate selection keeps only suitable results and respects the requested
   assert.deepEqual(selectDiverseCandidates(rows, 5, 300).map(item => item.id), ['strong', 'good']);
 });
 
+test('second-pass ranking pool can include borderline candidates for possible recovery', () => {
+  const rows = [
+    { id: 'strong', start: 5, end: 25, score: 88 },
+    { id: 'borderline', start: 100, end: 125, score: 52 },
+    { id: 'weak', start: 210, end: 235, score: 35 },
+  ];
+  assert.deepEqual(selectDiverseCandidates(rows, 3, 300).map(item => item.id), ['strong']);
+  const reviewPool = selectDiverseCandidates(rows, 3, 300, { minimumScore: 40 });
+  assert.deepEqual(reviewPool.map(item => item.id), ['strong', 'borderline']);
+});
+
 test('second-pass ranking combines score dimensions into a transparent overall suitability score', () => {
   const result = applyRankingFactors(
     { id: 'ranked', score: 80, title: 'Guter Moment' },
