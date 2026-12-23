@@ -15,6 +15,8 @@ const { saveAssistantArtifact } = require('./artifacts.cjs');
 const { saveArtifactExport } = require('./document-export.cjs');
 const { readChatFile } = require('./file-import.cjs');
 const { isAllowedAppNavigation } = require('./navigation-policy.cjs');
+const { searchOllamaModelCatalog } = require('./model-catalog.cjs');
+const { VirusTotalService } = require('./virustotal.cjs');
 
 let mainWindow;
 let disposeIpc = () => {};
@@ -141,6 +143,7 @@ async function saveHistory(entry) {
 }
 
 function registerIpc() {
+  const virusTotal = new VirusTotalService({ userDataPath: app.getPath('userData'), safeStorage });
   proposals = new ProposalService(workspaces, app.getPath('userData'));
   agent = new AgentService(workspaces, proposals, ollama);
   languageServers = new LspService(workspaces, event => send('tasse:lsp:event', event));
@@ -689,6 +692,18 @@ function registerIpc() {
     }, event => send('tasse:agent:event', event));
   });
   handle('tasse:multiagent:cancel', async id => multiAgent.cancel(requireText(id, 'Multi-Agent-ID', 100)));
+  handle('tasse:model:search-catalog', async query => searchOllamaModelCatalog(query));
+  handle('tasse:virustotal:status', async () => virusTotal.status());
+  handle('tasse:virustotal:set-key', async key => virusTotal.setApiKey(requireText(key, 'VirusTotal-API-Schlüssel', 256)));
+  handle('tasse:virustotal:remove-key', async () => virusTotal.removeApiKey());
+  handle('tasse:virustotal:lookup', async hash => virusTotal.lookupHash(requireText(hash, 'SHA-256-Hash', 64)));
+  handle('tasse:virustotal:upload', async input => {
+    if (!input || typeof input !== 'object') throw new Error('Datei-Upload ist ungültig.');
+    if (typeof input.fileName !== 'string' || input.fileName.length > 180) throw new Error('Dateiname ist ungültig.');
+    if (!(input.bytes instanceof Uint8Array) && !Buffer.isBuffer(input.bytes)) throw new Error('Dateiinhalt wurde nicht als Binärdaten übergeben.');
+    return virusTotal.uploadFile({ fileName: input.fileName, mimeType: input.mimeType, bytes: input.bytes });
+  });
+  handle('tasse:virustotal:analysis', async id => virusTotal.getAnalysis(requireText(id, 'VirusTotal-Analyse-ID', 180)));
   handle('tasse:model:pull', async model => {
     const safeModel = requireText(model, 'Modellname', 120);
     const id = cryptoId(); const controller = new AbortController(); activeModelPulls.set(id, controller);

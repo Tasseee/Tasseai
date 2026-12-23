@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Cpu, Download, FileUp, HardDrive, RefreshCw, RotateCcw, Save, ShieldCheck, SlidersHorizontal, Trash2, UserRound, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Cpu, Download, ExternalLink, FileSearch, FileUp, HardDrive, RefreshCw, RotateCcw, Save, ShieldCheck, SlidersHorizontal, Trash2, UserRound, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
 import { estimateAvailableModelMemoryGiB, estimateModelMemoryGiB, resolveChatInference } from '../utils/inference-performance.mjs';
 import { DEFAULT_PERSONALITY, PERSONALITY_CHANGED_EVENT, PERSONALITY_STYLES, readPersonality, savePersonality } from '../utils/personality.mjs';
 
@@ -18,7 +18,71 @@ const MODEL_CATALOG = [
   { name: 'qwen3.8:27b', title: 'Qwen3.8 27B · Q4', purpose: 'Kompaktere Quantisierung des Allround-Modells', size: 'ca. 18–19 GB', tier: 'large' },
   { name: 'qwen3-coder:30b', title: 'Qwen3-Coder 30B', purpose: 'Spezialisiertes Coding-Modell für Agent-Aufgaben', size: 'ca. 19 GB', tier: 'large' },
   { name: 'qwen3-coder-next:latest', title: 'Qwen3-Coder-Next', purpose: 'Großes Agent-Coding-Modell; nur mit sehr viel freiem Speicher sinnvoll', size: 'ca. 52 GB', tier: 'ultra' },
+  { name: 'qwen2.5-coder:1.5b', title: 'Qwen2.5-Coder 1.5B', purpose: 'Sehr kleines Coding-Modell für Autovervollständigung und einfache Codefragen', size: 'ca. 1,1 GB', tier: 'small' },
+  { name: 'qwen2.5-coder:14b', title: 'Qwen2.5-Coder 14B', purpose: 'Coding, Refactoring und komplexere Codeerklärungen', size: 'ca. 9 GB', tier: 'large' },
+  { name: 'qwen2.5-coder:32b', title: 'Qwen2.5-Coder 32B', purpose: 'Starkes Coding-Modell für leistungsfähige Rechner', size: 'ca. 20 GB', tier: 'ultra' },
+  { name: 'qwen3:8b', title: 'Qwen3 8B', purpose: 'Allround-Chat mit Reasoning und Werkzeugaufrufen', size: 'ca. 5,2 GB', tier: 'medium' },
+  { name: 'qwen3:14b', title: 'Qwen3 14B', purpose: 'Mehr Reasoning- und Wissensleistung für anspruchsvolle Aufgaben', size: 'ca. 9 GB', tier: 'large' },
+  { name: 'qwen3:30b', title: 'Qwen3 30B', purpose: 'Stärkeres Reasoning und Agent-Aufgaben', size: 'ca. 19 GB', tier: 'large' },
+  { name: 'qwen2.5:7b', title: 'Qwen2.5 7B', purpose: 'Mehrsprachiger Allround-Chat für mittlere Hardware', size: 'ca. 4,7 GB', tier: 'medium' },
+  { name: 'qwen2.5:14b', title: 'Qwen2.5 14B', purpose: 'Allround-Modell mit größerem Wissens- und Reasoning-Potenzial', size: 'ca. 9 GB', tier: 'large' },
+  { name: 'llama3.2:1b', title: 'Llama 3.2 1B', purpose: 'Sehr schnelles kleines Chatmodell für schwächere PCs', size: 'ca. 1,3 GB', tier: 'small' },
+  { name: 'llama3.2:3b', title: 'Llama 3.2 3B', purpose: 'Kompaktes Chatmodell für Alltag und kurze Antworten', size: 'ca. 2 GB', tier: 'small' },
+  { name: 'llama3.1:8b', title: 'Llama 3.1 8B', purpose: 'Allround-Chat mit gutem Verhältnis aus Größe und Qualität', size: 'ca. 4,9 GB', tier: 'medium' },
+  { name: 'deepseek-r1:7b', title: 'DeepSeek R1 7B', purpose: 'Reasoning-Modell für Mathe, Logik und Schritt-für-Schritt-Aufgaben', size: 'ca. 4,7 GB', tier: 'medium' },
+  { name: 'deepseek-r1:14b', title: 'DeepSeek R1 14B', purpose: 'Stärkeres Reasoning für komplexere Aufgaben', size: 'ca. 9 GB', tier: 'large' },
+  { name: 'deepseek-r1:32b', title: 'DeepSeek R1 32B', purpose: 'Großes Reasoning-Modell für leistungsfähige PCs', size: 'ca. 20 GB', tier: 'ultra' },
+  { name: 'deepseek-coder-v2:16b', title: 'DeepSeek Coder V2 16B', purpose: 'Coding, Code-Analyse und komplexere Programmieraufgaben', size: 'ca. 8,9 GB', tier: 'large' },
+  { name: 'codegemma:2b', title: 'CodeGemma 2B', purpose: 'Leichtes Codevervollständigungs- und Coding-Modell', size: 'ca. 1,6 GB', tier: 'small' },
+  { name: 'codegemma:7b', title: 'CodeGemma 7B', purpose: 'Codegenerierung, Codeverständnis und Vervollständigung', size: 'ca. 5 GB', tier: 'medium' },
+  { name: 'codellama:7b', title: 'CodeLlama 7B', purpose: 'Kompaktes spezialisiertes Programmiermodell', size: 'ca. 3,8 GB', tier: 'medium' },
+  { name: 'codellama:13b', title: 'CodeLlama 13B', purpose: 'Größeres Modell für Codegenerierung und Erklärungen', size: 'ca. 7,4 GB', tier: 'large' },
+  { name: 'starcoder2:7b', title: 'StarCoder2 7B', purpose: 'Codevervollständigung und viele Programmiersprachen', size: 'ca. 4 GB', tier: 'medium' },
+  { name: 'starcoder2:15b', title: 'StarCoder2 15B', purpose: 'Größere Codevervollständigung für stärkere Hardware', size: 'ca. 9 GB', tier: 'large' },
+  { name: 'gemma3:4b', title: 'Gemma 3 4B', purpose: 'Kompaktes Chatmodell mit Bildverständnis', size: 'ca. 3,3 GB', tier: 'small' },
+  { name: 'gemma3:12b', title: 'Gemma 3 12B', purpose: 'Allround-Chat und Bildverständnis', size: 'ca. 8,1 GB', tier: 'large' },
+  { name: 'gemma3:27b', title: 'Gemma 3 27B', purpose: 'Größeres Chat- und Vision-Modell', size: 'ca. 17 GB', tier: 'ultra' },
+  { name: 'phi4:14b', title: 'Phi-4 14B', purpose: 'Reasoning, Mathematik und technische Fragen', size: 'ca. 9,1 GB', tier: 'large' },
+  { name: 'mistral:7b', title: 'Mistral 7B', purpose: 'Allround-Chatmodell mit moderatem Speicherbedarf', size: 'ca. 4,4 GB', tier: 'medium' },
+  { name: 'mistral-nemo:12b', title: 'Mistral Nemo 12B', purpose: 'Allround-Chat mit großem Kontextfenster', size: 'ca. 7,1 GB', tier: 'large' },
+  { name: 'gpt-oss:20b', title: 'GPT-OSS 20B', purpose: 'Reasoning und Werkzeugaufgaben auf mittlerer bis starker Hardware', size: 'ca. 13 GB', tier: 'large' },
+  { name: 'qwen3-vl:8b', title: 'Qwen3-VL 8B', purpose: 'Bildverständnis und visuelle Fragen', size: 'ca. 6 GB', tier: 'medium' },
+  { name: 'llava:7b', title: 'LLaVA 7B', purpose: 'Bilder beschreiben und visuelle Fragen beantworten', size: 'ca. 4,7 GB', tier: 'medium' },
+  { name: 'llava:13b', title: 'LLaVA 13B', purpose: 'Größeres Vision-Modell für Bildverständnis', size: 'ca. 8 GB', tier: 'large' },
+  { name: 'nomic-embed-text:latest', title: 'Nomic Embed Text', purpose: 'Embedding-Modell für semantische Suche und Dokumentenabruf', size: 'ca. 274 MB', tier: 'small' },
+  { name: 'bge-m3:latest', title: 'BGE-M3', purpose: 'Mehrsprachige Embeddings für semantische Suche', size: 'ca. 1,2 GB', tier: 'small' },
+  { name: 'mxbai-embed-large:latest', title: 'MxBai Embed Large', purpose: 'Hochwertige Text-Embeddings für semantischen Abruf', size: 'ca. 670 MB', tier: 'small' },
+  { name: 'embeddinggemma:latest', title: 'EmbeddingGemma', purpose: 'Kompaktes Embedding-Modell für lokale Textsuche', size: 'ca. 622 MB', tier: 'small' },
 ];
+
+function modelParameterBillions(model) {
+  if (Number.isFinite(Number(model?.parametersB)) && Number(model.parametersB) > 0) return Number(model.parametersB);
+  const text = [model?.name, model?.title, model?.purpose].join(' ').toLowerCase();
+  const matches = [...text.matchAll(/(?:^|[^a-z0-9])(\d+(?:\.\d+)?)\s*([bm])(?:$|[^a-z])/gi)];
+  const values = matches.map(match => match[2].toLowerCase() === 'm' ? Number(match[1]) / 1000 : Number(match[1]))
+    .filter(value => Number.isFinite(value) && value > 0 && value <= 10000);
+  return values.length ? Math.max(...values) : null;
+}
+
+function modelCategories(model) {
+  const content = [model?.name, model?.title, model?.purpose, ...(Array.isArray(model?.categories) ? model.categories : [])]
+    .join(' ').toLowerCase();
+  const categories = new Set(Array.isArray(model?.categories) ? model.categories : []);
+  if (/\b(code|coding|coder|programming|starcoder)\b/.test(content)) categories.add('coding');
+  if (/\b(vision|visual|image|multimodal|llava|qwen3-vl|gemma3)\b/.test(content)) categories.add('vision');
+  if (/\b(embedding|embed)\b/.test(content)) categories.add('embedding');
+  if (/\b(reasoning|reasoner|thinking|deepseek-r1|phi4)\b/.test(content)) categories.add('reasoning');
+  if (/\b(tool|tools|agent|agents|function calling|dolphin)\b/.test(content)) categories.add('tools');
+  if (!categories.size) categories.add('chat');
+  return [...categories];
+}
+
+function metricValue(value) {
+  const match = String(value || '').trim().toUpperCase().replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*([KMB])?$/);
+  if (!match) return 0;
+  const multiplier = match[2] === 'K' ? 1000 : match[2] === 'M' ? 1000000 : match[2] === 'B' ? 1000000000 : 1;
+  return Number(match[1]) * multiplier;
+}
 
 export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenClips }) {
   const [context, setContext] = useState(localStorage.getItem('tasse.context') || '8192');
@@ -47,6 +111,28 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   const [busyDelete, setBusyDelete] = useState('');
   const [customModel, setCustomModel] = useState('');
   const [modelQuery, setModelQuery] = useState('');
+  const [modelCategory, setModelCategory] = useState('all');
+  const [modelSort, setModelSort] = useState('popular');
+  const [catalogRefreshNonce, setCatalogRefreshNonce] = useState(0);
+  const [remoteCatalog, setRemoteCatalog] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogStatus, setCatalogStatus] = useState('');
+  const [benchmarkHistory, setBenchmarkHistory] = useState(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem('tasse.modelBenchmarks') || '{}');
+      return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+    } catch { return {}; }
+  });
+  const [virusTotalStatus, setVirusTotalStatus] = useState({ keyConfigured: false, secureStorageAvailable: false });
+  const [virusTotalKey, setVirusTotalKey] = useState('');
+  const [securityFile, setSecurityFile] = useState(null);
+  const [securityHash, setSecurityHash] = useState('');
+  const [securityBusy, setSecurityBusy] = useState(false);
+  const [securityReport, setSecurityReport] = useState(null);
+  const [securityError, setSecurityError] = useState('');
+  const [securityHashConsent, setSecurityHashConsent] = useState(false);
+  const [securityUploadConsent, setSecurityUploadConsent] = useState(false);
+  const [securityDragActive, setSecurityDragActive] = useState(false);
   const [pullAction, setPullAction] = useState('install');
   const [chatDefaultModel, setChatDefaultModel] = useState(localStorage.getItem('tasse.chatModel') || '');
   const [importModel, setImportModel] = useState('tasse-local:latest');
@@ -61,11 +147,56 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   const [upgradeBusy, setUpgradeBusy] = useState(false);
   const [upgradeVerifying, setUpgradeVerifying] = useState(false);
   const installed = useMemo(() => (health?.models || []).map(model => model.name), [health]);
+  const catalogModels = useMemo(() => {
+    const byName = new Map(MODEL_CATALOG.map(model => [model.name, model]));
+    for (const item of remoteCatalog) {
+      if (!item?.name || typeof item.name !== 'string') continue;
+      const parameters = Number.isFinite(Number(item.parametersB)) ? Number(item.parametersB) : null;
+      byName.set(item.name, {
+        name: item.name,
+        title: item.name,
+        purpose: item.summary || 'Aus dem offiziellen Ollama-Modellkatalog.',
+        size: parameters ? 'ca. ' + parameters.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + 'B Parameter · Tag-Größe abhängig' : 'Tag-Größe abhängig',
+        parametersB: parameters,
+        categories: Array.isArray(item.categories) ? item.categories : [],
+        downloads: item.downloads || '',
+        downloadsValue: Number(item.downloadsValue) || 0,
+        updated: item.updated || '',
+        source: 'ollama',
+        url: item.url || '',
+      });
+    }
+    return [...byName.values()];
+  }, [remoteCatalog]);
   const filteredCatalog = useMemo(() => {
     const query = modelQuery.trim().toLocaleLowerCase('de');
-    if (!query) return MODEL_CATALOG;
-    return MODEL_CATALOG.filter(model => [model.title, model.name, model.purpose, model.tier].some(value => String(value).toLocaleLowerCase('de').includes(query)));
-  }, [modelQuery]);
+    const items = catalogModels.filter(model => {
+      const categories = modelCategories(model);
+      const searchable = [model.title, model.name, model.purpose, model.tier, model.size, categories.join(' ')].join(' ').toLocaleLowerCase('de');
+      return (!query || searchable.includes(query)) && (modelCategory === 'all' || categories.includes(modelCategory));
+    });
+    const compareUnknownLast = (leftValue, rightValue, direction = 1) => {
+      const left = Number.isFinite(leftValue) ? leftValue : null;
+      const right = Number.isFinite(rightValue) ? rightValue : null;
+      if (left === null && right === null) return 0;
+      if (left === null) return 1;
+      if (right === null) return -1;
+      return (left - right) * direction;
+    };
+    return items.sort((left, right) => {
+      if (modelSort === 'size-small') return compareUnknownLast(modelParameterBillions(left), modelParameterBillions(right), 1) || left.name.localeCompare(right.name);
+      if (modelSort === 'size-large') return compareUnknownLast(modelParameterBillions(left), modelParameterBillions(right), -1) || left.name.localeCompare(right.name);
+      if (modelSort === 'speed') {
+        const leftSpeed = Number(benchmarkHistory[left.name]?.outputTokensPerSecond);
+        const rightSpeed = Number(benchmarkHistory[right.name]?.outputTokensPerSecond);
+        return compareUnknownLast(rightSpeed, leftSpeed, 1) || left.name.localeCompare(right.name);
+      }
+      if (modelSort === 'name') return left.name.localeCompare(right.name);
+      const leftDownloads = Number(left.downloadsValue) || metricValue(left.downloads);
+      const rightDownloads = Number(right.downloadsValue) || metricValue(right.downloads);
+      return (rightDownloads - leftDownloads) || left.name.localeCompare(right.name);
+    });
+  }, [catalogModels, modelQuery, modelCategory, modelSort, benchmarkHistory]);
   const activePullId = useRef(null);
   const upgradeRequested = useRef(false);
   const bufferedPullEvents = useRef(new Map());
@@ -118,8 +249,8 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     setRuntimeModels(Array.isArray(result?.models) ? result.models : []);
     return result;
   };
-  const runInferenceBenchmark = async () => {
-    const selectedModel = localStorage.getItem('tasse.chatModel') || UPGRADE_MODEL_NAME;
+  const runInferenceBenchmark = async (modelOverride = '') => {
+    const selectedModel = modelOverride || localStorage.getItem('tasse.chatModel') || UPGRADE_MODEL_NAME;
     let detectedHardware = hardware;
     if (!detectedHardware) {
       try {
@@ -130,7 +261,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
         return;
       }
     }
-    const target = resolveChatInference({
+    const target = modelOverride || resolveChatInference({
       profile: performanceProfile,
       selectedModel,
       installedModels: installed,
@@ -157,6 +288,16 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     try {
       const result = await window.tasse.benchmarkModel(target);
       setBenchmarkResult(result);
+      const nextHistory = {
+        ...benchmarkHistory,
+        [target]: {
+          outputTokensPerSecond: Number(result.outputTokensPerSecond) || 0,
+          promptTokensPerSecond: Number(result.promptTokensPerSecond) || 0,
+          measuredAt: result.measuredAt || new Date().toISOString(),
+        },
+      };
+      setBenchmarkHistory(nextHistory);
+      localStorage.setItem('tasse.modelBenchmarks', JSON.stringify(nextHistory));
       await refreshRuntimeModels();
     } catch (e) {
       setError(e.message || 'Der lokale Geschwindigkeitstest ist fehlgeschlagen.');
@@ -169,6 +310,108 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     setContextValue(String(hardware.suggestedContext));
     setMaxTokensValue(String(hardware.suggestedMaxTokens));
     setSuccess('Hardware-Empfehlung übernommen: ' + hardware.suggestedContext.toLocaleString('de-DE') + ' Kontext-Tokens und ' + hardware.suggestedMaxTokens.toLocaleString('de-DE') + ' Antwort-Tokens.');
+  };
+
+  const refreshVirusTotalStatus = async () => {
+    const result = await window.tasse.virusTotalStatus();
+    setVirusTotalStatus(result || { keyConfigured: false, secureStorageAvailable: false });
+    return result;
+  };
+  useEffect(() => { refreshVirusTotalStatus().catch(() => {}); }, []);
+
+  const setSecurityFileFromDrop = async file => {
+    if (!file) return;
+    if (!file.size || file.size > 32 * 1024 * 1024) {
+      setSecurityError('Bitte eine Datei zwischen 1 Byte und 32 MB auswählen. Größere Dateien werden hier nicht übertragen.');
+      return;
+    }
+    setSecurityBusy(true);
+    setSecurityError('');
+    setSecurityReport(null);
+    setSecurityHash('');
+    setSecurityHashConsent(false);
+    setSecurityUploadConsent(false);
+    setSecurityFile(file);
+    try {
+      if (!window.crypto?.subtle?.digest) throw new Error('Lokale SHA-256-Prüfung wird von dieser Laufzeit nicht unterstützt.');
+      const buffer = await file.arrayBuffer();
+      const digest = await window.crypto.subtle.digest('SHA-256', buffer);
+      const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+      setSecurityHash(hash);
+    } catch (reason) {
+      setSecurityError(reason.message || 'Die Datei konnte lokal nicht gehasht werden.');
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+
+  const saveVirusTotalKey = async () => {
+    try {
+      await window.tasse.setVirusTotalKey(virusTotalKey);
+      setVirusTotalKey('');
+      await refreshVirusTotalStatus();
+      setSecurityError('');
+      setSuccess('VirusTotal-API-Schlüssel wurde verschlüsselt auf diesem PC gespeichert.');
+    } catch (reason) {
+      setSecurityError(reason.message || 'API-Schlüssel konnte nicht gespeichert werden.');
+    }
+  };
+  const removeVirusTotalKey = async () => {
+    try {
+      await window.tasse.removeVirusTotalKey();
+      await refreshVirusTotalStatus();
+      setSecurityReport(null);
+      setSuccess('VirusTotal-API-Schlüssel wurde von diesem PC entfernt.');
+    } catch (reason) {
+      setSecurityError(reason.message || 'API-Schlüssel konnte nicht entfernt werden.');
+    }
+  };
+  const checkVirusTotalHash = async () => {
+    if (!securityHash || !securityHashConsent || !virusTotalStatus.keyConfigured) return;
+    setSecurityBusy(true);
+    setSecurityError('');
+    setSecurityReport(null);
+    try {
+      const result = await window.tasse.lookupVirusTotal(securityHash);
+      setSecurityReport({ ...result, mode: 'lookup' });
+      if (!result.found) setSecurityError('Zu diesem Hash gibt es bei VirusTotal noch keinen Bericht. Der Dateiinhalt wurde nicht hochgeladen.');
+    } catch (reason) {
+      setSecurityError(reason.message || 'VirusTotal-Abfrage ist fehlgeschlagen.');
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+  const uploadSecurityFile = async () => {
+    if (!securityFile || !securityHash || !securityUploadConsent || !virusTotalStatus.keyConfigured) return;
+    setSecurityBusy(true);
+    setSecurityError('');
+    try {
+      const bytes = new Uint8Array(await securityFile.arrayBuffer());
+      const result = await window.tasse.uploadVirusTotalFile({
+        fileName: securityFile.name,
+        mimeType: securityFile.type || 'application/octet-stream',
+        bytes,
+      });
+      setSecurityReport({ ...result, found: false, uploadQueued: true, mode: 'upload' });
+      setSuccess('Datei wurde nach deiner Freigabe an VirusTotal gesendet. Die Analyse kann etwas dauern.');
+    } catch (reason) {
+      setSecurityError(reason.message || 'Datei konnte nicht an VirusTotal übermittelt werden.');
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+  const refreshVirusTotalAnalysis = async () => {
+    if (!securityReport?.analysisId) return;
+    setSecurityBusy(true);
+    setSecurityError('');
+    try {
+      const result = await window.tasse.getVirusTotalAnalysis(securityReport.analysisId);
+      setSecurityReport(current => ({ ...current, ...result, uploadQueued: result.status !== 'completed' }));
+    } catch (reason) {
+      setSecurityError(reason.message || 'Analyse-Status konnte nicht geladen werden.');
+    } finally {
+      setSecurityBusy(false);
+    }
   };
 
   function setAsChatDefault(model) {
@@ -266,6 +509,25 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     return () => window.removeEventListener('tasse:chat-model-selected', handleChatModelChange);
   }, []);
   useEffect(() => window.tasse.onModelEvent(handlePullEvent), [handlePullEvent]);
+  useEffect(() => {
+    let active = true;
+    const searchTerm = modelQuery.trim() || (modelCategory === 'all' ? '' : modelCategory);
+    const timer = setTimeout(async () => {
+      setCatalogLoading(true);
+      try {
+        const result = await window.tasse.searchModelCatalog(searchTerm);
+        if (!active) return;
+        setRemoteCatalog(Array.isArray(result?.models) ? result.models : []);
+        setCatalogStatus('Live-Katalog von Ollama · ' + (Array.isArray(result?.models) ? result.models.length : 0) + ' Treffer');
+      } catch {
+        if (!active) return;
+        setCatalogStatus('Live-Suche gerade nicht erreichbar. Die integrierte Modellliste bleibt verfügbar.');
+      } finally {
+        if (active) setCatalogLoading(false);
+      }
+    }, 420);
+    return () => { active = false; clearTimeout(timer); };
+  }, [modelQuery, modelCategory, catalogRefreshNonce]);
   useEffect(() => {
     let mounted = true;
     window.tasse.hardware().then(value => { if (mounted) setHardware(value); }).catch(() => {});
@@ -498,6 +760,73 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
           <div className="privacy-card"><ShieldCheck size={17}/><div><strong>Keine externen LLM-APIs</strong><p>Chat, Coding und Agenten laufen über Ollama auf 127.0.0.1. Deep Research nutzt öffentliche Websuche; es wird kein Cloud-KI-Modell aufgerufen.</p></div></div>
         </section>
 
+        <section className="settings-card virus-total-card">
+          <div className="settings-title">
+            <div className="settings-icon green"><ShieldCheck size={18}/></div>
+            <div><h2>Datei-Sicherheitscheck</h2><p>Datei hineinziehen, lokal hashen und den Hash optional bei VirusTotal abfragen.</p></div>
+            <span className={`connection ${virusTotalStatus.keyConfigured ? 'online' : 'offline'}`}>{virusTotalStatus.keyConfigured ? 'VirusTotal verbunden' : 'API-Key fehlt'}</span>
+          </div>
+          <div className="virus-total-key-row">
+            <input type="password" autoComplete="off" value={virusTotalKey} onChange={event => setVirusTotalKey(event.target.value)} placeholder="VirusTotal-API-Key einfügen" aria-label="VirusTotal API Key"/>
+            <button type="button" className="secondary-button" onClick={saveVirusTotalKey} disabled={!virusTotalKey.trim() || !virusTotalStatus.secureStorageAvailable}>Key sicher speichern</button>
+            {virusTotalStatus.keyConfigured && <button type="button" className="quiet-button" onClick={removeVirusTotalKey}>Key entfernen</button>}
+          </div>
+          {!virusTotalStatus.secureStorageAvailable && <p className="virus-total-warning"><AlertTriangle size={13}/> Sichere Schlüsselverschlüsselung ist nicht verfügbar. Der API-Key wird deshalb nicht gespeichert.</p>}
+          <div className={`security-dropzone ${securityDragActive ? 'is-dragging' : ''}`}
+            onDragOver={event => { event.preventDefault(); setSecurityDragActive(true); }}
+            onDragLeave={event => { event.preventDefault(); setSecurityDragActive(false); }}
+            onDrop={event => { event.preventDefault(); setSecurityDragActive(false); setSecurityFileFromDrop(event.dataTransfer.files?.[0]); }}>
+            <input type="file" onChange={event => { setSecurityFileFromDrop(event.target.files?.[0]); event.target.value = ''; }} aria-label="Datei für Sicherheitscheck auswählen"/>
+            <FileSearch size={25}/>
+            <strong>Datei hier hineinziehen</strong>
+            <span>oder anklicken, um eine einzelne Datei auszuwählen · maximal 32 MB</span>
+          </div>
+          {securityFile && <div className="security-file-selected">
+            <div><strong>{securityFile.name}</strong><small>{(securityFile.size / 1024 / 1024).toLocaleString('de-DE', { maximumFractionDigits: 2 })} MB · {securityHash ? 'SHA-256: ' + securityHash.slice(0, 20) + '…' : securityBusy ? 'Hash wird lokal berechnet …' : 'Hash nicht verfügbar'}</small></div>
+            <button type="button" className="quiet-button" onClick={() => { setSecurityFile(null); setSecurityHash(''); setSecurityReport(null); setSecurityHashConsent(false); setSecurityUploadConsent(false); }}>Entfernen</button>
+          </div>}
+          <label className="security-consent">
+            <input type="checkbox" checked={securityHashConsent} onChange={event => setSecurityHashConsent(event.target.checked)}/>
+            <span>Ich erlaube, dass der SHA-256-Hash dieser Datei an VirusTotal gesendet wird. Auch Hash-Abfragen können in den VirusTotal-Datensatz aufgenommen und öffentlich zugänglich werden.</span>
+          </label>
+          <button type="button" className="approve-button" onClick={checkVirusTotalHash} disabled={!securityHash || !securityHashConsent || !virusTotalStatus.keyConfigured || securityBusy}>
+            <ShieldCheck size={13}/>{securityBusy ? 'Prüfe …' : 'Hash bei VirusTotal prüfen'}
+          </button>
+          {securityReport?.found === false && !securityReport?.uploadQueued && <div className="virus-total-upload-panel">
+            <p>Zu diesem Hash wurde noch kein VirusTotal-Bericht gefunden. Die Datei wurde bisher nicht hochgeladen.</p>
+            <label className="security-consent">
+              <input type="checkbox" checked={securityUploadConsent} onChange={event => setSecurityUploadConsent(event.target.checked)}/>
+              <span>Ich stimme ausdrücklich zu, den vollständigen Dateiinhalt an VirusTotal zu senden. Die Datei wird damit Teil des VirusTotal-Datensatzes und kann mit der Community geteilt werden. Keine vertraulichen oder persönlichen Dateien hochladen.</span>
+            </label>
+            <button type="button" className="secondary-button" onClick={uploadSecurityFile} disabled={!securityUploadConsent || securityBusy || !securityFile}><UploadCloud size={13}/> Datei jetzt hochladen und analysieren</button>
+          </div>}
+          {securityReport?.analysisId && <div className="virus-total-result">
+            <strong>{securityReport.status === 'completed' ? 'Analyse abgeschlossen' : 'Analyse läuft oder ist eingereiht'}</strong>
+            <span>SHA-256: {securityReport.sha256}</span>
+            {securityReport.stats && <div className="virus-total-stats">
+              <span className="is-danger">{securityReport.stats.malicious} schädlich</span>
+              <span className="is-warning">{securityReport.stats.suspicious} verdächtig</span>
+              <span>{securityReport.stats.undetected} nicht erkannt</span>
+              <span>{securityReport.stats.harmless} harmlos eingestuft</span>
+            </div>}
+            <button type="button" className="quiet-button" onClick={refreshVirusTotalAnalysis} disabled={securityBusy}><RefreshCw size={12}/> Analyse aktualisieren</button>
+            <a href={'https://www.virustotal.com/gui/file/' + securityReport.sha256} target="_blank" rel="noreferrer">VirusTotal-Bericht öffnen <ExternalLink size={11}/></a>
+          </div>}
+          {securityReport?.found === true && <div className="virus-total-result">
+            <strong>{securityReport.stats.malicious + securityReport.stats.suspicious > 0 ? 'VirusTotal meldet Auffälligkeiten' : 'Keine aktuellen Erkennungen gemeldet'}</strong>
+            <span>{securityReport.fileName || securityFile?.name} · {securityReport.fileType || 'Dateityp unbekannt'}</span>
+            <div className="virus-total-stats">
+              <span className="is-danger">{securityReport.stats.malicious} schädlich</span>
+              <span className="is-warning">{securityReport.stats.suspicious} verdächtig</span>
+              <span>{securityReport.stats.undetected} nicht erkannt</span>
+              <span>{securityReport.stats.harmless} harmlos eingestuft</span>
+            </div>
+            <a href={securityReport.permalink} target="_blank" rel="noreferrer">Vollständigen Bericht öffnen <ExternalLink size={11}/></a>
+          </div>}
+          {securityError && <p className="virus-total-warning"><AlertTriangle size={13}/>{securityError}</p>}
+          <p className="settings-footnote">Datenschutz: Nur der Hash wird bei der ersten Abfrage übertragen. Der Dateiinhalt verlässt deinen PC ausschließlich nach einem separaten Klick und deiner zweiten Freigabe. Ein negatives Ergebnis ist keine Garantie für Sicherheit. Die öffentliche VirusTotal-API ist auf 4 Anfragen pro Minute und 500 pro Tag begrenzt und kein Ersatz für Windows Defender.</p>
+        </section>
+
         <section className="settings-card">
           <div className="settings-title"><div className="settings-icon blue"><HardDrive size={18}/></div><div><h2>Lokaler Modellmanager</h2><p>Modelle herunterladen, prüfen, importieren und entfernen.</p></div><span className="connection online">{installed.length} installiert</span></div>
           <div className="hardware-recommendation-row model-upgrade-card">
@@ -511,17 +840,56 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             </button>
           </div>
           <div className="model-search-row">
-            <input value={modelQuery} onChange={event => setModelQuery(event.target.value)} placeholder="Modelle suchen · z. B. Coding, Qwen, 8B …" aria-label="Modellkatalog durchsuchen"/>
-            <span>{filteredCatalog.length} / {MODEL_CATALOG.length}</span>
+            <input value={modelQuery} onChange={event => setModelQuery(event.target.value)} placeholder="Ollama-Modelle suchen · z. B. Coding, Qwen, Vision …" aria-label="Modellkatalog durchsuchen"/>
+            <span>{filteredCatalog.length} Treffer</span>
           </div>
+          <div className="model-catalog-controls">
+            <label><span>Einsatzzweck</span><select value={modelCategory} onChange={event => setModelCategory(event.target.value)}>
+              <option value="all">Alle Bereiche</option>
+              <option value="coding">Coding</option>
+              <option value="reasoning">Reasoning</option>
+              <option value="vision">Bildverständnis</option>
+              <option value="embedding">Semantische Suche</option>
+              <option value="tools">Agenten & Tools</option>
+              <option value="chat">Allround-Chat</option>
+            </select></label>
+            <label><span>Sortieren</span><select value={modelSort} onChange={event => setModelSort(event.target.value)}>
+              <option value="popular">Beliebtheit · Downloads</option>
+              <option value="size-small">Größe / Parameter · klein zuerst</option>
+              <option value="size-large">Größe / Parameter · groß zuerst</option>
+              <option value="speed">Gemessene Geschwindigkeit</option>
+              <option value="name">Name A–Z</option>
+            </select></label>
+            <button type="button" className="quiet-button" onClick={() => setCatalogRefreshNonce(value => value + 1)} disabled={catalogLoading}><RefreshCw size={12}/>{catalogLoading ? 'Suche …' : 'Katalog aktualisieren'}</button>
+          </div>
+          <div className="model-catalog-status" role="status">{catalogLoading ? 'Suche im offiziellen Ollama-Katalog …' : catalogStatus}</div>
           <div className="model-catalog">
             {filteredCatalog.map(model => {
               const isInstalled = installed.includes(model.name);
+              const measuredSpeed = Number(benchmarkHistory[model.name]?.outputTokensPerSecond);
+              const parameterSize = modelParameterBillions(model);
+              const categories = modelCategories(model);
               return <article className={`model-option ${model.tier === 'ultra' ? 'model-option-ultra' : model.tier === 'large' ? 'model-option-large' : ''}`} key={model.name}>
-                <div className="model-info"><div className="model-name">{model.title} {model.recommended && <span className="installed"><CheckCircle2 size={12}/> Startmodell</span>} {isInstalled && <span className="installed"><CheckCircle2 size={12}/> Installiert</span>}</div><p>{model.purpose}</p><small>{model.name} · {model.size}</small></div>
-                {isInstalled ? <button className="quiet-button" onClick={() => removeModel(model.name)} disabled={busyDelete === model.name || installed.length <= 1 || upgradeBusy}><Trash2 size={12}/> {busyDelete === model.name ? 'Lösche …' : 'Entfernen'}</button> : <button className="approve-button" onClick={() => downloadModel(model.name)} disabled={!health?.ok || Boolean(pulling) || importing || upgradeBusy}><Download size={12}/> Herunterladen</button>}
+                <div className="model-info">
+                  <div className="model-name">{model.title} {model.recommended && <span className="installed"><CheckCircle2 size={12}/> Startmodell</span>} {isInstalled && <span className="installed"><CheckCircle2 size={12}/> Installiert</span>}</div>
+                  <p>{model.purpose}</p>
+                  <small>{model.name} · {model.size}{parameterSize ? ' · ca. ' + parameterSize.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + 'B Parameter' : ''}</small>
+                  <div className="model-card-meta">
+                    {categories.map(category => <span key={category}>{category === 'vision' ? 'Bild' : category === 'embedding' ? 'Embeddings' : category === 'reasoning' ? 'Reasoning' : category === 'tools' ? 'Tools' : category === 'coding' ? 'Coding' : 'Chat'}</span>)}
+                    {model.downloads && <span>{model.downloads} Downloads</span>}
+                    {model.updated && <span>Update: {model.updated}</span>}
+                    {Number.isFinite(measuredSpeed) && measuredSpeed > 0 && <strong>{measuredSpeed.toLocaleString('de-DE', { maximumFractionDigits: 1 })} Tokens/s</strong>}
+                  </div>
+                </div>
+                <div className="model-option-actions">
+                  {isInstalled && <button className="quiet-button" onClick={() => runInferenceBenchmark(model.name)} disabled={benchmarkBusy || upgradeBusy || Boolean(pulling)}><Cpu size={12}/>{benchmarkHistory[model.name] ? 'Tempo erneut messen' : 'Tempo messen'}</button>}
+                  {isInstalled
+                    ? <button className="quiet-button" onClick={() => removeModel(model.name)} disabled={busyDelete === model.name || installed.length <= 1 || upgradeBusy}><Trash2 size={12}/> {busyDelete === model.name ? 'Lösche …' : 'Entfernen'}</button>
+                    : <button className="approve-button" onClick={() => downloadModel(model.name)} disabled={!health?.ok || Boolean(pulling) || importing || upgradeBusy}><Download size={12}/> Herunterladen</button>}
+                </div>
               </article>;
             })}
+            {!filteredCatalog.length && <div className="model-catalog-empty">Keine Modelle für diese Suche gefunden. Probiere einen anderen Begriff oder setze die Filter zurück.</div>}
           </div>
           {(pulling || upgradeBusy) && <div className="model-download-progress"><div className="download-status"><span>{pullStatus || 'Download läuft …'}</span><strong>{pullPercent ? `${pullPercent}%` : ''}</strong></div><div className="progress-track"><i style={{ width: `${pullPercent}%` }}/></div><button className="quiet-button" onClick={cancelDownload} disabled={!pulling || upgradeVerifying}>Download abbrechen</button></div>}
           <div className="custom-model-form">

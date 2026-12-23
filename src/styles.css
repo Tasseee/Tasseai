@@ -2888,6 +2888,46 @@ input,textarea,select{accent-color:var(--accent-strong)}.connection{font-size:9p
 .model-search-row{display:flex;align-items:center;gap:10px;margin:12px 0}
 .model-search-row input{flex:1;min-width:0;padding:9px 11px;border:1px solid #30384a;border-radius:8px;background:#101620;color:#e8eaf2;font-size:10px}
 .model-search-row span{color:#8892a6;font-size:9px;white-space:nowrap}
+.model-catalog-controls{display:grid;grid-template-columns:repeat(2,minmax(150px,1fr)) auto;gap:8px;align-items:end;margin:0 0 8px}
+.model-catalog-controls label{display:flex;flex-direction:column;gap:5px;color:#8f9bb0;font-size:9px}
+.model-catalog-controls select{width:100%;min-width:0;height:34px;padding:7px 9px;border:1px solid #30384a;border-radius:7px;background:#101620;color:#e8eaf2;font-size:10px}
+.model-catalog-controls button{min-height:34px;white-space:nowrap}
+.model-catalog-status{min-height:15px;margin:0 0 6px;color:#75839a;font-size:8px;line-height:1.5}
+.model-option-actions{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex-shrink:0}
+.model-option-actions button{white-space:nowrap}
+.model-card-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.model-card-meta span,.model-card-meta strong{padding:3px 6px;border:1px solid #303a4d;border-radius:5px;background:#151d2a;color:#9daac0;font-size:8px;font-weight:550}
+.model-card-meta strong{border-color:#3e5b4f;color:#9dd6b6}
+.model-catalog-empty{padding:16px;border:1px dashed #354057;border-radius:8px;color:#98a3b7;text-align:center;font-size:10px}
+.virus-total-card{border-color:#344b43}
+.virus-total-key-row{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+.virus-total-key-row input{flex:1;min-width:220px;padding:9px 10px;border:1px solid #30384a;border-radius:7px;background:#101620;color:#e8eaf2;font-size:10px}
+.security-dropzone{position:relative;display:flex;min-height:138px;flex-direction:column;align-items:center;justify-content:center;gap:8px;margin:10px 0;padding:17px;border:1px dashed #526078;border-radius:10px;background:#111823;color:#aab8cd;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.security-dropzone:hover,.security-dropzone.is-dragging{border-color:#8e83ec;background:#201e32}
+.security-dropzone input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.security-dropzone svg{color:#aaa0ff}
+.security-dropzone strong{color:#e0e5ef;font-size:12px}
+.security-dropzone span{color:#8e9bb0;font-size:9px}
+.security-file-selected{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid #303b4e;border-radius:8px;background:#121a27}
+.security-file-selected>div{display:flex;min-width:0;flex-direction:column;gap:4px}
+.security-file-selected strong{color:#e0e5ef;font-size:10px;overflow-wrap:anywhere}
+.security-file-selected small{color:#8d9ab0;font-size:8px;overflow-wrap:anywhere}
+.security-consent{display:flex;align-items:flex-start;gap:8px;margin:9px 0;color:#aab7ca;font-size:9px;line-height:1.5}
+.security-consent input{flex:none;margin-top:2px;accent-color:#8d82ea}
+.virus-total-card>.approve-button{min-height:34px}
+.virus-total-warning{display:flex;align-items:flex-start;gap:7px;margin:9px 0;padding:9px 10px;border:1px solid #65513c;border-radius:7px;background:#29231d;color:#ddc397;font-size:9px;line-height:1.5}
+.virus-total-warning svg{flex:none;margin-top:1px}
+.virus-total-upload-panel{margin-top:11px;padding:10px;border:1px solid #60503c;border-radius:8px;background:#241f1a}
+.virus-total-upload-panel p{margin:0;color:#d9bd91;font-size:9px;line-height:1.5}
+.virus-total-result{display:flex;flex-direction:column;gap:7px;margin-top:11px;padding:11px;border:1px solid #344c43;border-radius:8px;background:#111f1a}
+.virus-total-result>strong{color:#d7e9df;font-size:11px}
+.virus-total-result>span{color:#99ad9f;font-size:8px;overflow-wrap:anywhere}
+.virus-total-result a{display:inline-flex;align-items:center;gap:5px;color:#b8adff;font-size:9px;text-decoration:none}
+.virus-total-stats{display:flex;flex-wrap:wrap;gap:6px}
+.virus-total-stats span{padding:4px 7px;border:1px solid #35443e;border-radius:5px;color:#a6c1b0;font-size:8px}
+.virus-total-stats .is-danger{border-color:#7a4149;color:#f0a8b1}
+.virus-total-stats .is-warning{border-color:#705b37;color:#e2c18a}
+
 .installed-model-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid #282f3e}
 .installed-model-name{min-width:0;overflow-wrap:anywhere;color:#dfe3ec;font-size:10px}
 .installed-model-name small{display:inline-flex;margin-left:8px;padding:3px 6px;border:1px solid #3c365e;border-radius:5px;color:#c4baff;font-size:8px}
@@ -2901,6 +2941,12 @@ input,textarea,select{accent-color:var(--accent-strong)}.connection{font-size:9p
   .image-studio-empty{min-height:260px}
   .installed-model-row{align-items:flex-start;flex-direction:column}
   .installed-model-actions{justify-content:flex-start}
+  .model-catalog-controls{grid-template-columns:1fr 1fr}
+  .model-catalog-controls button{grid-column:1/-1}
+  .model-option-actions{flex-direction:row;flex-wrap:wrap}
+  .virus-total-key-row{align-items:stretch;flex-direction:column}
+  .virus-total-key-row input{min-width:0;width:100%}
+
 }
 
 /* Java JAR build panel */
