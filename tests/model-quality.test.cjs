@@ -94,6 +94,21 @@ test('automatic selection prefers newly installed local Qwen coding and reasonin
 });
 
 
+test('Dolphin 3 can be selected explicitly for chat and the coding agent', async () => {
+  const { chooseChatModel, chooseAgentModel } = await import('../src/utils/model-selection.mjs');
+  const installed = ['dolphin3:8b'];
+  assert.equal(chooseChatModel(installed, 'dolphin3:8b'), 'dolphin3:8b');
+  assert.equal(chooseAgentModel('dolphin3:8b', installed), 'dolphin3:8b');
+});
+
+test('Dolphin 3 is included in the settings install catalog', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const settings = fs.readFileSync(path.join(__dirname, '..', 'src', 'views', 'SettingsView.jsx'), 'utf8');
+  assert.match(settings, /name: 'dolphin3:8b'/);
+  assert.match(settings, /ca\. 4,9 GB/);
+});
+
 test('chat IPC accepts the full 65,536-token setting exposed in preferences', () => {
   const fs = require('node:fs');
   const path = require('node:path');

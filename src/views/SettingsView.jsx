@@ -9,6 +9,7 @@ const MODEL_CATALOG = [
   { name: 'embeddinggemma-2:270m', title: 'EmbeddingGemma 2 · 270M', purpose: 'Kleines Zusatzmodell für semantische Projektsuche und besseres Wiederfinden relevanter Dateien', size: 'ca. 304 MB', tier: 'small' },
   { name: UPGRADE_MODEL_NAME, title: 'Qwen3.8 27B · Q8', purpose: 'Empfohlenes Allround-Modell: Reasoning, Coding, Tools und Bildverständnis mit höherer Präzision als Q4', size: 'ca. 30 GB', tier: 'ultra', recommended: true },
   { name: 'qwen3:4b', title: 'Qwen3 4B', purpose: 'Kleines Startmodell für Geräte mit wenig Speicher', size: 'ca. 2,5 GB', tier: 'small' },
+  { name: 'dolphin3:8b', title: 'Dolphin 3.0 · Llama 3.1 8B', purpose: 'Allround-Alternative für Coding, Mathe, Agent-Aufgaben und normale Chats · Textmodell', size: 'ca. 4,9 GB', tier: 'medium' },
   { name: 'qwen2.5-coder:3b', title: 'Qwen2.5-Coder 3B', purpose: 'Leichtes Coding-Modell für Rechner mit 6 GB VRAM', size: 'ca. 1,9 GB', tier: 'small' },
   { name: 'starcoder2:3b', title: 'StarCoder2 3B', purpose: 'Codevervollständigung und mehrere Programmiersprachen', size: 'ca. 1,8 GB', tier: 'small' },
   { name: 'deepseek-coder:6.7b', title: 'DeepSeek Coder 6.7B', purpose: 'Größeres Coding-Modell; kann auf 6 GB VRAM teilweise CPU nutzen', size: 'ca. 3,8 GB', tier: 'medium' },

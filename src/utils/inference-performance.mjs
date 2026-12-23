@@ -16,6 +16,7 @@ const CHAT_MODEL_MEMORY_GIB = [
   [/^deepseek-r1:8b$/i, 5.5],
   [/^deepseek-r1:7b$/i, 4.8],
   [/^qwen3:8b$/i, 5.5],
+  [/^dolphin3(?::(?:8b|latest))?$/i, 5.5],
   [/^llama3\.1:8b$/i, 5],
   [/^qwen2\.5-coder:3b$/i, 2.2],
   [/^starcoder2:3b$/i, 2],
