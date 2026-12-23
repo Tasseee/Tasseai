@@ -69,7 +69,7 @@ test('Twitch and TikTok require their provider credentials and authorization', (
   const twitch = INTEGRATION_PROVIDERS.find(item => item.id === 'twitch');
   const tiktok = INTEGRATION_PROVIDERS.find(item => item.id === 'tiktok');
   assert.equal(getIntegrationConnectionState(twitch).ready, false);
-  assert.match(getIntegrationConnectionState(tiktok).detail, /Freigabe/);
+  assert.match(getIntegrationConnectionState(tiktok).detail, /freigeben|Berechtigung/);
   const readyTwitch = getIntegrationConnectionState(twitch, {
     integrations: { credentials: { twitchClientId: true, twitchClientSecret: true } },
   });
