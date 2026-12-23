@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Coffee, HardDrive, Mic, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { CheckCircle2, Coffee, HardDrive, Link2, Mic, RefreshCw, ShieldCheck, X } from 'lucide-react';
 
 export default function FirstRunWizard({ health, onOpenSettings, onDismiss }) {
   const [clipStatus, setClipStatus] = useState(null);
@@ -93,6 +93,11 @@ export default function FirstRunWizard({ health, onOpenSettings, onDismiss }) {
             <span/>
             <div><strong>{clipStatus?.ready ? 'Video-Werkzeuge sind startklar' : 'Video-Werkzeuge brauchen noch Einrichtung'}</strong><small>{clipStatus?.ready ? 'FFmpeg, FFprobe und Whisper sind eingerichtet.' : missingTools + ' Werkzeug(e) fehlen möglicherweise. Du kannst die Programmdateien im Bereich Video-Clips auswählen.'}</small></div>
             {!clipStatus?.ready && <button onClick={onOpenSettings}>Video-Werkzeuge in Einstellungen</button>}
+          </div>
+          <div className="setup-check-row ready">
+            <span/>
+            <div><strong>Optionale API-Verbindungen</strong><small>Beim ersten Start kannst du Pexels, DeepL, Bild-/Video-KI, Discord, Twitch und andere Dienste auswählen. Öffentliche APIs ohne Schlüssel sind sofort nutzbar; andere brauchen ein eigenes Anbieter-Konto.</small></div>
+            <button onClick={onOpenSettings}><Link2 size={12}/> APIs auswählen</button>
           </div>
           <div className="setup-check-row ready">
             <span/>

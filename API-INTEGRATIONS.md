@@ -62,3 +62,18 @@ Diese drei Anbieter sind in dieser Version recherchierte Erweiterungsoptionen, a
 Cloud-Generierung übermittelt Prompt und Auftragsdaten an den gewählten Provider. Stock-Suchen übermitteln den Suchbegriff an Pexels. Übersetzungen übermitteln den eingegebenen Text an DeepL. Vor Nutzung müssen die Bedingungen des jeweiligen Anbieters geprüft werden.
 
 Ein API-Key allein bedeutet nicht, dass die Nutzung kostenlos ist. Vor kostenpflichtigen Anfragen müssen die Preise und Limits kontrolliert und die Person, die das API-Konto bezahlt, einbezogen werden. Tasse AI versucht nicht, Anbieterlimits oder deren Freigabeprozesse zu umgehen.
+
+
+## API-Auswahl und automatische Einrichtung
+
+Unter **Einstellungen → Creator-, Workflow- und KI-APIs → Verbindungen auswählen und automatisch prüfen** können Nutzer die gewünschten Anbieter auswählen. Die Auswahl wird lokal gespeichert. Tasse AI prüft gespeicherte Verbindungen beim Start bzw. beim Öffnen der Einstellungen, wenn die automatische Statusprüfung aktiviert ist.
+
+Ohne API-Key direkt nutzbar sind:
+- OSV.dev für öffentliche Schwachstellenabfragen.
+- OpenSSF Scorecard für veröffentlichte Projektbewertungen.
+- Öffentliche Hugging-Face-Modellmetadaten.
+- Öffentliche GitHub-Actions-Läufe.
+
+Bei Hugging Face und GitHub sind Schlüssel optional und erweitern den Zugriff.
+
+Für Anbieter-API-Keys kann Tasse AI keine Schlüssel selbst erfinden oder in einem fremden Konto erzeugen. Das erfordert eine Anmeldung beim Anbieter und die dortige Zustimmung. Der Nutzer öffnet die offizielle Einrichtungsseite, erstellt oder autorisiert den Zugang selbst und speichert den erhaltenen Key anschließend in Tasse AI. Bei Twitch muss eine Developer-App angelegt werden; TikTok muss die Anwendung und den passenden API-Scope freigeben; fal kann Kosten verursachen. Tasse AI speichert eingegebene Zugangsdaten verschlüsselt über Electron safeStorage und prüft anschließend, ob sie vorhanden sind.

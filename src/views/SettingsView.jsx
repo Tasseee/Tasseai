@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Cpu, Download, BookOpen, ExternalLink, FileSearch, FileUp, Github, Globe, HardDrive, Languages, RefreshCw, RotateCcw, Save, Search, Send, ShieldCheck, SlidersHorizontal, Trash2, UploadCloud, UserRound, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
 import '../integrations.css';
+import { getIntegrationConnectionState, INTEGRATION_PROVIDERS, INTEGRATIONS_CHANGED_EVENT, readAutoCheckIntegrations, readEnabledIntegrations, writeAutoCheckIntegrations, writeEnabledIntegrations } from '../utils/integration-preferences.mjs';
 import { estimateAvailableModelMemoryGiB, estimateModelMemoryGiB, resolveChatInference } from '../utils/inference-performance.mjs';
 import { DEFAULT_PERSONALITY, PERSONALITY_CHANGED_EVENT, PERSONALITY_STYLES, readPersonality, savePersonality } from '../utils/personality.mjs';
 
@@ -126,6 +127,10 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   });
   const [virusTotalStatus, setVirusTotalStatus] = useState({ keyConfigured: false, secureStorageAvailable: false });
   const [integrationsStatus, setIntegrationsStatus] = useState({ credentials: {}, secureStorageAvailable: false });
+  const [selectedIntegrations, setSelectedIntegrations] = useState(() => readEnabledIntegrations());
+  const [autoCheckIntegrations, setAutoCheckIntegrations] = useState(() => readAutoCheckIntegrations());
+  const [integrationSetupBusy, setIntegrationSetupBusy] = useState(false);
+  const [integrationSetupSummary, setIntegrationSetupSummary] = useState('');
   const [integrationKeys, setIntegrationKeys] = useState({
     pexels: '', deepl: '', notion: '', discord: '', huggingface: '',
     twitchClientId: '', twitchClientSecret: '', tiktokAccessToken: '', fal: '', github: '',
@@ -375,7 +380,60 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     setIntegrationsStatus(result || { credentials: {}, secureStorageAvailable: false });
     return result;
   };
-  useEffect(() => { refreshIntegrationsStatus().catch(() => {}); }, []);
+  useEffect(() => {
+    const syncPreferences = () => {
+      setSelectedIntegrations(readEnabledIntegrations());
+      setAutoCheckIntegrations(readAutoCheckIntegrations());
+    };
+    window.addEventListener(INTEGRATIONS_CHANGED_EVENT, syncPreferences);
+    window.addEventListener('storage', syncPreferences);
+    return () => {
+      window.removeEventListener(INTEGRATIONS_CHANGED_EVENT, syncPreferences);
+      window.removeEventListener('storage', syncPreferences);
+    };
+  }, []);
+  useEffect(() => {
+    if (autoCheckIntegrations) refreshIntegrationsStatus().catch(() => {});
+  }, [autoCheckIntegrations]);
+
+  const toggleIntegrationSelection = providerId => {
+    const current = readEnabledIntegrations();
+    const next = current.includes(providerId)
+      ? current.filter(id => id !== providerId)
+      : [...current, providerId];
+    const saved = writeEnabledIntegrations(next);
+    setSelectedIntegrations(saved);
+    setIntegrationSetupSummary('API-Auswahl wurde auf diesem PC gespeichert.');
+  };
+  const setIntegrationAutoCheck = enabled => {
+    const saved = writeAutoCheckIntegrations(enabled);
+    setAutoCheckIntegrations(saved);
+  };
+  const refreshSelectedIntegrations = async () => {
+    setIntegrationSetupBusy(true);
+    setIntegrationSetupSummary('');
+    setIntegrationError('');
+    try {
+      const [integrations, threatIntel, virusTotal] = await Promise.allSettled([
+        window.tasse.integrationStatus(),
+        window.tasse.threatIntelStatus(),
+        window.tasse.virusTotalStatus(),
+      ]);
+      if (integrations.status === 'fulfilled') setIntegrationsStatus(integrations.value || { credentials: {}, secureStorageAvailable: false });
+      if (threatIntel.status === 'fulfilled') setThreatIntelStatus(threatIntel.value || { keys: {}, secureStorageAvailable: false });
+      if (virusTotal.status === 'fulfilled') setVirusTotalStatus(virusTotal.value || { keyConfigured: false, secureStorageAvailable: false });
+      const ready = INTEGRATION_PROVIDERS.filter(provider => selectedIntegrations.includes(provider.id))
+        .filter(provider => getIntegrationConnectionState(provider, {
+          integrations: integrations.status === 'fulfilled' ? integrations.value : integrationsStatus,
+        }).ready);
+      const waiting = selectedIntegrations.length - ready.length;
+      setIntegrationSetupSummary(ready.length + ' ausgewählte Dienste sind direkt nutzbar oder verbunden' + (waiting ? '; ' + waiting + ' benötigen noch einen eigenen Anbieterzugang.' : '.'));
+    } catch (reason) {
+      setIntegrationError(reason.message || 'Die Verbindungen konnten nicht geprüft werden.');
+    } finally {
+      setIntegrationSetupBusy(false);
+    }
+  };
 
   const saveIntegrationKey = async provider => {
     const value = integrationKeys[provider] || '';
@@ -1132,6 +1190,39 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             Schlüssel werden verschlüsselt auf diesem PC gespeichert. Externe Dienste erhalten Daten nur, wenn du eine jeweilige Aktion startest.
             fal kann kostenpflichtig sein. TikTok wird nur als Entwurf hochgeladen und niemals automatisch veröffentlicht.
           </div>
+          <div className="integration-auto-setup">
+            <div className="integration-auto-heading">
+              <div>
+                <strong>Verbindungen auswählen und automatisch prüfen</strong>
+                <small>Wähle nur die Dienste aus, die Tasse AI verwenden soll. Dienste ohne Schlüssel werden direkt aktiviert; bei anderen zeigt Tasse AI den nötigen Einrichtungsschritt.</small>
+              </div>
+              <button type="button" className="secondary-button" onClick={refreshSelectedIntegrations} disabled={integrationSetupBusy}>
+                <RefreshCw size={12}/>{integrationSetupBusy ? 'Prüfe …' : 'Auswahl prüfen'}
+              </button>
+            </div>
+            <label className="integration-auto-check">
+              <input type="checkbox" checked={autoCheckIntegrations} onChange={event => setIntegrationAutoCheck(event.target.checked)}/>
+              <span>Beim Start und beim Öffnen der Einstellungen automatisch nach gespeicherten Verbindungen suchen.</span>
+            </label>
+            <div className="integration-provider-picker">
+              {INTEGRATION_PROVIDERS.map(provider => {
+                const state = getIntegrationConnectionState(provider, { integrations: integrationsStatus });
+                const selected = selectedIntegrations.includes(provider.id);
+                return <label className={`integration-provider-choice ${selected ? 'selected' : ''}`} key={provider.id}>
+                  <input type="checkbox" checked={selected} onChange={() => toggleIntegrationSelection(provider.id)}/>
+                  <span className="integration-provider-copy">
+                    <strong>{provider.label}<small>{provider.category}</small></strong>
+                    <span>{provider.description}</span>
+                    <em className={state.ready ? 'ready' : 'needs-setup'}>{state.label}</em>
+                    {selected && !state.ready && provider.setupUrl && <a href={provider.setupUrl} target="_blank" rel="noreferrer" onClick={event => event.stopPropagation()}>Offizielle Einrichtung öffnen <ExternalLink size={10}/></a>}
+                  </span>
+                </label>;
+              })}
+            </div>
+            {integrationSetupSummary && <p className="integration-success" role="status">{integrationSetupSummary}</p>}
+            {selectedIntegrations.some(id => ['fal','deepl','pexels'].includes(id)) && <p className="integration-privacy-note">Kostenpflichtige Konten und API-Guthaben müssen vom Kontoinhaber freigegeben werden. Tasse AI startet keine kostenpflichtige Generierung automatisch.</p>}
+            <p className="integration-muted">Wichtig: Ein API-Key gehört zum Anbieter-Konto und kann nicht lokal von Tasse AI erfunden werden. Automatisch funktioniert nur, was ein Anbieter ohne Schlüssel freigibt oder nach einer offiziellen Anmeldung/Autorisierung ausstellt. Tasse AI fragt nie nach Passwörtern und umgeht keine Freigaben.</p>
+          </div>
           <div className="integration-key-grid">
             {[
               ['pexels', 'Pexels API-Key', 'Stock-Fotos und B-Roll-Videos'],
@@ -1172,7 +1263,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               <div className="integration-inline-controls">
                 <input value={pexelsQuery} onChange={event => setPexelsQuery(event.target.value)} placeholder="z. B. gaming setup, city night" aria-label="Pexels-Suchbegriff"/>
                 <select value={pexelsType} onChange={event => setPexelsType(event.target.value)}><option value="photos">Fotos</option><option value="videos">Videos</option></select>
-                <button type="button" className="secondary-button" onClick={searchPexels} disabled={!pexelsQuery.trim() || !integrationsStatus.credentials?.pexels || integrationBusy !== ''}>Suchen</button>
+                <button type="button" className="secondary-button" onClick={searchPexels} disabled={!selectedIntegrations.includes('pexels') || !pexelsQuery.trim() || !integrationsStatus.credentials?.pexels || integrationBusy !== ''}>Suchen</button>
               </div>
               {pexelsResults && <div className="integration-result-list">
                 {pexelsResults.items.map(item => <a className="integration-media-result" key={item.id} href={item.pageUrl} target="_blank" rel="noreferrer">
@@ -1189,7 +1280,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               <textarea rows={3} value={deeplText} onChange={event => setDeeplText(event.target.value)} placeholder="Text oder Untertitel zum Übersetzen …"/>
               <div className="integration-inline-controls">
                 <select value={deeplTarget} onChange={event => setDeeplTarget(event.target.value)}><option value="DE">Deutsch</option><option value="EN">Englisch</option><option value="NL">Niederländisch</option><option value="FR">Französisch</option><option value="ES">Spanisch</option><option value="IT">Italienisch</option><option value="PL">Polnisch</option><option value="TR">Türkisch</option></select>
-                <button type="button" className="secondary-button" onClick={translateWithDeepL} disabled={!deeplText.trim() || !integrationsStatus.credentials?.deepl || integrationBusy !== ''}>Übersetzen</button>
+                <button type="button" className="secondary-button" onClick={translateWithDeepL} disabled={!selectedIntegrations.includes('deepl') || !deeplText.trim() || !integrationsStatus.credentials?.deepl || integrationBusy !== ''}>Übersetzen</button>
               </div>
               {deeplResult && <pre className="integration-output">{deeplResult}</pre>}
             </div>
@@ -1197,7 +1288,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             <div className="integration-tool-card">
               <h3><Send size={14}/> Discord – Nachricht senden</h3>
               <textarea rows={3} value={discordMessage} onChange={event => setDiscordMessage(event.target.value)} maxLength={1900} placeholder="Nachricht für deinen Discord-Webhook …"/>
-              <button type="button" className="secondary-button" onClick={sendDiscord} disabled={!discordMessage.trim() || !integrationsStatus.credentials?.discord || integrationBusy !== ''}>Jetzt an Discord senden</button>
+              <button type="button" className="secondary-button" onClick={sendDiscord} disabled={!selectedIntegrations.includes('discord') || !discordMessage.trim() || !integrationsStatus.credentials?.discord || integrationBusy !== ''}>Jetzt an Discord senden</button>
               <small>Die Nachricht wird nur nach Klick an die gespeicherte Webhook-Adresse gesendet.</small>
             </div>
 
@@ -1205,7 +1296,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               <h3><BookOpen size={14}/> Notion – Notiz oder Clip-Plan erstellen</h3>
               <input value={notionTitle} onChange={event => setNotionTitle(event.target.value)} placeholder="Seitentitel" aria-label="Notion-Seitentitel"/>
               <textarea rows={3} value={notionMarkdown} onChange={event => setNotionMarkdown(event.target.value)} placeholder="Markdown-Inhalt, Stichpunkte oder Clip-Plan …"/>
-              <button type="button" className="secondary-button" onClick={createNotion} disabled={!notionMarkdown.trim() || !integrationsStatus.credentials?.notion || integrationBusy !== ''}>Notion-Seite erstellen</button>
+              <button type="button" className="secondary-button" onClick={createNotion} disabled={!selectedIntegrations.includes('notion') || !notionMarkdown.trim() || !integrationsStatus.credentials?.notion || integrationBusy !== ''}>Notion-Seite erstellen</button>
               {notionResult?.url && <a href={notionResult.url} target="_blank" rel="noreferrer">Neue Notion-Seite öffnen <ExternalLink size={11}/></a>}
             </div>
 
@@ -1213,7 +1304,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               <h3><Search size={14}/> Hugging Face – Modelle entdecken</h3>
               <div className="integration-inline-controls">
                 <input value={hfQuery} onChange={event => setHfQuery(event.target.value)} placeholder="z. B. image-to-video, coding" aria-label="Hugging-Face-Suche"/>
-                <button type="button" className="secondary-button" onClick={searchHuggingFace} disabled={!hfQuery.trim() || integrationBusy !== ''}>Modelle suchen</button>
+                <button type="button" className="secondary-button" onClick={searchHuggingFace} disabled={!selectedIntegrations.includes('huggingface') || !hfQuery.trim() || integrationBusy !== ''}>Modelle suchen</button>
               </div>
               <div className="integration-result-list">
                 {hfResults.map(item => <a className="integration-text-result" key={item.id} href={item.url} target="_blank" rel="noreferrer">
@@ -1227,7 +1318,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               <h3><Video size={14}/> Twitch – VODs und Clips finden</h3>
               <div className="integration-inline-controls">
                 <input value={twitchLogin} onChange={event => setTwitchLogin(event.target.value)} placeholder="Twitch-Kanalname" aria-label="Twitch-Kanalname"/>
-                <button type="button" className="secondary-button" onClick={searchTwitch} disabled={!twitchLogin.trim() || !integrationsStatus.credentials?.twitchClientId || !integrationsStatus.credentials?.twitchClientSecret || integrationBusy !== ''}>Suchen</button>
+                <button type="button" className="secondary-button" onClick={searchTwitch} disabled={!selectedIntegrations.includes('twitch') || !twitchLogin.trim() || !integrationsStatus.credentials?.twitchClientId || !integrationsStatus.credentials?.twitchClientSecret || integrationBusy !== ''}>Suchen</button>
               </div>
               {twitchResults && <div className="integration-result-list">
                 <strong>{twitchResults.broadcaster.displayName}</strong>
@@ -1240,7 +1331,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               <h3><Github size={14}/> GitHub Actions – Builds überprüfen</h3>
               <div className="integration-inline-controls">
                 <input value={githubRepository} onChange={event => setGithubRepository(event.target.value)} placeholder="owner/repository" aria-label="GitHub-Repository"/>
-                <button type="button" className="secondary-button" onClick={loadGithubRuns} disabled={!githubRepository.trim() || integrationBusy !== ''}>Runs laden</button>
+                <button type="button" className="secondary-button" onClick={loadGithubRuns} disabled={!selectedIntegrations.includes('github') || !githubRepository.trim() || integrationBusy !== ''}>Runs laden</button>
               </div>
               <div className="integration-result-list">
                 {githubRuns.map(run => <a className="integration-text-result" key={run.id} href={run.url} target="_blank" rel="noreferrer">
@@ -1256,7 +1347,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
                 <input type="checkbox" checked={tiktokUploadConsent} onChange={event => setTiktokUploadConsent(event.target.checked)}/>
                 <span>Ich bestätige, dass ich dieses Video an TikTok senden möchte.</span>
               </label>
-              <button type="button" className="secondary-button" onClick={uploadTikTokDraft} disabled={!tiktokUploadConsent || !integrationsStatus.credentials?.tiktokAccessToken || integrationBusy !== ''}>Video auswählen und als Entwurf hochladen</button>
+              <button type="button" className="secondary-button" onClick={uploadTikTokDraft} disabled={!selectedIntegrations.includes('tiktok') || !tiktokUploadConsent || !integrationsStatus.credentials?.tiktokAccessToken || integrationBusy !== ''}>Video auswählen und als Entwurf hochladen</button>
               {tiktokResult?.uploaded && <small>{tiktokResult.message} Upload-ID: {tiktokResult.publishId}</small>}
             </div>
           </div>
