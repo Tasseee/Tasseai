@@ -1154,7 +1154,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
               </label>
               <input value={osvPackageName} onChange={event => setOsvPackageName(event.target.value)} placeholder="Paketname, z. B. react" aria-label="Paketname"/>
               <input value={osvPackageVersion} onChange={event => setOsvPackageVersion(event.target.value)} placeholder="Version, z. B. 19.0.0" aria-label="Paketversion"/>
-              <button type="button" className="secondary-button" onClick={checkOsvPackage} disabled={!osvPackageName.trim() || !osvPackageVersion.trim() || threatIntelBusy}>Paket prüfen</button>
+              <button type="button" className="secondary-button" onClick={checkOsvPackage} disabled={!selectedIntegrations.includes('osv') || !osvPackageName.trim() || !osvPackageVersion.trim() || threatIntelBusy}>Paket prüfen</button>
             </div>
             {osvReport && <div className="virus-total-result">
               <strong>{osvReport.count === 0 ? 'Keine bekannten Treffer für diese Paketversion' : osvReport.count + ' Schwachstelle(n) gefunden'} · {osvReport.name}@{osvReport.version}</strong>
@@ -1167,7 +1167,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
             <strong>GitHub-Projektbewertung · OpenSSF Scorecard</strong>
             <div className="virus-total-key-row">
               <input value={scorecardRepository} onChange={event => setScorecardRepository(event.target.value)} placeholder="github.com/owner/repository" aria-label="GitHub-Repository"/>
-              <button type="button" className="secondary-button" onClick={checkScorecard} disabled={!scorecardRepository.trim() || threatIntelBusy}>Repository prüfen</button>
+              <button type="button" className="secondary-button" onClick={checkScorecard} disabled={!selectedIntegrations.includes('scorecard') || !scorecardRepository.trim() || threatIntelBusy}>Repository prüfen</button>
             </div>
             {scorecardReport && <div className="virus-total-result">
               <strong>{scorecardReport.found ? 'Scorecard: ' + (scorecardReport.score ?? 'keine Bewertung') + ' / 10' : 'Noch kein veröffentlichter Scorecard-Bericht'}</strong>
