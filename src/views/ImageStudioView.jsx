@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Film, FolderOpen, ImagePlus, RefreshCw, Save, Search, SlidersHorizontal, Sparkles, Square, Video, WandSparkles } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Film, FolderOpen, ImagePlus, RefreshCw, Save, Search, SlidersHorizontal, Sparkles, Square, Video, WandSparkles } from 'lucide-react';
 import { buildImagePrompt } from '../utils/chat-workflows.mjs';
 import '../integrations.css';
 
