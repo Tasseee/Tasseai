@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ExternalLink, Film, FolderOpen, ImagePlus, RefreshCw, Save, Search, SlidersHorizontal, Sparkles, Square, Video, WandSparkles } from 'lucide-react';
 import { buildImagePrompt } from '../utils/chat-workflows.mjs';
 import '../integrations.css';
+import { INTEGRATIONS_CHANGED_EVENT, readEnabledIntegrations } from '../utils/integration-preferences.mjs';
 
 const STYLES = [
   ['standard', 'Freie Gestaltung'],
@@ -37,6 +38,7 @@ export default function ImageStudioView({ onOpenSettings }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [integrationsStatus, setIntegrationsStatus] = useState({ credentials: {} });
+  const [selectedIntegrations, setSelectedIntegrations] = useState(() => readEnabledIntegrations());
   const [cloudMode, setCloudMode] = useState('image');
   const [cloudModel, setCloudModel] = useState('fal-ai/flux/schnell');
   const [cloudPrompt, setCloudPrompt] = useState('');
@@ -74,10 +76,17 @@ export default function ImageStudioView({ onOpenSettings }) {
 
   useEffect(() => {
     let active = true;
+    const syncSelection = () => setSelectedIntegrations(readEnabledIntegrations());
+    window.addEventListener(INTEGRATIONS_CHANGED_EVENT, syncSelection);
+    window.addEventListener('storage', syncSelection);
     window.tasse.integrationStatus()
       .then(result => { if (active) setIntegrationsStatus(result || { credentials: {} }); })
       .catch(() => { if (active) setIntegrationsStatus({ credentials: {} }); });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.removeEventListener(INTEGRATIONS_CHANGED_EVENT, syncSelection);
+      window.removeEventListener('storage', syncSelection);
+    };
   }, []);
 
   async function generate() {
@@ -131,7 +140,7 @@ export default function ImageStudioView({ onOpenSettings }) {
   }
 
   async function generateCloudMedia() {
-    if (!cloudPrompt.trim() || !cloudConsent || cloudBusy || !integrationsStatus.credentials?.fal) return;
+    if (!selectedIntegrations.includes('fal') || !cloudPrompt.trim() || !cloudConsent || cloudBusy || !integrationsStatus.credentials?.fal) return;
     setCloudBusy(true);
     setCloudError('');
     setCloudResult(null);
@@ -154,7 +163,7 @@ export default function ImageStudioView({ onOpenSettings }) {
   }
 
   async function searchStockMedia() {
-    if (!stockQuery.trim() || stockBusy || !integrationsStatus.credentials?.pexels) return;
+    if (!selectedIntegrations.includes('pexels') || !stockQuery.trim() || stockBusy || !integrationsStatus.credentials?.pexels) return;
     setStockBusy(true);
     setStockError('');
     setStockResults(null);
@@ -340,7 +349,7 @@ export default function ImageStudioView({ onOpenSettings }) {
               <input type="checkbox" checked={cloudConsent} onChange={event => setCloudConsent(event.target.checked)} disabled={cloudBusy}/>
               <span>Ich habe verstanden, dass Prompt und Auftrag an einen Cloud-Dienst gesendet werden und Kosten entstehen können. Die Person, die das API-Konto bezahlt, hat diesen Auftrag freigegeben.</span>
             </label>
-            <button type="button" className="primary-button" onClick={() => void generateCloudMedia()} disabled={!integrationsStatus.credentials?.fal || !cloudPrompt.trim() || !cloudConsent || cloudBusy}>
+            <button type="button" className="primary-button" onClick={() => void generateCloudMedia()} disabled={!selectedIntegrations.includes('fal') || !integrationsStatus.credentials?.fal || !cloudPrompt.trim() || !cloudConsent || cloudBusy}>
               {cloudMode === 'video' ? <Video size={14}/> : <ImagePlus size={14}/>}
               {cloudBusy ? 'Generierung läuft …' : cloudMode === 'video' ? 'Video generieren' : 'Bild generieren'}
             </button>
@@ -351,7 +360,8 @@ export default function ImageStudioView({ onOpenSettings }) {
               {cloudResult.inferenceSeconds ? ' Generierungszeit: ' + cloudResult.inferenceSeconds.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' s.' : ''}
               <div className="cloud-media-actions"><button type="button" className="secondary-button" onClick={() => void openCloudFolder()}><FolderOpen size={12}/> Gespeicherten Ordner öffnen</button></div>
             </div>}
-            {!integrationsStatus.credentials?.fal && <small>Trage deinen fal API-Key unter Einstellungen → Creator-, Workflow- und KI-APIs ein.</small>}
+            {!selectedIntegrations.includes('fal') && <small>fal ist aktuell abgewählt. Aktiviere den Dienst unter Einstellungen → Creator-, Workflow- und KI-APIs → Verbindungen auswählen.</small>}
+            {selectedIntegrations.includes('fal') && !integrationsStatus.credentials?.fal && <small>Trage deinen fal API-Key unter Einstellungen → Creator-, Workflow- und KI-APIs ein.</small>}
             <small>Cloud-Modelle sind nutzungsabhängig abgerechnet. Vorher Preise und Limits im <a href="https://fal.ai/pricing" target="_blank" rel="noreferrer">fal-Preismodell</a> ansehen.</small>
           </div>
           <div className="cloud-media-preview">
@@ -375,7 +385,7 @@ export default function ImageStudioView({ onOpenSettings }) {
         <div className="integration-inline-controls">
           <input value={stockQuery} onChange={event => setStockQuery(event.target.value)} placeholder="z. B. gaming, city at night, nature" aria-label="Pexels-Suchbegriff"/>
           <select value={stockType} onChange={event => setStockType(event.target.value)}><option value="videos">Videos / B-Roll</option><option value="photos">Fotos</option></select>
-          <button type="button" className="secondary-button" onClick={() => void searchStockMedia()} disabled={!integrationsStatus.credentials?.pexels || !stockQuery.trim() || stockBusy}><Search size={12}/>{stockBusy ? 'Suche …' : 'Suchen'}</button>
+          <button type="button" className="secondary-button" onClick={() => void searchStockMedia()} disabled={!selectedIntegrations.includes('pexels') || !integrationsStatus.credentials?.pexels || !stockQuery.trim() || stockBusy}><Search size={12}/>{stockBusy ? 'Suche …' : 'Suchen'}</button>
         </div>
         {stockError && <p className="virus-total-warning">{stockError}</p>}
         {stockResults && <div className="pexels-card-grid">
