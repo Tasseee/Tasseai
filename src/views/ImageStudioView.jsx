@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ImagePlus, RefreshCw, Save, SlidersHorizontal, Sparkles, Square, WandSparkles } from 'lucide-react';
+import { ExternalLink, Film, FolderOpen, ImagePlus, RefreshCw, Save, Search, SlidersHorizontal, Sparkles, Square, Video, WandSparkles } from 'lucide-react';
 import { buildImagePrompt } from '../utils/chat-workflows.mjs';
+import '../integrations.css';
 
 const STYLES = [
   ['standard', 'Freie Gestaltung'],
@@ -35,6 +36,19 @@ export default function ImageStudioView({ onOpenSettings }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [integrationsStatus, setIntegrationsStatus] = useState({ credentials: {} });
+  const [cloudMode, setCloudMode] = useState('image');
+  const [cloudModel, setCloudModel] = useState('fal-ai/flux/schnell');
+  const [cloudPrompt, setCloudPrompt] = useState('');
+  const [cloudConsent, setCloudConsent] = useState(false);
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudResult, setCloudResult] = useState(null);
+  const [cloudError, setCloudError] = useState('');
+  const [stockQuery, setStockQuery] = useState('');
+  const [stockType, setStockType] = useState('videos');
+  const [stockResults, setStockResults] = useState(null);
+  const [stockBusy, setStockBusy] = useState(false);
+  const [stockError, setStockError] = useState('');
   const serverConnected = Boolean(status?.local);
   const modelReady = status?.modelReady !== false;
   const canGenerate = serverConnected && modelReady;
@@ -57,6 +71,14 @@ export default function ImageStudioView({ onOpenSettings }) {
   useEffect(() => {
     void refreshStatus();
   }, [refreshStatus]);
+
+  useEffect(() => {
+    let active = true;
+    window.tasse.integrationStatus()
+      .then(result => { if (active) setIntegrationsStatus(result || { credentials: {} }); })
+      .catch(() => { if (active) setIntegrationsStatus({ credentials: {} }); });
+    return () => { active = false; };
+  }, []);
 
   async function generate() {
     const cleanPrompt = prompt.trim();
@@ -105,6 +127,52 @@ export default function ImageStudioView({ onOpenSettings }) {
       setNotice('Bilder/Tasse AI wurde im Explorer geöffnet.');
     } catch (e) {
       setError(e.message || 'Der Bilderordner konnte nicht geöffnet werden.');
+    }
+  }
+
+  async function generateCloudMedia() {
+    if (!cloudPrompt.trim() || !cloudConsent || cloudBusy || !integrationsStatus.credentials?.fal) return;
+    setCloudBusy(true);
+    setCloudError('');
+    setCloudResult(null);
+    setError('');
+    setNotice('');
+    try {
+      const result = await window.tasse.generateFalMedia({
+        mode: cloudMode,
+        model: cloudModel,
+        prompt: cloudPrompt.trim(),
+        confirmCostAndPrivacy: true,
+      });
+      setCloudResult(result);
+      setNotice((cloudMode === 'video' ? 'KI-Video' : 'KI-Bild') + ' wurde erzeugt und lokal gespeichert: ' + result.fileName);
+    } catch (reason) {
+      setCloudError(reason.message || 'Die Cloud-Generierung ist fehlgeschlagen.');
+    } finally {
+      setCloudBusy(false);
+    }
+  }
+
+  async function searchStockMedia() {
+    if (!stockQuery.trim() || stockBusy || !integrationsStatus.credentials?.pexels) return;
+    setStockBusy(true);
+    setStockError('');
+    setStockResults(null);
+    try {
+      const result = await window.tasse.searchPexelsMedia({ query: stockQuery.trim(), type: stockType });
+      setStockResults(result);
+    } catch (reason) {
+      setStockError(reason.message || 'Die Pexels-Suche ist fehlgeschlagen.');
+    } finally {
+      setStockBusy(false);
+    }
+  }
+
+  async function openCloudFolder() {
+    try {
+      await window.tasse.openCloudOutputFolder();
+    } catch (reason) {
+      setCloudError(reason.message || 'Der Cloud-Medienordner konnte nicht geöffnet werden.');
     }
   }
 
@@ -228,6 +296,97 @@ export default function ImageStudioView({ onOpenSettings }) {
           </div>}
         </section>
       </div>
+
+      <section className="settings-card cloud-media-studio">
+        <div className="settings-title">
+          <div className="settings-icon purple"><Film size={18}/></div>
+          <div><h2>Cloud-Bild- und Videogenerator</h2><p>Mehrere Bild- und Videomodelle über eine gemeinsame API auswählen.</p></div>
+          <span className={integrationsStatus.credentials?.fal ? 'connection online' : 'connection offline'}>{integrationsStatus.credentials?.fal ? 'fal verbunden' : 'API-Key fehlt'}</span>
+        </div>
+        <div className="cloud-media-grid">
+          <div className="integration-tool-card">
+            <label className="image-studio-field">
+              <span>Generierungsart</span>
+              <select value={cloudMode} onChange={event => {
+                const nextMode = event.target.value;
+                setCloudMode(nextMode);
+                setCloudModel(nextMode === 'video' ? 'fal-ai/veo3.1/fast' : 'fal-ai/flux/schnell');
+                setCloudResult(null);
+              }} disabled={cloudBusy}>
+                <option value="image">Bild generieren</option>
+                <option value="video">Video generieren</option>
+              </select>
+            </label>
+            <label className="image-studio-field">
+              <span>KI-Modell</span>
+              <select value={cloudModel} onChange={event => setCloudModel(event.target.value)} disabled={cloudBusy}>
+                {cloudMode === 'image' ? <>
+                  <option value="fal-ai/flux/schnell">FLUX Schnell · Bild</option>
+                  <option value="fal-ai/flux-2">FLUX 2 · Bild</option>
+                  <option value="blackforestlabs/flux-3/text-to-image">FLUX 3 · Bild</option>
+                </> : <>
+                  <option value="fal-ai/veo3.1/fast">Veo 3.1 Fast · Video</option>
+                  <option value="fal-ai/veo3.1">Veo 3.1 · Video</option>
+                  <option value="fal-ai/ovi">Ovi · Video</option>
+                </>}
+              </select>
+            </label>
+            <label className="image-studio-field">
+              <span>Prompt</span>
+              <textarea rows={5} maxLength={3000} value={cloudPrompt} onChange={event => setCloudPrompt(event.target.value)} placeholder={cloudMode === 'video' ? 'Beschreibe die Szene, Bewegung, Kameraführung und Stimmung …' : 'Beschreibe das Motiv, Licht, Perspektive und Stil …'} disabled={cloudBusy}/>
+              <small>{cloudPrompt.length.toLocaleString('de-DE')} / 3.000 Zeichen</small>
+            </label>
+            <label className="integration-consent">
+              <input type="checkbox" checked={cloudConsent} onChange={event => setCloudConsent(event.target.checked)} disabled={cloudBusy}/>
+              <span>Ich habe verstanden, dass Prompt und Auftrag an einen Cloud-Dienst gesendet werden und Kosten entstehen können. Die Person, die das API-Konto bezahlt, hat diesen Auftrag freigegeben.</span>
+            </label>
+            <button type="button" className="primary-button" onClick={() => void generateCloudMedia()} disabled={!integrationsStatus.credentials?.fal || !cloudPrompt.trim() || !cloudConsent || cloudBusy}>
+              {cloudMode === 'video' ? <Video size={14}/> : <ImagePlus size={14}/>}
+              {cloudBusy ? 'Generierung läuft …' : cloudMode === 'video' ? 'Video generieren' : 'Bild generieren'}
+            </button>
+            {cloudBusy && <small>Der Auftrag läuft in der Cloud. Je nach Modell kann die Erstellung einige Minuten dauern.</small>}
+            {cloudError && <p className="virus-total-warning"><AlertTriangle size={13}/>{cloudError}</p>}
+            {cloudResult && <div className="integration-success">
+              Fertig: {cloudResult.fileName} · {(cloudResult.bytes / 1024 / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB.
+              {cloudResult.inferenceSeconds ? ' Generierungszeit: ' + cloudResult.inferenceSeconds.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' s.' : ''}
+              <div className="cloud-media-actions"><button type="button" className="secondary-button" onClick={() => void openCloudFolder()}><FolderOpen size={12}/> Gespeicherten Ordner öffnen</button></div>
+            </div>}
+            {!integrationsStatus.credentials?.fal && <small>Trage deinen fal API-Key unter Einstellungen → Creator-, Workflow- und KI-APIs ein.</small>}
+            <small>Cloud-Modelle sind nutzungsabhängig abgerechnet. Vorher Preise und Limits im <a href="https://fal.ai/pricing" target="_blank" rel="noreferrer">fal-Preismodell</a> ansehen.</small>
+          </div>
+          <div className="cloud-media-preview">
+            {cloudResult ? <>
+              <strong>{cloudResult.mode === 'video' ? 'Erzeugtes Video' : 'Erzeugtes Bild'} · {cloudResult.model}</strong>
+              {cloudResult.mode === 'video'
+                ? <video controls playsInline src={cloudResult.previewUrl}/>
+                : <img src={cloudResult.previewUrl} alt={cloudPrompt || 'Cloud-generiertes Bild'}/>}
+              <small>Eine lokale Kopie liegt unter Bilder/Tasse AI/Cloud. Die Vorschau kommt vom Anbieter-CDN.</small>
+            </> : <div className="cloud-empty"><Sparkles size={32}/><strong>Noch kein Cloud-Medium erstellt</strong><span>Wähle links Bild oder Video und beschreibe dein Motiv.</span></div>}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-card pexels-library">
+        <div className="settings-title">
+          <div className="settings-icon blue"><Search size={18}/></div>
+          <div><h2>Pexels – Bild- und Video-Suche</h2><p>Stock-Fotos und B-Roll für deine Projekte finden.</p></div>
+          <span className={integrationsStatus.credentials?.pexels ? 'connection online' : 'connection offline'}>{integrationsStatus.credentials?.pexels ? 'Pexels verbunden' : 'API-Key fehlt'}</span>
+        </div>
+        <div className="integration-inline-controls">
+          <input value={stockQuery} onChange={event => setStockQuery(event.target.value)} placeholder="z. B. gaming, city at night, nature" aria-label="Pexels-Suchbegriff"/>
+          <select value={stockType} onChange={event => setStockType(event.target.value)}><option value="videos">Videos / B-Roll</option><option value="photos">Fotos</option></select>
+          <button type="button" className="secondary-button" onClick={() => void searchStockMedia()} disabled={!integrationsStatus.credentials?.pexels || !stockQuery.trim() || stockBusy}><Search size={12}/>{stockBusy ? 'Suche …' : 'Suchen'}</button>
+        </div>
+        {stockError && <p className="virus-total-warning">{stockError}</p>}
+        {stockResults && <div className="pexels-card-grid">
+          {stockResults.items.map(item => <a className="pexels-card" key={item.id} href={item.pageUrl} target="_blank" rel="noreferrer">
+            <img src={item.previewUrl} alt={item.alt || item.photographer || item.userName || 'Pexels-Medium'}/>
+            <span>{stockResults.type === 'photos' ? 'Foto' : 'Video'} · {item.photographer || item.userName || 'Pexels-Creator'} · Original öffnen <ExternalLink size={10}/></span>
+          </a>)}
+          {!stockResults.items.length && <small>Keine Treffer gefunden.</small>}
+        </div>}
+        <p className="settings-footnote">Bitte die Medien auf Pexels öffnen, Lizenz und Verwendungsrechte prüfen und Creator nennen, wo möglich. <a href="https://www.pexels.com/" target="_blank" rel="noreferrer">Photos and videos provided by Pexels</a>.</p>
+      </section>
     </section>
   );
 }
