@@ -222,12 +222,12 @@ class CreatorIntegrationsService {
   }
 
   async translateDeepL(input = {}) {
-    const key = await this._getKey('deepl');
     const text = cleanString(input.text, 'Übersetzungstext', 8000);
     const target = String(input.targetLanguage || 'DE').toUpperCase();
     if (!/^[A-Z]{2,3}$/.test(target)) throw new Error('Zielsprache ist ungültig.');
     const source = input.sourceLanguage ? String(input.sourceLanguage).toUpperCase() : '';
     if (source && !/^[A-Z]{2,3}$/.test(source)) throw new Error('Ausgangssprache ist ungültig.');
+    const key = await this._getKey('deepl');
     const base = key.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
     const payload = await this._requestJson(base + '/v2/translate', {
       method: 'POST',
@@ -246,8 +246,8 @@ class CreatorIntegrationsService {
   }
 
   async sendDiscordMessage(input = {}) {
-    const webhook = await this._getKey('discord');
     const content = cleanString(input.message, 'Discord-Nachricht', 1900);
+    const webhook = await this._getKey('discord');
     const url = new URL(webhook);
     if (url.protocol !== 'https:' || !['discord.com', 'discordapp.com'].includes(url.hostname)
       || !/^\/api\/webhooks\/\d+\/[^/]+/.test(url.pathname)) {
@@ -264,10 +264,10 @@ class CreatorIntegrationsService {
   }
 
   async createNotionPage(input = {}) {
-    const token = await this._getKey('notion');
     const title = cleanString(input.title || 'Tasse AI Export', 'Notion-Titel', 150);
     const content = cleanString(input.markdown || '', 'Notion-Inhalt', 15000);
     const markdown = '# ' + title.replace(/[\r\n#]/g, ' ').trim() + '\n\n' + content;
+    const token = await this._getKey('notion');
     const payload = await this._requestJson('https://api.notion.com/v1/pages', {
       method: 'POST',
       headers: {
