@@ -6,10 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 
-test('Clip Studio opens in a guided beginner view with five vertical clips preselected', () => {
+test('Clip Studio opens in a guided beginner view with three vertical clips preselected', () => {
   const view = fs.readFileSync(path.join(root, 'src', 'views', 'ClipStudioView.jsx'), 'utf8');
   assert.match(view, /const \[simpleMode, setSimpleMode\] = useState\(true\)/);
-  assert.match(view, /const \[clipCount, setClipCount\] = useState\('5'\)/);
+  assert.match(view, /const \[clipCount, setClipCount\] = useState\(String\(AUTO_TIKTOK_CLIP_COUNT\)\)/);
+  assert.match(view, /AUTO_TIKTOK_CLIP_COUNT, resolveClipCount/);
   assert.match(view, /const \[format, setFormat\] = useState\('vertical'\)/);
   assert.match(view, /Schritt 1 · Video auswählen/);
   assert.match(view, /Schritt 2 · Highlights finden/);
