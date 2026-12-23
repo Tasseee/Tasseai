@@ -12,6 +12,15 @@ const { pathToFileURL } = require('node:url');
 const { validateSupportedVideoUrl } = require('./video-url.cjs');
 const { fetchYouTubeCaptions } = require('./youtube-captions.cjs');
 
+function shouldImportYouTubeCaptions(sourceUrl) {
+  if (typeof sourceUrl !== 'string' || !sourceUrl.trim()) return false;
+  try {
+    return validateSupportedVideoUrl(sourceUrl, true).provider === 'youtube';
+  } catch {
+    return false;
+  }
+}
+
 const VIDEO_EXT = new Set([".mp4",".mov",".mkv",".webm",".avi",".m4v",".mpg",".mpeg",".m2v",".ts",".m2ts",".mts",".wmv",".flv",".3gp",".ogv",".vob",".mxf",".asf",".f4v"]);
 const VOICE_MIME_EXTENSIONS = new Map([
   ['audio/webm', '.webm'],
@@ -1902,7 +1911,7 @@ class ClipStudioService {
         emit({ type: 'warning', message: 'Audio-Dynamik konnte nicht ausgewertet werden. Die redaktionelle Clip-Bewertung läuft ohne dieses Zusatzsignal weiter.' });
       }
       let importedCaptions = null;
-      if (input.sourceUrl) {
+      if (shouldImportYouTubeCaptions(input.sourceUrl)) {
         emit({ type: 'progress', stage: 'caption-import', message: 'Vorhandene YouTube-Untertitel werden geprüft …' });
         try {
           importedCaptions = await fetchYouTubeCaptions(input.sourceUrl, {
@@ -2655,4 +2664,4 @@ class ClipStudioService {
     return { outputDirectory: folder, clips: result };
   }
 }
-module.exports = { ClipStudioService, decodeVoiceAudioInput, normalizeVoiceTranscript, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, clipSrtWithCuts, buildKaraokeAss, buildKaraokeAssFromWords, createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, parseSceneChanges, cleanName, recommendVisualFrameBudget, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, normaliseSubjectObservation, aggregateSubjectCenter, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, analyseBeatGridFromWave, buildOpenverseMusicSearchUrl, normaliseOpenverseAudio, buildCommonsVideoSearchUrl, normaliseCommonsVideo, allowedCommonsLicense, buildWordTokenList, wordTokenMatchRatio, groupWordSegments, snapToBeatGrid, buildMusicMixFilter, buildBrollOverlayFilter, buildPacingAudioNormalizeFilter, downloadApprovedMedia, subtitleCuesForRange, VIDEO_EXT };
+module.exports = { ClipStudioService, shouldImportYouTubeCaptions, decodeVoiceAudioInput, normalizeVoiceTranscript, parseSrt, parseWhisperProgress, timestamp, normaliseRows, removeOverlaps, chunksOf, sampleTranscriptForContext, clipSrt, clipSrtWithCuts, buildKaraokeAss, buildKaraokeAssFromWords, createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, parseSceneChanges, cleanName, recommendVisualFrameBudget, visualSampleInterval, createVisualCandidates, snapClipToSpeech, selectDiverseCandidates, MIN_HIGHLIGHT_SCORE, applyRankingFactors, buildSubtitleFilter, buildCanvasFilter, resolveOutputProfile, wrapSubtitleBlocks, buildTikTokPostGuide, applyCandidateEdit, normaliseCameraObservation, aggregateCameraInset, normaliseSubjectObservation, aggregateSubjectCenter, cameraCropPixels, resolveEffectFilter, buildMotionFilter, parseFrameRate, buildStreamerLayoutFilter, buildVerticalFilter, scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, analyseBeatGridFromWave, buildOpenverseMusicSearchUrl, normaliseOpenverseAudio, buildCommonsVideoSearchUrl, normaliseCommonsVideo, allowedCommonsLicense, buildWordTokenList, wordTokenMatchRatio, groupWordSegments, snapToBeatGrid, buildMusicMixFilter, buildBrollOverlayFilter, buildPacingAudioNormalizeFilter, downloadApprovedMedia, subtitleCuesForRange, VIDEO_EXT };

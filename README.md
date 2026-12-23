@@ -299,6 +299,7 @@ Clip Studio veröffentlicht nicht automatisch auf TikTok. Es exportiert TikTok-f
 - Unterstützt werden einzelne YouTube-Videos/Shorts, Twitch-VODs/Clips und Vimeo-Videos. Kanal-, Playlist- und Livestream-Adressen werden abgewiesen.
 - Nach ausdrücklicher Rechtebestätigung öffnet Tasse AI die passende offizielle Plattformseite: YouTube Studio, Twitch Video Producer/Clip Manager oder die Vimeo-Videoseite.
 - Tasse AI überwacht danach automatisch den normalen Windows-Downloads-Ordner. Sobald eine Videodatei vollständig heruntergeladen ist, wartet die App auf eine stabile Datei, prüft sie mit FFprobe und startet die lokale Analyse sowie den Clip-Export ohne erneute Dateiauswahl.
+- Bereits vor dem Start vorhandene Videos werden vom Download-Watcher ignoriert, damit kein älterer oder fremder Download versehentlich als Quelle verwendet wird. Twitch-VODs werden lokal mit Whisper transkribiert; der YouTube-Untertitelimport wird nur für YouTube-Links versucht.
 - Falls der Browser in einen anderen Ordner lädt oder die Überwachung nicht möglich ist, bleibt die manuelle Dateiauswahl als Rückfall verfügbar.
 - Du musst den Download auf der Plattform selbst auslösen: YouTube erlaubt den Studio-Download eigener Uploads; Twitch stellt Downloads für eigene Videos im Video Producer bereit; bei Vimeo muss der Eigentümer Downloads freigeben.
 - Es wird kein `yt-dlp`-Scraper und keine inoffizielle Plattform-Download-API verwendet. Login, DRM und Bezahlschranken werden nicht umgangen.
@@ -328,7 +329,7 @@ Der Hauptbereich ist der Chat. Code-Hilfe und Clip Studio werden passend zum jew
 
 ### Video-Clips
 - Der Standardablauf hat nur zwei Hauptschritte: Video auswählen und Highlights finden.
-- Fünf Clips im Hochformat sind voreingestellt; Untertitel werden standardmäßig mit exportiert.
+- Drei Clips im Hochformat sind voreingestellt. Link-Downloads exportieren automatisch die drei bestbewerteten Treffer; wenn weniger als drei die Qualitätsgrenze erreichen, werden keine schwachen Clips ergänzt. Untertitel werden standardmäßig mit exportiert.
 - FFmpeg, FFprobe, whisper.cpp und das Whisper-Modell werden bereits vor dem Öffnen der App automatisch eingerichtet. Im Clip Studio muss keine Programm- oder Modelldatei ausgewählt werden.
 - Nach dem Finden der Highlights sind die Vorschläge bereits ausgewählt. Du kannst auswählen/abwählen und die Clips speichern.
 - „Mehr Einstellungen“ öffnet Profil, Clipanzahl, Länge, Bildanalyse und weitere Details.

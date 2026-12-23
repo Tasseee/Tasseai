@@ -22,6 +22,10 @@ test('Clip Studio and chat expose live clipping status and four visible work sta
   assert.match(chat, /Was Tasse AI gerade macht/);
   assert.match(chat, /chat-clip-workflow-steps/);
   assert.match(clipStudio, /clip-transcription-progress/);
+  assert.match(clipStudio, /clipCount: resolveClipCount\(clipCount, automatic\)/);
+  assert.match(clipStudio, /nextCandidates\.slice\(0, AUTO_TIKTOK_CLIP_COUNT\)/);
+  assert.match(clipStudio, /clipIds: autoCandidates\.map\(item => item\.id\)/);
+  assert.match(clipStudio, /AUTO_TIKTOK_CLIP_COUNT/);
   assert.match(clipStudio, /clip-score-breakdown/);
   assert.match(clipStudio, /candidateStats\.reranked/);
   assert.match(chat, /stats\.reranked/);

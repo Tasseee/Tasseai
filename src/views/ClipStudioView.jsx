@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Generating from '../components/Generating.jsx';
+import { AUTO_TIKTOK_CLIP_COUNT, resolveClipCount } from '../utils/clip-workflow.mjs';
 import { AlertCircle, CheckCircle2, Clapperboard, Film, FolderOpen, Play, RefreshCw, Scissors, Settings2, Square, Upload, Video, Eye, Captions, Download, ExternalLink, Copy } from 'lucide-react';
 
 const PROFILE_OPTIONS = [
@@ -53,7 +54,7 @@ export default function ClipStudioView({ health, onRefresh }) {
   });
   const [video, setVideo] = useState(null);
   const [profile, setProfile] = useState('universal');
-  const [clipCount, setClipCount] = useState('5');
+  const [clipCount, setClipCount] = useState(String(AUTO_TIKTOK_CLIP_COUNT));
   const [minDuration, setMinDuration] = useState('20');
   const [maxDuration, setMaxDuration] = useState('60');
   const [format, setFormat] = useState('vertical');
@@ -279,7 +280,7 @@ export default function ClipStudioView({ health, onRefresh }) {
       sourceUrl: sourceUrlForCaptions || undefined,
       model,
       profile,
-      clipCount: Number(clipCount),
+      clipCount: resolveClipCount(clipCount, automatic),
       minDuration: automatic ? 20 : Number(minDuration),
       maxDuration: automatic ? 60 : Number(maxDuration),
       contextLength: Number(localStorage.getItem('tasse.context') || 4096),
@@ -457,13 +458,14 @@ export default function ClipStudioView({ health, onRefresh }) {
           setProgress('');
           return;
         }
-        setProgress(nextCandidates.length + ' Highlights gefunden. TikTok-Clips werden jetzt exportiert …');
+        const autoCandidates = nextCandidates.slice(0, AUTO_TIKTOK_CLIP_COUNT);
+        setProgress(autoCandidates.length + ' Highlights gefunden. Die drei besten TikTok-Clips werden jetzt exportiert …');
         void (async () => {
           const nextBrollByClip = { ...brollByClip };
           const searchedBroll = [];
           const mediaSearchWarnings = [];
           if (autoBroll) {
-            for (const item of nextCandidates.slice(0, 5)) {
+            for (const item of autoCandidates) {
               if (nextBrollByClip[item.id]) continue;
               const searchKey = event.jobId + ':' + item.id;
               autoBrollSearchRef.current.add(searchKey);
@@ -490,7 +492,7 @@ export default function ClipStudioView({ health, onRefresh }) {
           setProgress(nextCandidates.length + ' Highlights gefunden. Lizenz-Medien und TikTok-Export werden vorbereitet …');
           const result = await window.tasse.autoExportClips({
             jobId: event.jobId,
-            clipIds: nextCandidates.map(item => item.id),
+            clipIds: autoCandidates.map(item => item.id),
             format: 'vertical',
             framing,
             subtitleStyle,
@@ -854,7 +856,8 @@ export default function ClipStudioView({ health, onRefresh }) {
 
       <section className="clip-card">
         <div className="clip-card-heading"><div className="clip-heading-icon"><Scissors size={18}/></div><div><h2>Schritt 2 · Highlights finden</h2><p>Die KI sucht spannende Momente. Auf Wunsch schneidet TasseAI danach direkt mehrere fertige TikTok-Clips.</p></div></div>
-        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>{clipCount} Clips · Hochformat 9:16 · Untertitel mit Wort-Hervorhebung · Szenen- und Pausenerkennung</span><span>Streamer-Kamera wird erkannt und bei sicherer Erkennung extra im Hochformat platziert.</span></div>}
+        {simpleMode && <div className="clip-simple-explainer"><strong>Empfohlene Einstellungen sind schon gewählt.</strong><span>{clipCount} Clips · Hochformat 9:16 · Untertitel mit Wort-Hervorhebung · Szenen- und Pausenerkennung</span>
+          <span>Bei Link-Downloads erstellt Tasse AI automatisch die drei bestbewerteten Clips. Weniger als drei gibt es nur, wenn nicht genug starke Momente gefunden werden.</span><span>Streamer-Kamera wird erkannt und bei sicherer Erkennung extra im Hochformat platziert.</span></div>}
         <div className="clip-count-control">
           <label htmlFor="clip-count"><strong>Wie viele TikTok-Clips möchtest du?</strong><small>Tasse AI bewertet alle erkannten Kandidaten und wählt die besten mit mindestens 60/100 aus. Wenn es weniger gute Momente gibt, werden entsprechend weniger Clips erstellt.</small></label>
           <select id="clip-count" value={clipCount} onChange={event => setClipCount(event.target.value)} disabled={busy}>

@@ -9,7 +9,7 @@ const {
   ClipStudioService, parseSrt, timestamp, normaliseRows, removeOverlaps, chunksOf, clipSrt, cleanName,
   visualSampleInterval, recommendVisualFrameBudget, createVisualCandidates, sampleTranscriptForContext, snapClipToSpeech, selectDiverseCandidates, applyRankingFactors, buildSubtitleFilter, buildVerticalFilter, wrapSubtitleBlocks, buildTikTokPostGuide,
   createPacingEditList, buildPacingFilterComplex, mapOriginalTimeToEditedTime, clipSrtWithCuts, buildKaraokeAss, parseSceneChanges,
-  scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave
+  scoreAudioDynamics, scoreAudioWindow, calculateFeedbackAdjustment, applyAudioAndFeedback, analysePcmWave, shouldImportYouTubeCaptions
 } = require('../electron/clip-studio.cjs');
 
 test('parseSrt liest Zeitstempel, Text und Komma-/Punktformat', () => {
@@ -21,6 +21,13 @@ test('parseSrt liest Zeitstempel, Text und Komma-/Punktformat', () => {
 
 test('parseSrt ignoriert defekte oder leere Untertitel', () => {
   assert.deepEqual(parseSrt('keine Untertitel\n\n00:00:03,000 --> 00:00:02,000\nfalsch'), []);
+});
+
+test('only YouTube URLs attempt YouTube caption import; Twitch VODs use local Whisper', () => {
+  assert.equal(shouldImportYouTubeCaptions('https://www.youtube.com/watch?v=AbC123_defG'), true);
+  assert.equal(shouldImportYouTubeCaptions('https://www.twitch.tv/videos/2964056095'), false);
+  assert.equal(shouldImportYouTubeCaptions('https://clips.twitch.tv/SomeClipSlug_123'), false);
+  assert.equal(shouldImportYouTubeCaptions('not-a-video-url'), false);
 });
 
 test('timestamp formatiert Millisekunden und Stunden stabil', () => {

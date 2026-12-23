@@ -60,6 +60,12 @@ test('README clearly separates historical alpha notes from the current product s
   assert.match(readme, /Der aktuelle Startassistent prüft FFmpeg/);
 });
 
+test('README documents the safer three-clip VOD workflow', () => {
+  assert.match(readme, /Drei Clips im Hochformat sind voreingestellt/);
+  assert.match(readme, /Bereits vor dem Start vorhandene Videos werden vom Download-Watcher ignoriert/);
+  assert.match(readme, /Twitch-VODs werden lokal mit Whisper transkribiert/);
+});
+
 test('README accurately describes the preview-based clip editor and manual publishing', () => {
   assert.match(readme, /lokale Originalvideo-Vorschau mit Wiedergabe\/Seeking/);
   assert.match(readme, /keine automatische Veröffentlichung/);

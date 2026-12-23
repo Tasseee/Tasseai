@@ -33,6 +33,7 @@ class ClipDownloadWatcher {
     this.queued = new Set();
     this.startedAt = 0;
     this.provider = '';
+    this.baseline = new Map();
   }
 
   emit(type, extra = {}) {
@@ -47,6 +48,29 @@ class ClipDownloadWatcher {
     this.queued.clear();
     this.processing = false;
     fsSync.mkdirSync(this.directory, { recursive: true });
+    this.baseline.clear();
+    // Ignore videos that were already sitting in Downloads before this link was opened.
+    // Otherwise an unrelated recent MP4 could be mistaken for the Twitch VOD.
+    try {
+      for (const name of fsSync.readdirSync(this.directory)) {
+        if (!VIDEO_EXTENSIONS.has(path.extname(String(name)).toLowerCase())) continue;
+        const candidatePath = path.resolve(this.directory, String(name));
+        try {
+          const info = fsSync.lstatSync(candidatePath);
+          if (info.isFile() && !info.isSymbolicLink()) {
+            this.baseline.set(candidatePath, {
+              size: info.size,
+              mtimeMs: info.mtimeMs,
+              ino: Number(info.ino) || 0,
+            });
+          }
+        } catch {
+          // A file can disappear while the initial folder snapshot is taken.
+        }
+      }
+    } catch {
+      // If the folder cannot be snapshotted, the regular timestamp checks still apply.
+    }
     this.active = true;
     try {
       this.watcher = this.watchFactory(this.directory, { persistent: false }, (_eventType, filename) => {
@@ -134,6 +158,9 @@ class ClipDownloadWatcher {
       let info;
       try { info = await this.stat(filePath); } catch { return false; }
       if (!info.isFile() || info.isSymbolicLink() || info.mtimeMs < this.startedAt - 10000) return false;
+      const baseline = this.baseline.get(filePath);
+      if (baseline && baseline.size === info.size && baseline.mtimeMs === info.mtimeMs
+        && (!baseline.ino || !info.ino || baseline.ino === Number(info.ino))) return false;
       const downloading = await this.hasTemporarySibling(filePath);
       if (downloading || info.size < this.minimumBytes || info.size !== previousSize) stableCount = 0;
       else stableCount += 1;
