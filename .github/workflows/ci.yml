@@ -22,14 +22,86 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Set up Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Install dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Run unit tests
         run: npm test
+      - name: Build and launch a real Java JAR
+        run: npm run test:java:smoke
       - name: Build renderer
         run: npm run build
       - name: Check Node syntax
         run: |
-          for file in electron/*.cjs scripts/*.mjs tests/*.test.cjs; do
+          for file in electron/*.cjs scripts/*.mjs src/utils/*.mjs tests/*.test.cjs; do
             node --check "$file"
           done
+
+
+  verify-windows-clip:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set up Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Build and launch a real Java JAR
+        run: npm run test:java:smoke
+      - name: Install FFmpeg
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y
+          }
+          if (!(Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            throw 'FFprobe wurde nach der FFmpeg-Installation nicht gefunden.'
+          }
+          ffmpeg -version
+          $filterOutput = ffmpeg -filters 2>&1
+          if (($filterOutput -join "`n") -notmatch '\bass\b') {
+            throw 'Die FFmpeg-Installation enthält keinen ASS/libass-Untertitelfilter.'
+          }
+      - name: Run unit tests on Windows
+        run: npm test
+      - name: Build renderer on Windows
+        run: npm run build
+      - name: Run 3-minute video editing smoke test
+        run: npm run test:clip:windows
+      - name: Parse Windows PowerShell setup script
+        shell: powershell
+        run: |
+          $scripts = @('setup\Setup-TasseAI.ps1', 'setup\Ensure-ClipTools.ps1')
+          foreach ($setupScript in $scripts) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $env:GITHUB_WORKSPACE $setupScript),
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              Write-Host ('PowerShell syntax errors in ' + $setupScript)
+              $parseErrors | Format-List Message,Extent
+              exit 1
+            }
+            Write-Host ('PowerShell 5.1 syntax is valid: ' + $setupScript)
+          }
+      - name: Check Node syntax on Windows
+        shell: pwsh
+        run: |
+          Get-ChildItem electron -Filter '*.cjs' | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw ('Syntaxfehler: ' + $_.Name) } }
+          Get-ChildItem scripts -File | Where-Object { $_.Extension -in @('.mjs','.cjs') } | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw ('Syntaxfehler: ' + $_.Name) } }
+          Get-ChildItem tests -Filter '*.test.cjs' | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw ('Syntaxfehler: ' + $_.Name) } }

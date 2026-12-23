@@ -4,7 +4,7 @@
 # Authenticode-verified before execution.
 
 $ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
+$ProgressPreference = 'Continue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -24,7 +24,7 @@ $ModelName = 'qwen3:4b'
 $ModelFileName = 'Qwen3-4B-Q4_K_M.gguf'
 $ModelUrl = 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf'
 $ModelSha256 = '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5'
-$SetupVersion = '0.5.0-alpha.1'
+$SetupVersion = '0.5.2-alpha.1'
 $ModelRoot = Join-Path $LocalRoot 'models'
 $script:OllamaExe = $null
 
@@ -32,34 +32,190 @@ New-Item -ItemType Directory -Force -Path $ToolsRoot, $DownloadsRoot, $LogsRoot 
 $LogFile = Join-Path $LogsRoot ("setup-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 try { Start-Transcript -Path $LogFile -Append | Out-Null } catch { }
 
-function Write-Step([string]$Message) {
-  Write-Host "`n[ TASSE AI ] $Message" -ForegroundColor Cyan
+$script:SetupPhase = 0
+
+function Write-TasseHeader {
+  Clear-Host
+  Write-Host ''
+  Write-Host '  ╔══════════════════════════════════════════════════════════════════════╗' -ForegroundColor DarkCyan
+  Write-Host '  ║                                                                      ║' -ForegroundColor DarkCyan
+  Write-Host '  ║   T A S S E   A I                                      BOOT SEQUENCE ║' -ForegroundColor Magenta
+  Write-Host '  ║   LOCAL AI WORKSTATION  /  WINDOWS 11                               ║' -ForegroundColor White
+  Write-Host '  ║                                                                      ║' -ForegroundColor DarkCyan
+  Write-Host '  ╚══════════════════════════════════════════════════════════════════════╝' -ForegroundColor DarkCyan
+  Write-Host ''
+  Write-Host '   CHECK  →  DOWNLOAD  →  VERIFY  →  INSTALL  →  LAUNCH' -ForegroundColor Cyan
+  Write-Host '   Nur fehlende Komponenten werden geladen. Vorhandene Installationen bleiben erhalten.' -ForegroundColor Gray
+  Write-Host '   Modell und ausführbare Downloads werden vor der Verwendung geprüft.' -ForegroundColor Gray
+  Write-Host ''
 }
-function Write-Info([string]$Message) { Write-Host "  $Message" -ForegroundColor Gray }
-function Write-Warn([string]$Message) { Write-Host "  WARNUNG: $Message" -ForegroundColor Yellow }
+
+function Write-Step([string]$Message) {
+  $script:SetupPhase++
+  Write-Host ''
+  Write-Host ('  ┌─ PHASE {0:00} ─────────────────────────────────────────────────────────' -f $script:SetupPhase) -ForegroundColor DarkCyan
+  Write-Host ('  │  ' + $Message) -ForegroundColor Cyan
+  Write-Host '  └───────────────────────────────────────────────────────────────────────' -ForegroundColor DarkCyan
+}
+function Write-Info([string]$Message) { Write-Host ('     › ' + $Message) -ForegroundColor Gray }
+function Write-Warn([string]$Message) { Write-Host ('     ! ' + $Message) -ForegroundColor Yellow }
+
+function Invoke-TasseDownload {
+  param(
+    [Parameter(Mandatory=$true)][string]$Uri,
+    [Parameter(Mandatory=$true)][string]$Destination,
+    [Parameter(Mandatory=$true)][string]$Label,
+    [int]$TimeoutSec = 900
+  )
+
+  $partialDestination = $Destination + '.partial'
+  $existingBytes = 0L
+  if (Test-Path -LiteralPath $partialDestination -PathType Leaf) {
+    try { $existingBytes = [long](Get-Item -LiteralPath $partialDestination).Length } catch { $existingBytes = 0L }
+  }
+
+  $request = [System.Net.HttpWebRequest]::Create($Uri)
+  $request.Method = 'GET'
+  $request.UserAgent = ('TasseAI-Setup/{0}' -f $SetupVersion)
+  $request.AllowAutoRedirect = $true
+  $request.Timeout = [int]([Math]::Min([int]::MaxValue, [long]$TimeoutSec * 1000))
+  $request.ReadWriteTimeout = 600000
+  if ($existingBytes -gt 0) {
+    $request.AddRange($existingBytes)
+    Write-Info ('Setze unvollständigen Download fort: {0:N1} MB bereits vorhanden.' -f ($existingBytes / 1MB))
+  }
+
+  $response = $null
+  $inputStream = $null
+  $outputStream = $null
+  $downloaded = 0L
+  $totalBytes = 0L
+  $lastPercent = -1
+  $lastUpdate = [DateTime]::UtcNow
+  $timer = [System.Diagnostics.Stopwatch]::StartNew()
+
+  try {
+    $response = $request.GetResponse()
+    $append = $false
+    if ($existingBytes -gt 0 -and $response.StatusCode -eq [System.Net.HttpStatusCode]::PartialContent) {
+      $rangeHeader = [string]$response.Headers['Content-Range']
+      if ($rangeHeader -notmatch '^bytes\s+(\d+)-') {
+        throw 'Der Server lieferte einen ungültigen Content-Range-Header; der Teil-Download bleibt zur Diagnose erhalten.'
+      }
+      if ([long]$Matches[1] -ne $existingBytes) {
+        Remove-Item -LiteralPath $partialDestination -Force -ErrorAction SilentlyContinue
+        throw 'Der Server setzte den Download an einer unerwarteten Byteposition fort; der Teil-Download wurde verworfen.'
+      }
+      $append = $true
+      $downloaded = $existingBytes
+    } elseif ($existingBytes -gt 0) {
+      Write-Warn 'Der Downloadserver unterstützt keine Fortsetzung. Die Datei wird vollständig neu geladen.'
+      $downloaded = 0L
+    }
+
+    $contentLength = [long]$response.ContentLength
+    if ($contentLength -gt 0) { $totalBytes = $downloaded + $contentLength }
+    $inputStream = $response.GetResponseStream()
+    $mode = if ($append) { [System.IO.FileMode]::Append } else { [System.IO.FileMode]::Create }
+    $outputStream = [System.IO.File]::Open($partialDestination, $mode, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    $buffer = New-Object byte[] (1024 * 1024)
+
+    while (($read = $inputStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+      $outputStream.Write($buffer, 0, $read)
+      $downloaded += $read
+
+      if ($totalBytes -gt 0) {
+        $percent = [int][Math]::Min(100, [Math]::Floor(($downloaded / [double]$totalBytes) * 100))
+        if ($percent -ne $lastPercent) {
+          $rate = (($downloaded - $existingBytes) / 1MB) / [Math]::Max(0.1, $timer.Elapsed.TotalSeconds)
+          $status = ('{0}%  ·  {1:N0}/{2:N0} MB  ·  {3:N1} MB/s' -f $percent, ($downloaded / 1MB), ($totalBytes / 1MB), $rate)
+          Write-Progress -Id 2 -Activity ('TASSE AI  /  ' + $Label) -Status $status -PercentComplete $percent
+          $lastPercent = $percent
+        }
+      } elseif (([DateTime]::UtcNow - $lastUpdate).TotalSeconds -ge 2) {
+        $rate = (($downloaded - $existingBytes) / 1MB) / [Math]::Max(0.1, $timer.Elapsed.TotalSeconds)
+        Write-Progress -Id 2 -Activity ('TASSE AI  /  ' + $Label) -Status ('{0:N0} MB empfangen  ·  {1:N1} MB/s' -f ($downloaded / 1MB), $rate) -PercentComplete 0
+        $lastUpdate = [DateTime]::UtcNow
+      }
+    }
+
+    $outputStream.Flush()
+    if ($totalBytes -gt 0 -and $downloaded -ne $totalBytes) {
+      throw ('Download unvollständig: {0:N0} von {1:N0} Bytes empfangen.' -f $downloaded, $totalBytes)
+    }
+  } catch {
+    $failedResponse = $_.Exception.Response
+    if ($failedResponse -and [int]$failedResponse.StatusCode -eq 416) {
+      Remove-Item -LiteralPath $partialDestination -Force -ErrorAction SilentlyContinue
+      Write-Warn 'Der gespeicherte Teil-Download war nicht mehr fortsetzbar und wurde verworfen. Beim nächsten Start beginnt er neu.'
+    }
+    throw ('{0}: {1}' -f $Label, $_.Exception.Message)
+  } finally {
+    Write-Progress -Id 2 -Activity ('TASSE AI  /  ' + $Label) -Completed
+    $timer.Stop()
+    if ($outputStream) { $outputStream.Dispose() }
+    if ($inputStream) { $inputStream.Dispose() }
+    if ($response) { $response.Dispose() }
+  }
+
+  if (!(Test-Path -LiteralPath $partialDestination -PathType Leaf)) {
+    throw ('{0}: Die temporäre Download-Datei fehlt.' -f $Label)
+  }
+  Move-Item -LiteralPath $partialDestination -Destination $Destination -Force
+  Write-Info ('{0} empfangen: {1:N1} MB.' -f $Label, ($downloaded / 1MB))
+}
+
 function Fail([string]$Message) { throw $Message }
+
+function Get-OllamaVersion([string]$Exe) {
+  if (!$Exe) { return $null }
+  try {
+    $text = (& $Exe --version 2>&1 | Out-String)
+    if ($text -match '(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)') { return $Matches[1] }
+  } catch { }
+  return $null
+}
+
+function ConvertTo-OllamaNumericVersion([string]$Version) {
+  if ([string]::IsNullOrWhiteSpace($Version)) { return $null }
+  if ($Version -match '^\s*[vV]?(\d+\.\d+\.\d+)') {
+    try { return [version]::Parse($Matches[1]) } catch { return $null }
+  }
+  return $null
+}
 
 function Find-Ollama {
   $candidates = @()
-  $cmd = Get-Command 'ollama.exe' -ErrorAction SilentlyContinue
-  if ($cmd -and $cmd.Source) { $candidates += $cmd.Source }
+  $commands = @(Get-Command 'ollama.exe' -All -ErrorAction SilentlyContinue)
+  foreach ($command in $commands) {
+    $source = if ($command.Source) { $command.Source } else { $command.Path }
+    if ($source) { $candidates += [string]$source }
+  }
   if ($env:LOCALAPPDATA) {
     $candidates += (Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe')
     $candidates += (Join-Path $env:LOCALAPPDATA 'Ollama\ollama.exe')
   }
   if ($env:ProgramFiles) { $candidates += (Join-Path $env:ProgramFiles 'Ollama\ollama.exe') }
   if (${env:ProgramFiles(x86)}) { $candidates += (Join-Path ${env:ProgramFiles(x86)} 'Ollama\ollama.exe') }
-  foreach ($candidate in ($candidates | Select-Object -Unique)) {
-    if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
-  }
-  return $null
-}
 
-function Get-OllamaVersion([string]$Exe) {
-  if (!$Exe) { return $null }
-  $text = (& $Exe --version 2>&1 | Out-String)
-  if ($text -match '(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)') { return $Matches[1] }
-  return $null
+  $existing = @($candidates | Select-Object -Unique | Where-Object {
+    $_ -and (Test-Path -LiteralPath $_ -PathType Leaf)
+  })
+  if ($existing.Count -eq 0) { return $null }
+
+  # PATH can contain an old copy left behind by a previous install. Prefer
+  # the newest valid Ollama binary instead of blindly selecting the first hit.
+  $bestPath = [string]$existing[0]
+  $bestVersion = $null
+  foreach ($candidate in $existing) {
+    $versionText = Get-OllamaVersion ([string]$candidate)
+    $parsedVersion = ConvertTo-OllamaNumericVersion $versionText
+    if ($parsedVersion -and (!$bestVersion -or $parsedVersion -gt $bestVersion)) {
+      $bestVersion = $parsedVersion
+      $bestPath = [string]$candidate
+    }
+  }
+  return $bestPath
 }
 
 function Get-OllamaApiJson([string]$Uri, [int]$TimeoutMs = 8000) {
@@ -173,15 +329,29 @@ function Get-LatestStableOllama {
 function Install-OrUpdateOllama {
   $currentExe = Find-Ollama
   $currentVersion = Get-OllamaVersion $currentExe
+  $currentVersionParsed = ConvertTo-OllamaNumericVersion $currentVersion
   $latest = Get-LatestStableOllama
+  $latestVersionParsed = if ($latest) { ConvertTo-OllamaNumericVersion ([string]$latest.Version) } else { $null }
   $needsInstall = !$currentExe
-  if ($currentExe -and $latest -and $currentVersion -ne $latest.Version) { $needsInstall = $true }
-  # If the GitHub release lookup is unavailable, keep an existing Ollama install.
-  # Do not force-reinstall merely because a version lookup timed out.
+
+  if ($currentExe) {
+    if (!$currentVersionParsed) {
+      # Never reinstall an existing working application just because a version
+      # string could not be parsed by this setup script.
+      Write-Warn 'Die installierte Ollama-Version konnte nicht sicher gelesen werden. Die vorhandene Installation wird weiterverwendet; es erfolgt keine unnötige Neuinstallation.'
+      $needsInstall = $false
+    } elseif ($latestVersionParsed -and $latestVersionParsed -gt $currentVersionParsed) {
+      $needsInstall = $true
+      Write-Info ("Ollama {0} ist älter als die stabile Version {1}; das Update wird automatisch ausgeführt." -f $currentVersion, $latest.Version)
+    } else {
+      # Equal/newer, malformed latest data, or GitHub unavailable: keep local.
+      $needsInstall = $false
+    }
+  }
 
   if (!$needsInstall) {
-    $displayVersion = if ($currentVersion) { $currentVersion } else { 'Version unbekannt' }
-    Write-Step ("Ollama ist bereits installiert ({0})." -f $displayVersion)
+    $displayVersion = if ($currentVersion) { $currentVersion } else { 'vorhanden, Version nicht lesbar' }
+    Write-Step ("Ollama ist bereits installiert ({0}); vorhandene Installation wird verwendet." -f $displayVersion)
     $script:OllamaExe = $currentExe
     return
   }
@@ -189,7 +359,7 @@ function Install-OrUpdateOllama {
   Write-Step 'Installiere bzw. aktualisiere Ollama auf die aktuelle stabile Windows-Version …'
   $installer = Join-Path $DownloadsRoot 'OllamaSetup.exe'
   $downloadUrl = if ($latest -and $latest.Url) { $latest.Url } else { $OllamaOfficialDownload }
-  Invoke-WebRequest -Uri $downloadUrl -OutFile $installer -UseBasicParsing -TimeoutSec 900
+  Invoke-TasseDownload -Uri $downloadUrl -Destination $installer -Label 'Ollama-Installer' -TimeoutSec 900
   if (!(Test-Path -LiteralPath $installer) -or (Get-Item -LiteralPath $installer).Length -lt 10MB) {
     Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
     Fail 'Der Ollama-Installer wurde unvollständig heruntergeladen.'
@@ -299,11 +469,11 @@ function Download-QwenGGUF {
       if ($totalBytes -gt 0) {
         $percent = [int][Math]::Min(100, [Math]::Floor(($downloaded / [double]$totalBytes) * 100))
         if ($percent -ne $lastPercent -and ($percent -ge $lastPercent + 1)) {
-          Write-Progress -Activity 'Lade Qwen3 4B' -Status ("{0}% · {1:N0} / {2:N0} MB" -f $percent, ($downloaded / 1MB), ($totalBytes / 1MB)) -PercentComplete $percent
+          Write-Progress -Id 2 -Activity 'TASSE AI  /  Qwen3 Local Model' -Status ("{0}% · {1:N0} / {2:N0} MB" -f $percent, ($downloaded / 1MB), ($totalBytes / 1MB)) -PercentComplete $percent
           $lastPercent = $percent
         }
       } elseif (([DateTime]::UtcNow - $lastUpdate).TotalSeconds -ge 5) {
-        Write-Progress -Activity 'Lade Qwen3 4B' -Status ("{0:N0} MB empfangen" -f ($downloaded / 1MB)) -PercentComplete 0
+        Write-Progress -Id 2 -Activity 'TASSE AI  /  Qwen3 Local Model' -Status ("{0:N0} MB empfangen" -f ($downloaded / 1MB)) -PercentComplete 0
         $lastUpdate = [DateTime]::UtcNow
       }
     }
@@ -321,7 +491,7 @@ function Download-QwenGGUF {
     }
     Fail ("Der GGUF-Download ist fehlgeschlagen: {0}. Ein begonnener Download bleibt für den nächsten Start erhalten." -f $detail)
   } finally {
-    Write-Progress -Activity 'Lade Qwen3 4B' -Completed
+    Write-Progress -Id 2 -Activity 'TASSE AI  /  Qwen3 Local Model' -Completed
     if ($outputStream) { $outputStream.Dispose() }
     if ($inputStream) { $inputStream.Dispose() }
     if ($response) { $response.Dispose() }
@@ -387,12 +557,9 @@ PARAMETER num_predict 4096
 }
 
 try {
-  Write-Host ''
-  Write-Host '  T A S S E   A I' -ForegroundColor Magenta
-  Write-Host '  Ein-Klick-Einrichtung und Start für Windows 11' -ForegroundColor White
-  Write-Host '  Lokales Qwen-GGUF-Modell – keine Ollama-Registry – keine Cloud-KI-APIs' -ForegroundColor Gray
-  Write-Host '  Electron wird vor dem Fensterstart geprüft; Windows-Software-Rendering verhindert schwarze Fenster.' -ForegroundColor Gray
-  Write-Host ("  Logdatei: {0}" -f $LogFile) -ForegroundColor DarkGray
+  Write-TasseHeader
+  Write-Info ("Setup-Protokoll: {0}" -f $LogFile)
+  Write-Info 'Sicherheit: offizielle Quellen, Signatur-/SHA-256-Prüfungen und lokale Modellablage.'
 
   if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { Fail 'Dieses Setup ist nur für Windows vorgesehen.' }
   if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { Fail 'Dieses Paket erwartet Windows x64. Die erkannte Architektur ist nicht AMD64.' }
@@ -416,8 +583,8 @@ try {
     Write-Step "Lade offizielles Node.js $NodeVersion (LTS) …"
     $zipPath = Join-Path $DownloadsRoot $NodeZipName
     $checksPath = Join-Path $DownloadsRoot 'SHASUMS256.txt'
-    Invoke-WebRequest -Uri $NodeZipUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 900
-    Invoke-WebRequest -Uri $NodeChecksumsUrl -OutFile $checksPath -UseBasicParsing -TimeoutSec 120
+    Invoke-TasseDownload -Uri $NodeZipUrl -Destination $zipPath -Label 'Node.js Runtime' -TimeoutSec 900
+    Invoke-TasseDownload -Uri $NodeChecksumsUrl -Destination $checksPath -Label 'Node.js SHA-256-Liste' -TimeoutSec 120
     $matchLine = Get-Content -LiteralPath $checksPath | Where-Object { $_ -match "\s+$([regex]::Escape($NodeZipName))$" } | Select-Object -First 1
     if (!$matchLine) { Fail 'Node.js-Prüfsumme wurde nicht gefunden. Download wurde nicht installiert.' }
     $expectedHash = (($matchLine -split '\s+')[0]).ToLowerInvariant()
@@ -447,6 +614,11 @@ try {
   # Import the official Qwen GGUF from Hugging Face instead of using Ollama's
   # registry pull. This avoids the registry-specific 401 behavior seen on this PC.
   Ensure-QwenModel
+
+  Write-Step 'Richte Clip Studio automatisch ein (FFmpeg, FFprobe, Whisper) …'
+  $ClipToolsScript = Join-Path $PSScriptRoot 'Ensure-ClipTools.ps1'
+  if (!(Test-Path -LiteralPath $ClipToolsScript -PathType Leaf)) { Fail 'Ensure-ClipTools.ps1 fehlt. Bitte die vollständige Tasse-AI-Version erneut entpacken.' }
+  & $ClipToolsScript
 
   Write-Step 'Prüfe Tasse-AI-Abhängigkeiten …'
   Push-Location $ProjectRoot
@@ -492,8 +664,22 @@ try {
     if ($LASTEXITCODE -ne 0) { Fail "Electron-Binärdatei konnte nicht vorbereitet werden (Exit-Code $LASTEXITCODE). Siehe %LOCALAPPDATA%\TasseAI\logs\electron-install.log." }
 
     Write-Step 'Führe die eingebauten Sicherheitstests aus …'
-    & $NpmCmd test
-    if ($LASTEXITCODE -ne 0) { Fail 'Tasse-AI-Tests fehlgeschlagen. Die App wurde nicht gestartet.' }
+    $TestsLog = Join-Path $LogsRoot ("tests-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    Write-Info ("Vollständige Testausgabe: {0}" -f $TestsLog)
+    $TestOutput = & $NpmCmd test 2>&1
+    $TestExitCode = $LASTEXITCODE
+    $TestText = (@($TestOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine)
+    [System.IO.File]::WriteAllText(
+      $TestsLog,
+      ($TestText + [Environment]::NewLine),
+      (New-Object System.Text.UTF8Encoding($false))
+    )
+    $TestOutput | ForEach-Object { Write-Host ([string]$_) }
+    if ($TestExitCode -ne 0) {
+      Write-Warn ("Die Tests sind mit Exit-Code {0} fehlgeschlagen. Die letzten 80 Zeilen folgen:" -f $TestExitCode)
+      Get-Content -LiteralPath $TestsLog -Encoding UTF8 -Tail 80 | ForEach-Object { Write-Host $_ -ForegroundColor Yellow }
+      Fail ("Tasse-AI-Tests fehlgeschlagen (Exit-Code {0}). Vollständiges Testprotokoll: {1}" -f $TestExitCode, $TestsLog)
+    }
 
     Write-Step 'Erstelle den Produktionsbuild …'
     & $NpmCmd run build
@@ -508,9 +694,11 @@ try {
 }
 catch {
   Write-Host ''
-  Write-Host 'EINRICHTUNG NICHT ABGESCHLOSSEN' -ForegroundColor Red
-  Write-Host $_.Exception.Message -ForegroundColor Yellow
-  Write-Host ("Logdatei: {0}" -f $LogFile) -ForegroundColor Gray
+  Write-Host '  ╔══════════════════════════════════════════════════════════════════════╗' -ForegroundColor Red
+  Write-Host '  ║  SETUP NICHT ABGESCHLOSSEN                                           ║' -ForegroundColor Red
+  Write-Host '  ╚══════════════════════════════════════════════════════════════════════╝' -ForegroundColor Red
+  Write-Host ('     ' + $_.Exception.Message) -ForegroundColor Yellow
+  Write-Host ("     Logdatei: {0}" -f $LogFile) -ForegroundColor Gray
   try { Stop-Transcript | Out-Null } catch { }
   try { Add-Content -LiteralPath $LogFile -Value ("`nFATAL: " + $_.Exception.ToString()) -Encoding UTF8 } catch { }
   exit 1

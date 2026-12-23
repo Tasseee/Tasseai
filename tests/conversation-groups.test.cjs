@@ -1,0 +1,5 @@
+'use strict';
+const test=require('node:test'); const assert=require('node:assert/strict'); const {groupConversationsByDate}=require('../src/utils/conversation-groups.mjs');
+test('Chats werden nach Heute, Gestern, letzter Woche und älter gruppiert',()=>{const now=new Date(2026,11,21,14).getTime(),day=new Date(2026,11,21,0).getTime();const g=groupConversationsByDate([{id:'a',title:'Heute',updatedAt:day+1},{id:'b',title:'Gestern',updatedAt:day-1},{id:'c',title:'Woche',updatedAt:day-4*86400000},{id:'d',title:'Alt',updatedAt:day-9*86400000}],'',now);assert.deepEqual(g.map(x=>x.label),['Heute','Gestern','Letzte 7 Tage','Älter']);assert.deepEqual(g.map(x=>x.items[0].id),['a','b','c','d']);});
+test('Suche ist unabhängig von Groß-/Kleinschreibung',()=>{const n=Date.now(),g=groupConversationsByDate([{id:'a',title:'React Dashboard',updatedAt:n},{id:'b',title:'Minecraft Idee',updatedAt:n}],'REACT',n);assert.deepEqual(g.map(x=>x.items.map(i=>i.id)),[['a']]);});
+test('Ungültige Einträge werden ignoriert',()=>assert.deepEqual(groupConversationsByDate([null,{}, {id:2,title:'x'}]),[]));

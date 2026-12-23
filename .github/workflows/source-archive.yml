@@ -1,0 +1,27 @@
+name: Tasse AI Source ZIP
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+
+jobs:
+  package-source:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Create source ZIP
+        run: git archive --format=zip --prefix=TasseAI-0.5.2/ --output=TasseAI-0.5.2.zip HEAD
+      - name: Upload source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: TasseAI-0.5.2-source
+          path: TasseAI-0.5.2.zip
+          if-no-files-found: error
+          retention-days: 7

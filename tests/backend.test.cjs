@@ -39,6 +39,67 @@ test('secret files and directories are never present in tree or read', async () 
   } finally { await fs.rm(f.base, {recursive:true,force:true}); }
 });
 
+test('sandbox applies proposed changes to an isolated copy and excludes secrets and dependencies', async () => {
+  const f = await fixture();
+  try {
+    await fs.mkdir(path.join(f.root, 'src'), { recursive: true });
+    await fs.mkdir(path.join(f.root, 'node_modules', 'pkg'), { recursive: true });
+    await fs.writeFile(path.join(f.root, 'src', 'index.js'), 'export const value = 1;\\n');
+    await fs.writeFile(path.join(f.root, '.env'), 'TOKEN=private');
+    await fs.writeFile(path.join(f.root, 'node_modules', 'pkg', 'index.js'), 'dependency');
+    const read = await f.workspaceService.read(f.workspace.id, 'src/index.js');
+    const proposal = await f.proposals.propose(f.workspace.id, 'src/index.js', 'export const value = 2;\\n', read.revision);
+
+    const sandbox = await f.proposals.createSandbox(f.workspace.id, [proposal.id]);
+    const sandboxDir = await f.proposals.resolveSandboxDirectory(sandbox.id, '.');
+    assert.equal(await fs.readFile(path.join(sandboxDir.absolutePath, 'src', 'index.js'), 'utf8'), 'export const value = 2;\\n');
+    assert.equal(await fs.readFile(path.join(f.root, 'src', 'index.js'), 'utf8'), 'export const value = 1;\\n');
+    await assert.rejects(fs.readFile(path.join(sandboxDir.absolutePath, '.env')));
+    await assert.rejects(fs.readFile(path.join(sandboxDir.absolutePath, 'node_modules', 'pkg', 'index.js')));
+    assert.equal(sandbox.dependenciesExcluded, true);
+
+    await f.proposals.cleanupSandbox(sandbox.id);
+    await assert.rejects(fs.stat(path.dirname(sandboxDir.absolutePath)));
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
+
+test('expired orphaned sandbox directories are cleaned without touching fresh or unrelated folders', async () => {
+  const f = await fixture();
+  try {
+    const sandboxRoot = f.proposals.sandboxRoot;
+    const staleId = '12345678-1234-4234-9234-123456789abc';
+    const freshId = '22345678-1234-4234-9234-123456789abc';
+    const unrelatedId = 'keep-this-folder';
+    const stalePath = path.join(sandboxRoot, staleId);
+    const freshPath = path.join(sandboxRoot, freshId);
+    const unrelatedPath = path.join(sandboxRoot, unrelatedId);
+    await fs.mkdir(path.join(stalePath, 'project'), { recursive: true });
+    await fs.mkdir(path.join(freshPath, 'project'), { recursive: true });
+    await fs.mkdir(unrelatedPath, { recursive: true });
+    const old = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    await fs.utimes(stalePath, old, old);
+
+    const result = await f.proposals.cleanupExpiredSandboxes();
+    assert.equal(result.removed, 1);
+    await assert.rejects(fs.stat(stalePath));
+    await fs.stat(freshPath);
+    await fs.stat(unrelatedPath);
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
+
+test('sandbox refuses stale proposals and does not modify the source project', async () => {
+  const f = await fixture();
+  try {
+    const file = path.join(f.root, 'app.js');
+    await fs.writeFile(file, 'export const x = 1;');
+    const read = await f.workspaceService.read(f.workspace.id, 'app.js');
+    const proposal = await f.proposals.propose(f.workspace.id, 'app.js', 'export const x = 2;', read.revision);
+    await fs.writeFile(file, 'export const x = 3;');
+    await assert.rejects(f.proposals.createSandbox(f.workspace.id, [proposal.id]), /seit dem Vorschlag geändert/);
+    assert.equal(await fs.readFile(file, 'utf8'), 'export const x = 3;');
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
+
 test('proposal does not change file until approved, and undo restores it', async () => {
   const f = await fixture();
   try {
@@ -113,29 +174,47 @@ test('workspace rejects symlinked project files and root links', async (t) => {
   } finally { await fs.rm(f.base,{recursive:true,force:true}); await fs.rm(outside,{recursive:true,force:true}); }
 });
 
+function completionReviewResponse(file) {
+  return JSON.stringify({
+    ready: true,
+    planChecks: [
+      { step: 0, status: 'complete', evidence: 'Die Projektdatei wurde tatsächlich gelesen und geprüft.', files: [file] },
+      { step: 1, status: 'complete', evidence: 'Der gewünschte Code wurde als vollständiger Änderungsvorschlag erstellt.', files: [file] },
+      { step: 2, status: 'complete', evidence: 'Die Änderung wurde durch einen unabhängigen Review kontrolliert.', files: [file] },
+    ],
+    missingRequirements: [],
+    nextActions: [],
+    verificationPending: ['npm test wurde vorgeschlagen, aber noch nicht ausgeführt.'],
+    summary: 'Alle Planpunkte sind durch die gelesene Datei und den Änderungsvorschlag belegt.',
+  });
+}
+
 test('agent creates proposal only after reading an existing file and never applies it automatically', async () => {
   const { AgentService } = require('../electron/agent.cjs');
   const f=await fixture();
   try {
     const file=path.join(f.root,'main.js');await fs.writeFile(file,'const number = 1;\n');
     const responses=[
-      JSON.stringify({kind:'plan',steps:['Datei lesen','Änderung vorschlagen']}),
+      JSON.stringify({kind:'plan',steps:['Datei lesen','Änderung vorschlagen','Änderung prüfen']}),
       JSON.stringify({tool:'read_file',path:'main.js'}),
       JSON.stringify({tool:'propose_write',path:'main.js',content:'const number = 2;\n'}),
       JSON.stringify({decision:'pass',summary:'Diff geprüft; keine konkreten blocker/major Befunde.',issues:[]}),
       JSON.stringify({tool:'finish',summary:'Vorschlag erstellt; Testvorschlag folgt.'}),
       JSON.stringify({tool:'propose_terminal',command:'npm test',cwd:'.'}),
       JSON.stringify({tool:'finish',summary:'Code-Review bestanden. npm test wurde als freizugebender Vorschlag erstellt, aber noch nicht ausgeführt.'}),
+      completionReviewResponse('main.js'),
     ];
     const fakeOllama={completeJson:async()=>responses.shift()};
     const agent=new AgentService(f.workspaceService,f.proposals,fakeOllama);
     const events=[];
     agent.start({workspaceId:f.workspace.id,task:'Ändere number auf 2',model:'qwen3:4b'},e=>events.push(e));
-    await new Promise((resolve,reject)=>{const start=Date.now();const tick=()=>{if(events.some(e=>e.type==='complete'))resolve();else if(events.some(e=>e.type==='error'))reject(new Error(events.find(e=>e.type==='error').message));else if(Date.now()-start>3000)reject(new Error('Agent test timeout'));else setTimeout(tick,10);};tick();});
+    await new Promise((resolve,reject)=>{const start=Date.now();const tick=()=>{if(events.some(e=>e.type==='complete'||e.type==='needs_approval'))resolve();else if(events.some(e=>e.type==='error'))reject(new Error(events.find(e=>e.type==='error').message));else if(Date.now()-start>3000)reject(new Error('Agent test timeout'));else setTimeout(tick,10);};tick();});
     assert.equal((await fs.readFile(file,'utf8')),'const number = 1;\n');
     assert.equal(f.proposals.list().length,1);
     assert.ok(events.some(e=>e.type==='file_read'));
     assert.ok(events.some(e=>e.type==='proposal'));
+    assert.ok(events.some(e=>e.type==='needs_approval'));
+    assert.ok(!events.some(e=>e.type==='complete'));
   } finally { await fs.rm(f.base,{recursive:true,force:true}); }
 });
 
@@ -199,6 +278,7 @@ test('agent can search the project and create an exact patch proposal for a larg
       JSON.stringify({ tool: 'finish', summary: 'Patch-Vorschlag erstellt; Testvorschlag folgt.' }),
       JSON.stringify({ tool: 'propose_terminal', command: 'npm test', cwd: '.' }),
       JSON.stringify({ tool: 'finish', summary: 'Patch-Review bestanden. npm test wartet auf Nutzerfreigabe.' }),
+      completionReviewResponse('large-module.js'),
     ];
     const fakeOllama = { completeJson: async () => responses.shift() };
     const agent = new AgentService(f.workspaceService, f.proposals, fakeOllama);
@@ -207,7 +287,7 @@ test('agent can search the project and create an exact patch proposal for a larg
     await new Promise((resolve, reject) => {
       const started = Date.now();
       const poll = () => {
-        if (events.some(event => event.type === 'complete')) resolve();
+        if (events.some(event => event.type === 'complete' || event.type === 'needs_approval')) resolve();
         else if (events.some(event => event.type === 'error')) reject(new Error(events.find(event => event.type === 'error').message));
         else if (Date.now() - started > 4000) reject(new Error('Agent test timeout'));
         else setTimeout(poll, 10);
@@ -218,6 +298,8 @@ test('agent can search the project and create an exact patch proposal for a larg
     assert.equal(f.proposals.list().length, 1);
     assert.ok(events.some(event => event.type === 'search' && event.matches === 1));
     assert.ok(events.some(event => event.type === 'proposal' && event.proposal.relativePath === 'large-module.js'));
+    assert.ok(events.some(event => event.type === 'needs_approval'));
+    assert.ok(!events.some(event => event.type === 'complete'));
   } finally { await fs.rm(f.base, { recursive: true, force: true }); }
 });
 
@@ -239,6 +321,7 @@ test('independent self-review rejects a concrete bug and asks the coding agent t
       JSON.stringify({ tool: 'finish', summary: 'Korrigierter Vorschlag erstellt.' }),
       JSON.stringify({ tool: 'propose_terminal', command: 'npm test', cwd: '.' }),
       JSON.stringify({ tool: 'finish', summary: 'Review bestanden; Tests warten auf Freigabe.' }),
+      completionReviewResponse('review.js'),
     ];
     const fakeOllama = { completeJson: async () => responses.shift() };
     const agent = new AgentService(f.workspaceService, f.proposals, fakeOllama);
@@ -247,7 +330,7 @@ test('independent self-review rejects a concrete bug and asks the coding agent t
     await new Promise((resolve, reject) => {
       const start = Date.now();
       const poll = () => {
-        if (events.some(event => event.type === 'complete')) resolve();
+        if (events.some(event => event.type === 'complete' || event.type === 'needs_approval')) resolve();
         else if (events.some(event => event.type === 'error')) reject(new Error(events.find(event => event.type === 'error').message));
         else if (Date.now() - start > 5000) reject(new Error('Agent self-review test timeout'));
         else setTimeout(poll, 10);
@@ -258,6 +341,8 @@ test('independent self-review rejects a concrete bug and asks the coding agent t
     assert.equal(f.proposals.list()[0].newContent, 'export const value = 2;\n');
     assert.equal(events.filter(event => event.type === 'self_review' && event.status === 'revise').length, 1);
     assert.ok(events.some(event => event.type === 'self_review' && event.status === 'pass'));
+    assert.ok(events.some(event => event.type === 'needs_approval'));
+    assert.ok(!events.some(event => event.type === 'complete'));
     assert.equal(await fs.readFile(file, 'utf8'), 'export const value = 1;\n');
   } finally { await fs.rm(f.base, { recursive: true, force: true }); }
 });
@@ -319,7 +404,7 @@ test('Ollama coding agent sends a structured JSON schema to the local chat endpo
     assert.equal(requestBody.model, 'qwen3:4b');
     assert.equal(requestBody.think, false, 'structured agent calls must not force long reasoning');
     assert.equal(requestBody.options.num_ctx, 4096);
-    assert.equal(requestBody.options.num_predict, 4096);
+    assert.equal(requestBody.options.num_predict, 8192);
   } finally {
     global.fetch = originalFetch;
   }
@@ -338,7 +423,9 @@ test('terminal allowlist contains only npm scripts that exist in this project', 
 test('Ollama enables native reasoning for Qwen3 and DeepSeek-R1, but not unsupported coder models', () => {
   const { modelSupportsThinking } = require('../electron/services.cjs');
   assert.equal(modelSupportsThinking('qwen3:4b'), true);
-  assert.equal(modelSupportsThinking('qwen3-coder:30b'), true);
+  assert.equal(modelSupportsThinking('qwen3.6:27b'), true);
+  assert.equal(modelSupportsThinking('qwen3.8:27b'), true);
+  assert.equal(modelSupportsThinking('qwen3-coder:30b'), false);
   assert.equal(modelSupportsThinking('deepseek-r1:8b'), true);
   assert.equal(modelSupportsThinking('qwen2.5-coder:3b'), false);
   assert.equal(modelSupportsThinking('starcoder2:3b'), false);
@@ -371,7 +458,7 @@ test('Ollama chat defaults to fast mode for Qwen3 and returns only answer text t
     const chunks = [];
     await ollama.chat([{ role: 'user', content: 'hi' }], { model: 'qwen3:4b', contextLength: 4096 }, piece => chunks.push(piece));
     assert.equal(requestBody.think, false, 'simple chat must not automatically request extended reasoning');
-    assert.equal(requestBody.options.num_predict, 1536);
+    assert.equal(requestBody.options.num_predict, 2048);
     assert.equal(requestBody.options.num_ctx, 4096);
     assert.deepEqual(chunks, ['Hallo!']);
   } finally { global.fetch = originalFetch; }
@@ -392,6 +479,76 @@ test('Ollama chat enables deep thinking only when explicitly requested', async (
   try {
     await ollama.chat([{ role: 'user', content: 'Vergleiche zwei Architekturen.' }], { model: 'qwen3:4b', contextLength: 4096, thinking: true }, () => {});
     assert.equal(requestBody.think, true);
-    assert.equal(requestBody.options.num_predict, 4096);
+    assert.equal(requestBody.options.num_predict, 6144);
   } finally { global.fetch = originalFetch; }
+});
+
+
+test('workspace project scan reports source languages, tests, scripts, TODOs and frameworks without reading secrets', async () => {
+  const f = await fixture();
+  try {
+    await fs.mkdir(path.join(f.root, 'src'), { recursive: true });
+    await fs.mkdir(path.join(f.root, 'tests'), { recursive: true });
+    await fs.mkdir(path.join(f.root, 'web'), { recursive: true });
+    await fs.writeFile(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'demo-app',
+      packageManager: 'pnpm@9.0.0',
+      dependencies: { react: '^19.0.0', vite: '^6.0.0', typescript: '^5.0.0' },
+      scripts: { test: 'vitest run', build: 'vite build', lint: 'eslint .' },
+    }));
+    await fs.writeFile(path.join(f.root, 'src', 'main.ts'), '// TODO: finish this feature\nexport const ready = true;\n');
+    await fs.writeFile(path.join(f.root, 'tests', 'main.test.ts'), 'test("ready", () => {});');
+    await fs.writeFile(path.join(f.root, 'pnpm-lock.yaml'), 'lockfileVersion: \'9.0\'');
+    await fs.writeFile(path.join(f.root, 'web', 'package.json'), JSON.stringify({ name: 'nested-app', scripts: { test: 'vitest run' } }));
+    await fs.writeFile(path.join(f.root, '.env'), 'TOKEN=must-not-be-read');
+    const report = await f.workspaceService.inspect(f.workspace.id);
+    assert.equal(report.fileCount, 5);
+    assert.equal(report.testFileCount, 1);
+    assert.equal(report.todoCount, 1);
+    assert.deepEqual(report.frameworks.sort(), ['React', 'TypeScript', 'Vite']);
+    assert.equal(report.packages[0].manager, 'pnpm');
+    assert.equal(report.packages.find(item => item.path === 'web/package.json')?.manager, 'pnpm');
+    assert.deepEqual(report.packages[0].scripts.sort(), ['build', 'lint', 'test']);
+    assert.ok(report.totalBytes > 0);
+    assert.ok(!JSON.stringify(report).includes('must-not-be-read'));
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
+
+test('batch proposal apply preflights every file and creates individual undo entries', async () => {
+  const f = await fixture();
+  try {
+    const first = path.join(f.root, 'first.js');
+    const second = path.join(f.root, 'second.js');
+    await fs.writeFile(first, 'const first = 1;\n');
+    await fs.writeFile(second, 'const second = 1;\n');
+    const readFirst = await f.workspaceService.read(f.workspace.id, 'first.js');
+    const readSecond = await f.workspaceService.read(f.workspace.id, 'second.js');
+    const proposalFirst = await f.proposals.propose(f.workspace.id, 'first.js', 'const first = 2;\n', readFirst.revision);
+    const proposalSecond = await f.proposals.propose(f.workspace.id, 'second.js', 'const second = 2;\n', readSecond.revision);
+    const result = await f.proposals.applyMany([proposalFirst.id, proposalSecond.id]);
+    assert.equal(result.applied.length, 2);
+    assert.equal(await fs.readFile(first, 'utf8'), 'const first = 2;\n');
+    assert.equal(await fs.readFile(second, 'utf8'), 'const second = 2;\n');
+    await f.proposals.undo(result.applied[0].undoId);
+    assert.equal(await fs.readFile(first, 'utf8'), 'const first = 1;\n');
+    assert.equal(await fs.readFile(second, 'utf8'), 'const second = 2;\n');
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
+});
+
+test('batch proposal apply rejects stale files before writing any file', async () => {
+  const f = await fixture();
+  try {
+    const first = path.join(f.root, 'first.js');
+    const second = path.join(f.root, 'second.js');
+    await fs.writeFile(first, 'const first = 1;\n');
+    await fs.writeFile(second, 'const second = 1;\n');
+    const readFirst = await f.workspaceService.read(f.workspace.id, 'first.js');
+    const readSecond = await f.workspaceService.read(f.workspace.id, 'second.js');
+    const proposalFirst = await f.proposals.propose(f.workspace.id, 'first.js', 'const first = 2;\n', readFirst.revision);
+    const proposalSecond = await f.proposals.propose(f.workspace.id, 'second.js', 'const second = 2;\n', readSecond.revision);
+    await fs.writeFile(second, 'const second = 9;\n');
+    await assert.rejects(f.proposals.applyMany([proposalFirst.id, proposalSecond.id]), /seit dem Vorschlag geändert/);
+    assert.equal(await fs.readFile(first, 'utf8'), 'const first = 1;\n');
+    assert.equal(await fs.readFile(second, 'utf8'), 'const second = 9;\n');
+  } finally { await fs.rm(f.base, { recursive: true, force: true }); }
 });

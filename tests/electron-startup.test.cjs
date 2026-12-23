@@ -10,7 +10,7 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 const ensure = fs.readFileSync(path.join(root, 'scripts', 'ensure-electron.mjs'), 'utf8');
 
 test('Electron binary is explicitly preinstalled and verified before app start', () => {
-  assert.equal(packageJson.version, '0.5.0-alpha.1');
+  assert.equal(packageJson.version, '0.5.2-alpha.1');
   assert.equal(packageJson.scripts.prestart, 'node scripts/ensure-electron.mjs');
   assert.match(setup, /scripts\\ensure-electron\.mjs/);
   assert.match(ensure, /install\.js/);
@@ -55,11 +55,11 @@ test('optional GPU launcher is separate from safe default launcher', () => {
 test('release metadata and Electron retry documentation stay aligned', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   const changelog = fs.readFileSync(path.join(root, 'TASSE_AI_0.3.0_CHANGELOG.md'), 'utf8');
-  assert.equal(packageJson.version, '0.5.0-alpha.1');
+  assert.equal(packageJson.version, '0.5.2-alpha.1');
   assert.match(readme, /Electron wird durch `scripts\/ensure-electron\.mjs` vor dem App-Start separat vorbereitet/);
   assert.match(changelog, /Vier auswählbare Modi/);
   assert.match(changelog, /Projektbezogene Gedächtnisnotizen/);
-  assert.match(setup, /\$SetupVersion = '0\.5\.0-alpha\.1'/);
+  assert.match(setup, /\$SetupVersion = '0\.5\.2-alpha\.1'/);
 });
 
 
@@ -89,7 +89,20 @@ test('chat exposes Schnell, Nachdenken, Deep Research and Coding modes with expl
   const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
   for (const mode of ["id: 'fast'", "id: 'think'", "id: 'research'", "id: 'coding'"]) assert.ok(chatView.includes(mode), `missing mode ${mode}`);
   assert.match(services, /think: opts\.thinking === true && modelSupportsThinking\(model\)/);
-  assert.match(chatView, /thinking: mode === 'think' \|\| mode === 'research'/);
+  assert.match(chatView, /thinking: mode !== 'fast'/);
+  assert.match(main, /thinking: mode !== 'fast' \\|\\| input\\.thinking === true/);
   assert.match(main, /mode === 'research'\s*\?/);
   assert.match(chatView, /tasse\.context/);
+});
+
+
+test('Electron navigation only permits the exact packaged file or configured local dev origin', () => {
+  const policy = fs.readFileSync(path.join(root, 'electron', 'navigation-policy.cjs'), 'utf8');
+  assert.match(main, /const \{ isAllowedAppNavigation \} = require\('\.\/navigation-policy\.cjs'\)/);
+  assert.match(main, /isAllowedAppNavigation\(url,/);
+  assert.match(main, /on\('will-redirect', guardAppNavigation\)/);
+  assert.doesNotMatch(main, /url\.startsWith\('file:\/\/'\)/);
+  assert.doesNotMatch(main, /url\.startsWith\('http:\/\/127\.0\.0\.1:5173'\)/);
+  assert.match(policy, /candidate\.origin === devServer\.origin/);
+  assert.match(policy, /fileURLToPath\(candidate\)/);
 });
