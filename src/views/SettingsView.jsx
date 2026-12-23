@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Cpu, Download, ExternalLink, FileSearch, FileUp, HardDrive, RefreshCw, RotateCcw, Save, ShieldCheck, SlidersHorizontal, Trash2, UploadCloud, UserRound, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Cpu, Download, ExternalLink, FileSearch, FileUp, Github, Globe, HardDrive, Languages, RefreshCw, RotateCcw, Save, Search, Send, ShieldCheck, SlidersHorizontal, Trash2, UploadCloud, UserRound, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
+import '../integrations.css';
 import { estimateAvailableModelMemoryGiB, estimateModelMemoryGiB, resolveChatInference } from '../utils/inference-performance.mjs';
 import { DEFAULT_PERSONALITY, PERSONALITY_CHANGED_EVENT, PERSONALITY_STYLES, readPersonality, savePersonality } from '../utils/personality.mjs';
 
@@ -124,6 +125,32 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     } catch { return {}; }
   });
   const [virusTotalStatus, setVirusTotalStatus] = useState({ keyConfigured: false, secureStorageAvailable: false });
+  const [integrationsStatus, setIntegrationsStatus] = useState({ credentials: {}, secureStorageAvailable: false });
+  const [integrationKeys, setIntegrationKeys] = useState({
+    pexels: '', deepl: '', notion: '', discord: '', huggingface: '',
+    twitchClientId: '', twitchClientSecret: '', tiktokAccessToken: '', fal: '', github: '',
+  });
+  const [integrationBusy, setIntegrationBusy] = useState('');
+  const [integrationError, setIntegrationError] = useState('');
+  const [integrationNotice, setIntegrationNotice] = useState('');
+  const [pexelsQuery, setPexelsQuery] = useState('');
+  const [pexelsType, setPexelsType] = useState('photos');
+  const [pexelsResults, setPexelsResults] = useState(null);
+  const [deeplText, setDeeplText] = useState('');
+  const [deeplTarget, setDeeplTarget] = useState('DE');
+  const [deeplResult, setDeeplResult] = useState('');
+  const [discordMessage, setDiscordMessage] = useState('');
+  const [notionTitle, setNotionTitle] = useState('Tasse AI Notiz');
+  const [notionMarkdown, setNotionMarkdown] = useState('');
+  const [notionResult, setNotionResult] = useState(null);
+  const [hfQuery, setHfQuery] = useState('text-generation');
+  const [hfResults, setHfResults] = useState([]);
+  const [twitchLogin, setTwitchLogin] = useState('');
+  const [twitchResults, setTwitchResults] = useState(null);
+  const [githubRepository, setGithubRepository] = useState('Tasseee/Tasseai');
+  const [githubRuns, setGithubRuns] = useState([]);
+  const [tiktokUploadConsent, setTiktokUploadConsent] = useState(false);
+  const [tiktokResult, setTiktokResult] = useState(null);
   const [threatIntelStatus, setThreatIntelStatus] = useState({ keys: { abusech: false, safeBrowsing: false, urlscan: false }, secureStorageAvailable: false });
   const [threatIntelKeys, setThreatIntelKeys] = useState({ abusech: '', safeBrowsing: '', urlscan: '' });
   const [threatHashReport, setThreatHashReport] = useState(null);
@@ -342,6 +369,68 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     return result;
   };
   useEffect(() => { refreshThreatIntelStatus().catch(() => {}); }, []);
+
+  const refreshIntegrationsStatus = async () => {
+    const result = await window.tasse.integrationStatus();
+    setIntegrationsStatus(result || { credentials: {}, secureStorageAvailable: false });
+    return result;
+  };
+  useEffect(() => { refreshIntegrationsStatus().catch(() => {}); }, []);
+
+  const saveIntegrationKey = async provider => {
+    const value = integrationKeys[provider] || '';
+    if (!value.trim()) return;
+    setIntegrationBusy('key:' + provider);
+    setIntegrationError('');
+    setIntegrationNotice('');
+    try {
+      await window.tasse.setIntegrationKey(provider, value);
+      setIntegrationKeys(current => ({ ...current, [provider]: '' }));
+      await refreshIntegrationsStatus();
+      setIntegrationNotice('Schlüssel wurde verschlüsselt auf diesem PC gespeichert.');
+    } catch (reason) {
+      setIntegrationError(reason.message || 'API-Key konnte nicht gespeichert werden.');
+    } finally { setIntegrationBusy(''); }
+  };
+  const removeIntegrationKey = async provider => {
+    setIntegrationBusy('key:' + provider);
+    setIntegrationError('');
+    try {
+      await window.tasse.removeIntegrationKey(provider);
+      await refreshIntegrationsStatus();
+      setIntegrationNotice('Schlüssel wurde von diesem PC entfernt.');
+    } catch (reason) {
+      setIntegrationError(reason.message || 'API-Key konnte nicht entfernt werden.');
+    } finally { setIntegrationBusy(''); }
+  };
+  const runCreatorIntegration = async (label, action, onResult) => {
+    setIntegrationBusy(label);
+    setIntegrationError('');
+    setIntegrationNotice('');
+    try {
+      const result = await action();
+      onResult?.(result);
+      return result;
+    } catch (reason) {
+      setIntegrationError(reason.message || 'Die Integration ist fehlgeschlagen.');
+      return null;
+    } finally { setIntegrationBusy(''); }
+  };
+  const searchPexels = () => runCreatorIntegration('pexels', () => window.tasse.searchPexelsMedia({ query: pexelsQuery, type: pexelsType }), setPexelsResults);
+  const translateWithDeepL = () => runCreatorIntegration('deepl', () => window.tasse.translateWithDeepL({ text: deeplText, targetLanguage: deeplTarget }), result => setDeeplResult(result.translatedText || ''));
+  const sendDiscord = () => runCreatorIntegration('discord', () => window.tasse.sendDiscordMessage({ message: discordMessage }), () => {
+    setIntegrationNotice('Nachricht wurde an Discord gesendet.');
+    setDiscordMessage('');
+  });
+  const createNotion = () => runCreatorIntegration('notion', () => window.tasse.createNotionPage({ title: notionTitle, markdown: notionMarkdown }), setNotionResult);
+  const searchHuggingFace = () => runCreatorIntegration('huggingface', () => window.tasse.searchHuggingFaceModels(hfQuery), setHfResults);
+  const searchTwitch = () => runCreatorIntegration('twitch', () => window.tasse.searchTwitchVideos(twitchLogin), setTwitchResults);
+  const loadGithubRuns = () => runCreatorIntegration('github', () => window.tasse.getGithubActionsRuns({ repository: githubRepository }), result => setGithubRuns(result.runs || []));
+  const uploadTikTokDraft = () => runCreatorIntegration('tiktok', () => window.tasse.uploadTikTokDraft(), result => {
+    if (result?.cancelled) return;
+    setTiktokResult(result);
+    setTiktokUploadConsent(false);
+  });
 
   const saveThreatIntelKey = async provider => {
     const key = threatIntelKeys[provider] || '';
@@ -1031,6 +1120,150 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
           {threatIntelBusy && <p className="model-catalog-status" role="status">Sicherheitsdienst wird abgefragt …</p>}
           {threatIntelError && <p className="virus-total-warning"><AlertTriangle size={13}/>{threatIntelError}</p>}
           <p className="settings-footnote">Wichtig: Ein „kein Treffer“-Ergebnis ist keine Sicherheitsgarantie. abuse.ch Community-APIs unterliegen Fair-Use- und Nutzungsbedingungen. Google Safe Browsing ist laut Anbieter für nicht-kommerzielle Nutzung vorgesehen. urlscan-Scans können je nach gewählter Sichtbarkeit öffentlich auffindbar sein. Vertrauliche Links nicht öffentlich scannen. Die Dienste ersetzen keinen lokalen Virenschutz.</p>
+        </section>
+
+        <section className="settings-card creator-integrations-card">
+          <div className="settings-title">
+            <div className="settings-icon purple"><Globe size={18}/></div>
+            <div><h2>Creator-, Workflow- und KI-APIs</h2><p>Stock-Medien, Übersetzung, Publishing-Entwürfe, Entwicklerdienste und Cloud-Generierung.</p></div>
+            <span className="connection online">{Object.values(integrationsStatus.credentials || {}).filter(Boolean).length} verbunden</span>
+          </div>
+          <div className="integration-privacy-note">
+            Schlüssel werden verschlüsselt auf diesem PC gespeichert. Externe Dienste erhalten Daten nur, wenn du eine jeweilige Aktion startest.
+            fal kann kostenpflichtig sein. TikTok wird nur als Entwurf hochgeladen und niemals automatisch veröffentlicht.
+          </div>
+          <div className="integration-key-grid">
+            {[
+              ['pexels', 'Pexels API-Key', 'Stock-Fotos und B-Roll-Videos'],
+              ['deepl', 'DeepL API-Key', 'Untertitel und Texte übersetzen'],
+              ['notion', 'Notion Integration-Token', 'Notizen und Clip-Pläne speichern'],
+              ['discord', 'Discord Webhook-URL', 'Nachrichten gezielt an einen Server senden'],
+              ['huggingface', 'Hugging Face Token (optional)', 'Private und erweiterte Modellinformationen'],
+              ['tiktokAccessToken', 'TikTok User Access Token', 'Video als Entwurf in die TikTok-Inbox'],
+              ['fal', 'fal API-Key', 'Cloud-Bilder und KI-Videos generieren'],
+              ['github', 'GitHub Token (optional)', 'Auch private Workflow-Runs lesen'],
+            ].map(([provider, label, description]) => <div className="integration-key-card" key={provider}>
+              <label>
+                <strong>{label}</strong>
+                <small>{description}</small>
+                <input type="password" autoComplete="off" value={integrationKeys[provider]} onChange={event => setIntegrationKeys(current => ({ ...current, [provider]: event.target.value }))} placeholder="Schlüssel einfügen" aria-label={label}/>
+              </label>
+              <div className="integration-key-actions">
+                <span className={integrationsStatus.credentials?.[provider] ? 'connection online' : 'connection offline'}>{integrationsStatus.credentials?.[provider] ? 'Gespeichert' : 'Nicht verbunden'}</span>
+                <button type="button" className="secondary-button" onClick={() => saveIntegrationKey(provider)} disabled={!integrationKeys[provider]?.trim() || !integrationsStatus.secureStorageAvailable || integrationBusy !== ''}>{integrationBusy === 'key:' + provider ? 'Speichere …' : 'Speichern'}</button>
+                {integrationsStatus.credentials?.[provider] && <button type="button" className="quiet-button" onClick={() => removeIntegrationKey(provider)} disabled={integrationBusy !== ''}>Entfernen</button>}
+              </div>
+            </div>)}
+            <div className="integration-key-card">
+              <strong>Twitch Developer-App</strong>
+              <small>Client-ID und Client-Secret für VOD- und Clip-Suche.</small>
+              <input type="password" autoComplete="off" value={integrationKeys.twitchClientId} onChange={event => setIntegrationKeys(current => ({ ...current, twitchClientId: event.target.value }))} placeholder="Twitch Client-ID" aria-label="Twitch Client-ID"/>
+              <input type="password" autoComplete="off" value={integrationKeys.twitchClientSecret} onChange={event => setIntegrationKeys(current => ({ ...current, twitchClientSecret: event.target.value }))} placeholder="Twitch Client-Secret" aria-label="Twitch Client-Secret"/>
+              <div className="integration-key-actions">
+                <span className={integrationsStatus.credentials?.twitchClientId && integrationsStatus.credentials?.twitchClientSecret ? 'connection online' : 'connection offline'}>{integrationsStatus.credentials?.twitchClientId && integrationsStatus.credentials?.twitchClientSecret ? 'Twitch verbunden' : 'Nicht verbunden'}</span>
+                <button type="button" className="secondary-button" onClick={async () => { await saveIntegrationKey('twitchClientId'); await saveIntegrationKey('twitchClientSecret'); }} disabled={!integrationKeys.twitchClientId.trim() || !integrationKeys.twitchClientSecret.trim() || !integrationsStatus.secureStorageAvailable || integrationBusy !== ''}>Beide speichern</button>
+              </div>
+            </div>
+          </div>
+          {!integrationsStatus.secureStorageAvailable && <p className="virus-total-warning"><AlertTriangle size={13}/> Sichere Schlüsselverschlüsselung ist nicht verfügbar. API-Schlüssel werden nicht gespeichert.</p>}
+          <div className="integration-tools-grid">
+            <div className="integration-tool-card">
+              <h3><Search size={14}/> Pexels – Fotos und B-Roll suchen</h3>
+              <div className="integration-inline-controls">
+                <input value={pexelsQuery} onChange={event => setPexelsQuery(event.target.value)} placeholder="z. B. gaming setup, city night" aria-label="Pexels-Suchbegriff"/>
+                <select value={pexelsType} onChange={event => setPexelsType(event.target.value)}><option value="photos">Fotos</option><option value="videos">Videos</option></select>
+                <button type="button" className="secondary-button" onClick={searchPexels} disabled={!pexelsQuery.trim() || !integrationsStatus.credentials?.pexels || integrationBusy !== ''}>Suchen</button>
+              </div>
+              {pexelsResults && <div className="integration-result-list">
+                {pexelsResults.items.map(item => <a className="integration-media-result" key={item.id} href={item.pageUrl} target="_blank" rel="noreferrer">
+                  <img src={item.previewUrl} alt={item.alt || item.photographer || 'Pexels-Medium'}/>
+                  <span>{pexelsResults.type === 'photos' ? 'Foto' : 'Video'} · {item.photographer || item.userName || 'Pexels-Creator'}</span>
+                </a>)}
+                {!pexelsResults.items.length && <small>Keine Treffer gefunden.</small>}
+              </div>}
+              <small>Stock-Medien kostenlos gemäß Pexels-Richtlinien. Fotografen nennen und Pexels gut sichtbar verlinken: <a href="https://www.pexels.com/" target="_blank" rel="noreferrer">Photos provided by Pexels</a>.</small>
+            </div>
+
+            <div className="integration-tool-card">
+              <h3><Languages size={14}/> DeepL – Texte und Untertitel übersetzen</h3>
+              <textarea rows={3} value={deeplText} onChange={event => setDeeplText(event.target.value)} placeholder="Text oder Untertitel zum Übersetzen …"/>
+              <div className="integration-inline-controls">
+                <select value={deeplTarget} onChange={event => setDeeplTarget(event.target.value)}><option value="DE">Deutsch</option><option value="EN">Englisch</option><option value="NL">Niederländisch</option><option value="FR">Französisch</option><option value="ES">Spanisch</option><option value="IT">Italienisch</option><option value="PL">Polnisch</option><option value="TR">Türkisch</option></select>
+                <button type="button" className="secondary-button" onClick={translateWithDeepL} disabled={!deeplText.trim() || !integrationsStatus.credentials?.deepl || integrationBusy !== ''}>Übersetzen</button>
+              </div>
+              {deeplResult && <pre className="integration-output">{deeplResult}</pre>}
+            </div>
+
+            <div className="integration-tool-card">
+              <h3><Send size={14}/> Discord – Nachricht senden</h3>
+              <textarea rows={3} value={discordMessage} onChange={event => setDiscordMessage(event.target.value)} maxLength={1900} placeholder="Nachricht für deinen Discord-Webhook …"/>
+              <button type="button" className="secondary-button" onClick={sendDiscord} disabled={!discordMessage.trim() || !integrationsStatus.credentials?.discord || integrationBusy !== ''}>Jetzt an Discord senden</button>
+              <small>Die Nachricht wird nur nach Klick an die gespeicherte Webhook-Adresse gesendet.</small>
+            </div>
+
+            <div className="integration-tool-card">
+              <h3><BookOpen size={14}/> Notion – Notiz oder Clip-Plan erstellen</h3>
+              <input value={notionTitle} onChange={event => setNotionTitle(event.target.value)} placeholder="Seitentitel" aria-label="Notion-Seitentitel"/>
+              <textarea rows={3} value={notionMarkdown} onChange={event => setNotionMarkdown(event.target.value)} placeholder="Markdown-Inhalt, Stichpunkte oder Clip-Plan …"/>
+              <button type="button" className="secondary-button" onClick={createNotion} disabled={!notionMarkdown.trim() || !integrationsStatus.credentials?.notion || integrationBusy !== ''}>Notion-Seite erstellen</button>
+              {notionResult?.url && <a href={notionResult.url} target="_blank" rel="noreferrer">Neue Notion-Seite öffnen <ExternalLink size={11}/></a>}
+            </div>
+
+            <div className="integration-tool-card">
+              <h3><Search size={14}/> Hugging Face – Modelle entdecken</h3>
+              <div className="integration-inline-controls">
+                <input value={hfQuery} onChange={event => setHfQuery(event.target.value)} placeholder="z. B. image-to-video, coding" aria-label="Hugging-Face-Suche"/>
+                <button type="button" className="secondary-button" onClick={searchHuggingFace} disabled={!hfQuery.trim() || integrationBusy !== ''}>Modelle suchen</button>
+              </div>
+              <div className="integration-result-list">
+                {hfResults.map(item => <a className="integration-text-result" key={item.id} href={item.url} target="_blank" rel="noreferrer">
+                  <strong>{item.id}</strong><span>{item.pipelineTag || 'Task nicht angegeben'} · {item.downloads.toLocaleString('de-DE')} Downloads · {item.likes.toLocaleString('de-DE')} Likes</span>
+                </a>)}
+                {!hfResults.length && <small>Öffentliche Modelle lassen sich ohne Token suchen; ein Token erweitert den Zugriff.</small>}
+              </div>
+            </div>
+
+            <div className="integration-tool-card">
+              <h3><Video size={14}/> Twitch – VODs und Clips finden</h3>
+              <div className="integration-inline-controls">
+                <input value={twitchLogin} onChange={event => setTwitchLogin(event.target.value)} placeholder="Twitch-Kanalname" aria-label="Twitch-Kanalname"/>
+                <button type="button" className="secondary-button" onClick={searchTwitch} disabled={!twitchLogin.trim() || !integrationsStatus.credentials?.twitchClientId || !integrationsStatus.credentials?.twitchClientSecret || integrationBusy !== ''}>Suchen</button>
+              </div>
+              {twitchResults && <div className="integration-result-list">
+                <strong>{twitchResults.broadcaster.displayName}</strong>
+                {twitchResults.videos.map(item => <a className="integration-text-result" key={item.id} href={item.url} target="_blank" rel="noreferrer"><strong>VOD: {item.title}</strong><span>{item.duration} · {item.viewCount.toLocaleString('de-DE')} Aufrufe</span></a>)}
+                {twitchResults.clips.map(item => <a className="integration-text-result" key={item.id} href={item.url} target="_blank" rel="noreferrer"><strong>Clip: {item.title}</strong><span>{item.duration}s · {item.viewCount.toLocaleString('de-DE')} Aufrufe</span></a>)}
+              </div>}
+            </div>
+
+            <div className="integration-tool-card">
+              <h3><Github size={14}/> GitHub Actions – Builds überprüfen</h3>
+              <div className="integration-inline-controls">
+                <input value={githubRepository} onChange={event => setGithubRepository(event.target.value)} placeholder="owner/repository" aria-label="GitHub-Repository"/>
+                <button type="button" className="secondary-button" onClick={loadGithubRuns} disabled={!githubRepository.trim() || integrationBusy !== ''}>Runs laden</button>
+              </div>
+              <div className="integration-result-list">
+                {githubRuns.map(run => <a className="integration-text-result" key={run.id} href={run.url} target="_blank" rel="noreferrer">
+                  <strong>{run.name} · {run.conclusion || run.status}</strong><span>{run.branch} · {run.createdAt ? new Date(run.createdAt).toLocaleString('de-DE') : 'Datum unbekannt'} · {run.commit}</span>
+                </a>)}
+              </div>
+            </div>
+
+            <div className="integration-tool-card">
+              <h3><UploadCloud size={14}/> TikTok – Video als Entwurf hochladen</h3>
+              <p>Der Upload geht nur in deine TikTok-Inbox. Du öffnest TikTok anschließend selbst und entscheidest dort, ob du den Entwurf veröffentlichst.</p>
+              <label className="integration-consent">
+                <input type="checkbox" checked={tiktokUploadConsent} onChange={event => setTiktokUploadConsent(event.target.checked)}/>
+                <span>Ich bestätige, dass ich dieses Video an TikTok senden möchte.</span>
+              </label>
+              <button type="button" className="secondary-button" onClick={uploadTikTokDraft} disabled={!tiktokUploadConsent || !integrationsStatus.credentials?.tiktokAccessToken || integrationBusy !== ''}>Video auswählen und als Entwurf hochladen</button>
+              {tiktokResult?.uploaded && <small>{tiktokResult.message} Upload-ID: {tiktokResult.publishId}</small>}
+            </div>
+          </div>
+          {integrationBusy && <p className="model-catalog-status" role="status">Integration läuft …</p>}
+          {integrationError && <p className="virus-total-warning"><AlertTriangle size={13}/>{integrationError}</p>}
+          {integrationNotice && <p className="integration-success" role="status">{integrationNotice}</p>}
+          <p className="settings-footnote">Jeder Dienst hat eigene Limits und Nutzungsbedingungen. TikTok benötigt eine registrierte Entwickler-App, eine freigegebene video.upload-Berechtigung und einen vom Nutzer autorisierten Token. Twitch benötigt Client-ID und Secret. Notion-Seiten werden in deinem privaten Workspace erstellt. API-Schlüssel nicht in Chats oder öffentliche Repositories kopieren.</p>
         </section>
 
         <section className="settings-card">
