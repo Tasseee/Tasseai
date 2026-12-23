@@ -18,6 +18,7 @@ const { isAllowedAppNavigation } = require('./navigation-policy.cjs');
 const { searchOllamaModelCatalog } = require('./model-catalog.cjs');
 const { VirusTotalService } = require('./virustotal.cjs');
 const { ThreatIntelService } = require('./threat-intel.cjs');
+const { CreatorIntegrationsService } = require('./creator-integrations.cjs');
 
 let mainWindow;
 let disposeIpc = () => {};
@@ -146,6 +147,11 @@ async function saveHistory(entry) {
 function registerIpc() {
   const virusTotal = new VirusTotalService({ userDataPath: app.getPath('userData'), safeStorage });
   const threatIntel = new ThreatIntelService({ userDataPath: app.getPath('userData'), safeStorage });
+  const creatorIntegrations = new CreatorIntegrationsService({
+    userDataPath: app.getPath('userData'),
+    outputDirectory: path.join(app.getPath('pictures'), 'Tasse AI', 'Cloud'),
+    safeStorage,
+  });
   proposals = new ProposalService(workspaces, app.getPath('userData'));
   agent = new AgentService(workspaces, proposals, ollama);
   languageServers = new LspService(workspaces, event => send('tasse:lsp:event', event));
@@ -720,6 +726,50 @@ function registerIpc() {
     return threatIntel.queryOsvPackage(input);
   });
   handle('tasse:threat-intel:scorecard', async repository => threatIntel.queryScorecard(requireText(repository, 'GitHub-Repository', 300)));
+  handle('tasse:integrations:status', async () => creatorIntegrations.status());
+  handle('tasse:integrations:set-key', async (provider, key) => creatorIntegrations.setKey(requireText(provider, 'Anbieter', 40), requireText(key, 'API-Schlüssel', 2000)));
+  handle('tasse:integrations:remove-key', async provider => creatorIntegrations.removeKey(requireText(provider, 'Anbieter', 40)));
+  handle('tasse:integrations:pexels-search', async input => {
+    if (!input || typeof input !== 'object') throw new Error('Pexels-Suche ist ungültig.');
+    return creatorIntegrations.searchPexels(requireText(input.query, 'Suchbegriff', 160), input.type || 'photos');
+  });
+  handle('tasse:integrations:deepl-translate', async input => {
+    if (!input || typeof input !== 'object') throw new Error('Übersetzungsanfrage ist ungültig.');
+    return creatorIntegrations.translateDeepL(input);
+  });
+  handle('tasse:integrations:discord-send', async input => {
+    if (!input || typeof input !== 'object') throw new Error('Discord-Nachricht ist ungültig.');
+    return creatorIntegrations.sendDiscordMessage(input);
+  });
+  handle('tasse:integrations:notion-create', async input => {
+    if (!input || typeof input !== 'object') throw new Error('Notion-Seite ist ungültig.');
+    return creatorIntegrations.createNotionPage(input);
+  });
+  handle('tasse:integrations:huggingface-search', async query => creatorIntegrations.searchHuggingFace(requireText(query, 'Suchbegriff', 120)));
+  handle('tasse:integrations:twitch-search', async login => creatorIntegrations.searchTwitchVideos(requireText(login, 'Twitch-Kanalname', 60)));
+  handle('tasse:integrations:github-actions', async input => {
+    if (!input || typeof input !== 'object') throw new Error('GitHub-Abfrage ist ungültig.');
+    return creatorIntegrations.getGithubActions(input);
+  });
+  handle('tasse:integrations:tiktok-upload-draft', async () => {
+    const selection = await dialog.showOpenDialog(mainWindow, {
+      title: 'TikTok-Video als Entwurf auswählen',
+      properties: ['openFile'],
+      filters: [{ name: 'Videos', extensions: ['mp4', 'mov', 'webm'] }],
+    });
+    if (selection.canceled || !selection.filePaths[0]) return { cancelled: true };
+    return creatorIntegrations.uploadTikTokDraft(selection.filePaths[0]);
+  });
+  handle('tasse:integrations:fal-generate', async input => {
+    if (!input || typeof input !== 'object') throw new Error('Cloud-Medienauftrag ist ungültig.');
+    return creatorIntegrations.generateFalMedia(input);
+  });
+  handle('tasse:integrations:open-output-folder', async () => {
+    const result = await creatorIntegrations.openOutputFolder();
+    const error = await shell.openPath(result.path);
+    if (error) throw new Error('Der Medienordner konnte nicht geöffnet werden: ' + error);
+    return { opened: true };
+  });
   handle('tasse:model:pull', async model => {
     const safeModel = requireText(model, 'Modellname', 120);
     const id = cryptoId(); const controller = new AbortController(); activeModelPulls.set(id, controller);
