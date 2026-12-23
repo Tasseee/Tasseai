@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Cpu, Download, ExternalLink, FileSearch, FileUp, Github, Globe, HardDrive, Languages, RefreshCw, RotateCcw, Save, Search, Send, ShieldCheck, SlidersHorizontal, Trash2, UploadCloud, UserRound, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Cpu, Download, BookOpen, ExternalLink, FileSearch, FileUp, Github, Globe, HardDrive, Languages, RefreshCw, RotateCcw, Save, Search, Send, ShieldCheck, SlidersHorizontal, Trash2, UploadCloud, UserRound, Video, Wifi, WifiOff, XCircle } from 'lucide-react';
 import '../integrations.css';
 import { estimateAvailableModelMemoryGiB, estimateModelMemoryGiB, resolveChatInference } from '../utils/inference-performance.mjs';
 import { DEFAULT_PERSONALITY, PERSONALITY_CHANGED_EVENT, PERSONALITY_STYLES, readPersonality, savePersonality } from '../utils/personality.mjs';
