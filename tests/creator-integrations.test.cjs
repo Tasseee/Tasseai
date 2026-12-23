@@ -201,7 +201,7 @@ test('generates and saves a fal image through the queue API', async () => {
   });
   try {
     await service.setKey('fal', 'fal-key-123456');
-    const result = await service.generateFalMedia({ mode: 'image', prompt: 'A paper lantern', model: 'fal-ai/flux/schnell' });
+    const result = await service.generateFalMedia({ mode: 'image', prompt: 'A paper lantern', model: 'fal-ai/flux/schnell', confirmCostAndPrivacy: true });
     assert.equal(result.mode, 'image');
     assert.equal(result.fileName.endsWith('.png'), true);
     assert.deepEqual(await fs.readFile(result.outputPath), Buffer.from('fake-png'));
@@ -215,6 +215,6 @@ test('rejects invalid URLs, repository names, provider models, and overlong text
   try {
     await assert.rejects(() => service.searchPexels(' '), /Suchbegriff/);
     await assert.rejects(() => service.translateDeepL({ text: 'x'.repeat(8001) }), /Übersetzungstext/);
-    await assert.rejects(() => service.generateFalMedia({ mode: 'image', prompt: 'test', model: 'other/model' }), /nicht freigegeben/);
+    await assert.rejects(() => service.generateFalMedia({ mode: 'image', prompt: 'test', model: 'other/model', confirmCostAndPrivacy: true }), /nicht freigegeben/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
