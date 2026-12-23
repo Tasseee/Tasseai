@@ -429,3 +429,8 @@ Der Hauptbereich ist der Chat. Code-Hilfe und Clip Studio werden passend zum jew
 - Die bisherige Aktion **Als Datei speichern** unter der kompletten Chatantwort bleibt für ganze Antworten bestehen.
 - In der Code-Hilfe gibt es ein separates Feld für Fehlermeldungen, Stacktraces und Konsolenausgaben. Der Coding-Agent soll erst die Ursache nachvollziehen und danach eine kleine Korrektur samt passendem Test vorschlagen.
 - Test- und Build-Befehle benötigen weiterhin deine ausdrückliche Bestätigung; Vorschläge sind keine bereits ausgeführten Tests.
+
+
+## Creator- und Medien-APIs
+
+Tasse AI kann optionale Dienste für Pexels-Mediensuche, DeepL-Übersetzung, Notion, Discord, Twitch, TikTok-Drafts, Hugging Face und GitHub Actions verbinden. Für Cloud-Bild- und Videogenerierung ist fal integriert; die lokale Forge/Stable-Diffusion-Generierung bleibt verfügbar. API-Einrichtung, Berechtigungen, Datenschutz und Preishinweise stehen in [API-INTEGRATIONS.md](API-INTEGRATIONS.md).
