@@ -17,6 +17,7 @@ const { readChatFile } = require('./file-import.cjs');
 const { isAllowedAppNavigation } = require('./navigation-policy.cjs');
 const { searchOllamaModelCatalog } = require('./model-catalog.cjs');
 const { VirusTotalService } = require('./virustotal.cjs');
+const { ThreatIntelService } = require('./threat-intel.cjs');
 
 let mainWindow;
 let disposeIpc = () => {};
@@ -144,6 +145,7 @@ async function saveHistory(entry) {
 
 function registerIpc() {
   const virusTotal = new VirusTotalService({ userDataPath: app.getPath('userData'), safeStorage });
+  const threatIntel = new ThreatIntelService({ userDataPath: app.getPath('userData'), safeStorage });
   proposals = new ProposalService(workspaces, app.getPath('userData'));
   agent = new AgentService(workspaces, proposals, ollama);
   languageServers = new LspService(workspaces, event => send('tasse:lsp:event', event));
@@ -704,6 +706,20 @@ function registerIpc() {
     return virusTotal.uploadFile({ fileName: input.fileName, mimeType: input.mimeType, bytes: input.bytes });
   });
   handle('tasse:virustotal:analysis', async id => virusTotal.getAnalysis(requireText(id, 'VirusTotal-Analyse-ID', 180)));
+  handle('tasse:threat-intel:status', async () => threatIntel.status());
+  handle('tasse:threat-intel:set-key', async (provider, key) => threatIntel.setKey(requireText(provider, 'Anbieter', 40), requireText(key, 'API-Schlüssel', 256)));
+  handle('tasse:threat-intel:remove-key', async provider => threatIntel.removeKey(requireText(provider, 'Anbieter', 40)));
+  handle('tasse:threat-intel:hash', async hash => threatIntel.lookupHash(requireText(hash, 'SHA-256-Hash', 64)));
+  handle('tasse:threat-intel:url', async url => threatIntel.checkUrl(requireText(url, 'URL', 2048)));
+  handle('tasse:threat-intel:urlscan', async input => {
+    if (!input || typeof input !== 'object') throw new Error('urlscan-Anfrage ist ungültig.');
+    return threatIntel.submitUrlscan(requireText(input.url, 'URL', 2048), input.visibility || 'private');
+  });
+  handle('tasse:threat-intel:osv', async input => {
+    if (!input || typeof input !== 'object') throw new Error('Paketabfrage ist ungültig.');
+    return threatIntel.queryOsvPackage(input);
+  });
+  handle('tasse:threat-intel:scorecard', async repository => threatIntel.queryScorecard(requireText(repository, 'GitHub-Repository', 300)));
   handle('tasse:model:pull', async model => {
     const safeModel = requireText(model, 'Modellname', 120);
     const id = cryptoId(); const controller = new AbortController(); activeModelPulls.set(id, controller);

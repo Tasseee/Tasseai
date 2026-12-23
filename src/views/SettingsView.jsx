@@ -124,6 +124,23 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     } catch { return {}; }
   });
   const [virusTotalStatus, setVirusTotalStatus] = useState({ keyConfigured: false, secureStorageAvailable: false });
+  const [threatIntelStatus, setThreatIntelStatus] = useState({ keys: { abusech: false, safeBrowsing: false, urlscan: false }, secureStorageAvailable: false });
+  const [threatIntelKeys, setThreatIntelKeys] = useState({ abusech: '', safeBrowsing: '', urlscan: '' });
+  const [threatHashReport, setThreatHashReport] = useState(null);
+  const [securityUrl, setSecurityUrl] = useState('');
+  const [securityUrlConsent, setSecurityUrlConsent] = useState(false);
+  const [urlIntelReport, setUrlIntelReport] = useState(null);
+  const [urlscanVisibility, setUrlscanVisibility] = useState('private');
+  const [urlscanConsent, setUrlscanConsent] = useState(false);
+  const [urlscanReport, setUrlscanReport] = useState(null);
+  const [osvEcosystem, setOsvEcosystem] = useState('npm');
+  const [osvPackageName, setOsvPackageName] = useState('');
+  const [osvPackageVersion, setOsvPackageVersion] = useState('');
+  const [osvReport, setOsvReport] = useState(null);
+  const [scorecardRepository, setScorecardRepository] = useState('');
+  const [scorecardReport, setScorecardReport] = useState(null);
+  const [threatIntelBusy, setThreatIntelBusy] = useState(false);
+  const [threatIntelError, setThreatIntelError] = useState('');
   const [virusTotalKey, setVirusTotalKey] = useState('');
   const [securityFile, setSecurityFile] = useState(null);
   const [securityHash, setSecurityHash] = useState('');
@@ -319,6 +336,81 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
   };
   useEffect(() => { refreshVirusTotalStatus().catch(() => {}); }, []);
 
+  const refreshThreatIntelStatus = async () => {
+    const result = await window.tasse.threatIntelStatus();
+    setThreatIntelStatus(result || { keys: { abusech: false, safeBrowsing: false, urlscan: false }, secureStorageAvailable: false });
+    return result;
+  };
+  useEffect(() => { refreshThreatIntelStatus().catch(() => {}); }, []);
+
+  const saveThreatIntelKey = async provider => {
+    const key = threatIntelKeys[provider] || '';
+    if (!key.trim()) return;
+    try {
+      await window.tasse.setThreatIntelKey(provider, key);
+      setThreatIntelKeys(current => ({ ...current, [provider]: '' }));
+      await refreshThreatIntelStatus();
+      setThreatIntelError('');
+      setSuccess('API-Key wurde verschlüsselt auf diesem PC gespeichert.');
+    } catch (reason) { setThreatIntelError(reason.message || 'API-Key konnte nicht gespeichert werden.'); }
+  };
+  const removeThreatIntelKey = async provider => {
+    try {
+      await window.tasse.removeThreatIntelKey(provider);
+      await refreshThreatIntelStatus();
+      setThreatIntelError('');
+      setSuccess('API-Key wurde von diesem PC entfernt.');
+    } catch (reason) { setThreatIntelError(reason.message || 'API-Key konnte nicht entfernt werden.'); }
+  };
+  const checkThreatIntelHash = async () => {
+    if (!securityHash || !securityHashConsent || !threatIntelStatus.keys?.abusech) return;
+    setThreatIntelBusy(true);
+    setThreatIntelError('');
+    setThreatHashReport(null);
+    try { setThreatHashReport(await window.tasse.lookupThreatIntelHash(securityHash)); }
+    catch (reason) { setThreatIntelError(reason.message || 'Hash-Abfrage ist fehlgeschlagen.'); }
+    finally { setThreatIntelBusy(false); }
+  };
+  const checkThreatIntelUrl = async () => {
+    if (!securityUrl.trim() || !securityUrlConsent) return;
+    setThreatIntelBusy(true);
+    setThreatIntelError('');
+    setUrlIntelReport(null);
+    try { setUrlIntelReport(await window.tasse.checkThreatIntelUrl(securityUrl.trim())); }
+    catch (reason) { setThreatIntelError(reason.message || 'Link-Prüfung ist fehlgeschlagen.'); }
+    finally { setThreatIntelBusy(false); }
+  };
+  const submitUrlscan = async () => {
+    if (!securityUrl.trim() || !urlscanConsent || !threatIntelStatus.keys?.urlscan) return;
+    setThreatIntelBusy(true);
+    setThreatIntelError('');
+    setUrlscanReport(null);
+    try { setUrlscanReport(await window.tasse.submitUrlscan({ url: securityUrl.trim(), visibility: urlscanVisibility })); }
+    catch (reason) { setThreatIntelError(reason.message || 'urlscan konnte nicht gestartet werden.'); }
+    finally { setThreatIntelBusy(false); }
+  };
+  const checkOsvPackage = async () => {
+    if (!osvPackageName.trim() || !osvPackageVersion.trim()) return;
+    setThreatIntelBusy(true);
+    setThreatIntelError('');
+    setOsvReport(null);
+    try {
+      setOsvReport(await window.tasse.queryOsvPackage({
+        ecosystem: osvEcosystem, name: osvPackageName.trim(), version: osvPackageVersion.trim(),
+      }));
+    } catch (reason) { setThreatIntelError(reason.message || 'Paketprüfung ist fehlgeschlagen.'); }
+    finally { setThreatIntelBusy(false); }
+  };
+  const checkScorecard = async () => {
+    if (!scorecardRepository.trim()) return;
+    setThreatIntelBusy(true);
+    setThreatIntelError('');
+    setScorecardReport(null);
+    try { setScorecardReport(await window.tasse.queryOpenSSFScorecard(scorecardRepository.trim())); }
+    catch (reason) { setThreatIntelError(reason.message || 'OpenSSF-Prüfung ist fehlgeschlagen.'); }
+    finally { setThreatIntelBusy(false); }
+  };
+
   const setSecurityFileFromDrop = async file => {
     if (!file) return;
     if (!file.size || file.size > 32 * 1024 * 1024) {
@@ -328,6 +420,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
     setSecurityBusy(true);
     setSecurityError('');
     setSecurityReport(null);
+    setThreatHashReport(null);
     setSecurityHash('');
     setSecurityHashConsent(false);
     setSecurityUploadConsent(false);
@@ -788,7 +881,7 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
           </div>}
           <label className="security-consent">
             <input type="checkbox" checked={securityHashConsent} onChange={event => setSecurityHashConsent(event.target.checked)}/>
-            <span>Ich erlaube, dass der SHA-256-Hash dieser Datei an VirusTotal gesendet wird. Auch Hash-Abfragen können in den VirusTotal-Datensatz aufgenommen und öffentlich zugänglich werden.</span>
+            <span>Ich erlaube, dass der SHA-256-Hash dieser Datei an VirusTotal gesendet wird. Auch Hash-Abfragen können beim Anbieter gespeichert und öffentlich zugänglich werden.</span>
           </label>
           <button type="button" className="approve-button" onClick={checkVirusTotalHash} disabled={!securityHash || !securityHashConsent || !virusTotalStatus.keyConfigured || securityBusy}>
             <ShieldCheck size={13}/>{securityBusy ? 'Prüfe …' : 'Hash bei VirusTotal prüfen'}
@@ -826,6 +919,118 @@ export default function SettingsView({ health, onRefresh, onOpenSetup, onOpenCli
           </div>}
           {securityError && <p className="virus-total-warning"><AlertTriangle size={13}/>{securityError}</p>}
           <p className="settings-footnote">Datenschutz: Nur der Hash wird bei der ersten Abfrage übertragen. Der Dateiinhalt verlässt deinen PC ausschließlich nach einem separaten Klick und deiner zweiten Freigabe. Ein negatives Ergebnis ist keine Garantie für Sicherheit. Die kostenlose VirusTotal-Community-API ist auf 4 Anfragen pro Minute und 500 pro Tag begrenzt, laut Nutzungsbedingungen nicht für kommerzielle Produkte zugelassen und kein Ersatz für Windows Defender.</p>
+        </section>
+
+        <section className="settings-card security-integrations-card">
+          <div className="settings-title">
+            <div className="settings-icon green"><ShieldCheck size={18}/></div>
+            <div><h2>Weitere Security-APIs</h2><p>Hash-Reputation, Link-Checks, Paket-Schwachstellen und Open-Source-Projektbewertungen.</p></div>
+          </div>
+          <div className="virus-total-key-row">
+            <input type="password" autoComplete="off" value={threatIntelKeys.abusech} onChange={event => setThreatIntelKeys(current => ({ ...current, abusech: event.target.value }))} placeholder="abuse.ch Auth-Key" aria-label="abuse.ch Auth-Key"/>
+            <button type="button" className="secondary-button" onClick={() => saveThreatIntelKey('abusech')} disabled={!threatIntelKeys.abusech.trim() || !threatIntelStatus.secureStorageAvailable}>Key sicher speichern</button>
+            <span className={threatIntelStatus.keys?.abusech ? 'connection online' : 'connection offline'}>{threatIntelStatus.keys?.abusech ? 'abuse.ch verbunden' : 'abuse.ch nicht verbunden'}</span>
+            {threatIntelStatus.keys?.abusech && <button type="button" className="quiet-button" onClick={() => removeThreatIntelKey('abusech')}>Entfernen</button>}
+            <a href="https://auth.abuse.ch/" target="_blank" rel="noreferrer">abuse.ch-Key erstellen <ExternalLink size={11}/></a>
+          </div>
+          <p className="settings-footnote">Ein abuse.ch-Key wird für MalwareBazaar, ThreatFox und URLhaus verwendet. Die Datei selbst wird für Hash-Abfragen nicht hochgeladen.</p>
+          <div className="virus-total-key-row">
+            <input type="password" autoComplete="off" value={threatIntelKeys.safeBrowsing} onChange={event => setThreatIntelKeys(current => ({ ...current, safeBrowsing: event.target.value }))} placeholder="Google Safe Browsing API-Key" aria-label="Google Safe Browsing API-Key"/>
+            <button type="button" className="secondary-button" onClick={() => saveThreatIntelKey('safeBrowsing')} disabled={!threatIntelKeys.safeBrowsing.trim() || !threatIntelStatus.secureStorageAvailable}>Key sicher speichern</button>
+            <span className={threatIntelStatus.keys?.safeBrowsing ? 'connection online' : 'connection offline'}>{threatIntelStatus.keys?.safeBrowsing ? 'Google verbunden' : 'Google nicht verbunden'}</span>
+            {threatIntelStatus.keys?.safeBrowsing && <button type="button" className="quiet-button" onClick={() => removeThreatIntelKey('safeBrowsing')}>Entfernen</button>}
+            <a href="https://developers.google.com/safe-browsing/v4/get-started" target="_blank" rel="noreferrer">Google-Key einrichten <ExternalLink size={11}/></a>
+          </div>
+          <div className="virus-total-key-row">
+            <input type="password" autoComplete="off" value={threatIntelKeys.urlscan} onChange={event => setThreatIntelKeys(current => ({ ...current, urlscan: event.target.value }))} placeholder="urlscan.io API-Key" aria-label="urlscan.io API-Key"/>
+            <button type="button" className="secondary-button" onClick={() => saveThreatIntelKey('urlscan')} disabled={!threatIntelKeys.urlscan.trim() || !threatIntelStatus.secureStorageAvailable}>Key sicher speichern</button>
+            <span className={threatIntelStatus.keys?.urlscan ? 'connection online' : 'connection offline'}>{threatIntelStatus.keys?.urlscan ? 'urlscan verbunden' : 'urlscan nicht verbunden'}</span>
+            {threatIntelStatus.keys?.urlscan && <button type="button" className="quiet-button" onClick={() => removeThreatIntelKey('urlscan')}>Entfernen</button>}
+            <a href="https://urlscan.io/user/profile/" target="_blank" rel="noreferrer">urlscan-Key erstellen <ExternalLink size={11}/></a>
+          </div>
+          {!threatIntelStatus.secureStorageAvailable && <p className="virus-total-warning"><AlertTriangle size={13}/> Sichere Schlüsselverschlüsselung ist nicht verfügbar. API-Keys werden nicht gespeichert.</p>}
+
+          <div className="security-tool-row">
+            <strong>Hash-Reputation mit MalwareBazaar und ThreatFox</strong>
+            <p>Verwendet den bereits lokal berechneten SHA-256-Hash. Nur der Hash wird gesendet, niemals automatisch der Dateiinhalt.</p>
+            <button type="button" className="secondary-button" onClick={checkThreatIntelHash} disabled={!securityHash || !securityHashConsent || !threatIntelStatus.keys?.abusech || threatIntelBusy}>Hash bei abuse.ch prüfen</button>
+            {threatHashReport && <div className="virus-total-result">
+              <strong>MalwareBazaar: {threatHashReport.malwareBazaar?.error ? 'Fehler' : threatHashReport.malwareBazaar?.found ? 'Treffer' : threatHashReport.malwareBazaar?.skipped ? 'Nicht verbunden' : 'Kein Treffer'}</strong>
+              {threatHashReport.malwareBazaar?.fileName && <span>{threatHashReport.malwareBazaar.fileName} · {threatHashReport.malwareBazaar.signature}</span>}
+              {threatHashReport.malwareBazaar?.error && <span>{threatHashReport.malwareBazaar.error}</span>}
+              <strong>ThreatFox: {threatHashReport.threatFox?.error ? 'Fehler' : threatHashReport.threatFox?.found ? 'Treffer' : threatHashReport.threatFox?.skipped ? 'Nicht verbunden' : 'Kein Treffer'}</strong>
+              {threatHashReport.threatFox?.indicators?.map((item, index) => <span key={index}>{item.ioc} · {item.threatType} · {item.malware}</span>)}
+              {threatHashReport.threatFox?.error && <span>{threatHashReport.threatFox.error}</span>}
+            </div>}
+          </div>
+
+          <div className="security-tool-row">
+            <strong>Link prüfen · URLhaus + Google Safe Browsing</strong>
+            <input type="url" value={securityUrl} onChange={event => { setSecurityUrl(event.target.value); setUrlIntelReport(null); setUrlscanReport(null); }} placeholder="https://example.com" aria-label="URL zur Sicherheitsprüfung"/>
+            <label className="security-consent">
+              <input type="checkbox" checked={securityUrlConsent} onChange={event => setSecurityUrlConsent(event.target.checked)}/>
+              <span>Ich stimme zu, dass die eingegebene URL an URLhaus und Google Safe Browsing gesendet wird. URLs können vertrauliche Informationen enthalten.</span>
+            </label>
+            <button type="button" className="secondary-button" onClick={checkThreatIntelUrl} disabled={!securityUrl.trim() || !securityUrlConsent || threatIntelBusy}>Link prüfen</button>
+            {urlIntelReport && <div className="virus-total-result">
+              <strong>Prüfergebnis für {urlIntelReport.url}</strong>
+              <span>URLhaus: {urlIntelReport.urlhaus?.error ? 'Fehler: ' + urlIntelReport.urlhaus.error : urlIntelReport.urlhaus?.skipped ? 'API-Key fehlt' : urlIntelReport.urlhaus?.found ? 'Treffer (' + urlIntelReport.urlhaus.urlStatus + ')' : 'Kein Treffer'}</span>
+              <span>Google Safe Browsing: {urlIntelReport.safeBrowsing?.error ? 'Fehler: ' + urlIntelReport.safeBrowsing.error : urlIntelReport.safeBrowsing?.skipped ? 'API-Key fehlt' : urlIntelReport.safeBrowsing?.found ? 'Gefährliche URL gemeldet' : 'Kein Treffer'}</span>
+            </div>}
+            <label className="security-consent">
+              <input type="checkbox" checked={urlscanConsent} onChange={event => setUrlscanConsent(event.target.checked)}/>
+              <span>Ich möchte diese URL zusätzlich durch urlscan.io analysieren lassen. Dabei wird eine Webseite durch einen externen Dienst aufgerufen und die Scan-Sichtbarkeit wird unten festgelegt.</span>
+            </label>
+            <div className="virus-total-key-row">
+              <label>Scan-Sichtbarkeit
+                <select value={urlscanVisibility} onChange={event => setUrlscanVisibility(event.target.value)}>
+                  <option value="private">Privat (Standard)</option><option value="unlisted">Nicht gelistet</option><option value="public">Öffentlich</option>
+                </select>
+              </label>
+              <button type="button" className="secondary-button" onClick={submitUrlscan} disabled={!securityUrl.trim() || !urlscanConsent || !threatIntelStatus.keys?.urlscan || threatIntelBusy}>urlscan starten</button>
+            </div>
+            {urlscanReport && <div className="virus-total-result">
+              <strong>urlscan-Scan wurde eingereicht · {urlscanReport.visibility}</strong>
+              {urlscanReport.resultUrl && <a href={urlscanReport.resultUrl} target="_blank" rel="noreferrer">Scan-Ergebnis öffnen <ExternalLink size={11}/></a>}
+            </div>}
+          </div>
+
+          <div className="security-tool-row">
+            <strong>Open-Source-Paket auf bekannte Schwachstellen prüfen · OSV.dev</strong>
+            <div className="virus-total-key-row">
+              <label>Ecosystem
+                <select value={osvEcosystem} onChange={event => setOsvEcosystem(event.target.value)}>
+                  <option value="npm">npm</option><option value="PyPI">PyPI</option><option value="Maven">Maven</option>
+                  <option value="Go">Go</option><option value="crates.io">Rust / crates.io</option><option value="NuGet">NuGet</option>
+                  <option value="Packagist">Packagist</option><option value="RubyGems">RubyGems</option><option value="Hex">Hex</option>
+                </select>
+              </label>
+              <input value={osvPackageName} onChange={event => setOsvPackageName(event.target.value)} placeholder="Paketname, z. B. react" aria-label="Paketname"/>
+              <input value={osvPackageVersion} onChange={event => setOsvPackageVersion(event.target.value)} placeholder="Version, z. B. 19.0.0" aria-label="Paketversion"/>
+              <button type="button" className="secondary-button" onClick={checkOsvPackage} disabled={!osvPackageName.trim() || !osvPackageVersion.trim() || threatIntelBusy}>Paket prüfen</button>
+            </div>
+            {osvReport && <div className="virus-total-result">
+              <strong>{osvReport.count === 0 ? 'Keine bekannten Treffer für diese Paketversion' : osvReport.count + ' Schwachstelle(n) gefunden'} · {osvReport.name}@{osvReport.version}</strong>
+              {osvReport.vulnerabilities?.map(vulnerability => <span key={vulnerability.id}>{vulnerability.id} · {vulnerability.summary}</span>)}
+            </div>}
+            <small>Es werden nur Paketname, Version und Ecosystem an OSV.dev gesendet. Der Quellcode wird nicht übertragen.</small>
+          </div>
+
+          <div className="security-tool-row">
+            <strong>GitHub-Projektbewertung · OpenSSF Scorecard</strong>
+            <div className="virus-total-key-row">
+              <input value={scorecardRepository} onChange={event => setScorecardRepository(event.target.value)} placeholder="github.com/owner/repository" aria-label="GitHub-Repository"/>
+              <button type="button" className="secondary-button" onClick={checkScorecard} disabled={!scorecardRepository.trim() || threatIntelBusy}>Repository prüfen</button>
+            </div>
+            {scorecardReport && <div className="virus-total-result">
+              <strong>{scorecardReport.found ? 'Scorecard: ' + (scorecardReport.score ?? 'keine Bewertung') + ' / 10' : 'Noch kein veröffentlichter Scorecard-Bericht'}</strong>
+              {scorecardReport.checks?.slice(0, 8).map(check => <span key={check.name}>{check.name}: {check.score ?? '–'} · {check.reason}</span>)}
+            </div>}
+            <small>Scorecard zeigt bereits veröffentlichte Ergebnisse öffentlicher GitHub-Repositories; nicht jedes Projekt ist enthalten.</small>
+          </div>
+          {threatIntelBusy && <p className="model-catalog-status" role="status">Sicherheitsdienst wird abgefragt …</p>}
+          {threatIntelError && <p className="virus-total-warning"><AlertTriangle size={13}/>{threatIntelError}</p>}
+          <p className="settings-footnote">Wichtig: Ein „kein Treffer“-Ergebnis ist keine Sicherheitsgarantie. abuse.ch Community-APIs unterliegen Fair-Use- und Nutzungsbedingungen. Google Safe Browsing ist laut Anbieter für nicht-kommerzielle Nutzung vorgesehen. urlscan-Scans können je nach gewählter Sichtbarkeit öffentlich auffindbar sein. Vertrauliche Links nicht öffentlich scannen. Die Dienste ersetzen keinen lokalen Virenschutz.</p>
         </section>
 
         <section className="settings-card">
